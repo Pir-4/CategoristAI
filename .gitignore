@@ -223,6 +223,7 @@ tests/test_data/private/
 # Local notes (not for commit)
 .notes/
 docs/agents/
+docs/adr/
 .scratch/
 
 # macOS
