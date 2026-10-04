@@ -20,6 +20,7 @@ from app.core import (
 )
 
 from .base import BaseModel
+from .types import StrEnumType
 
 
 class Account(BaseModel):
@@ -30,7 +31,9 @@ class Account(BaseModel):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(30))
     institution_acc_name: Mapped[str] = mapped_column(String(100))
-    institution: Mapped[Institution] = mapped_column(String(20))
+    institution: Mapped[Institution] = mapped_column(
+        StrEnumType(Institution, 20)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -96,13 +99,15 @@ class Transaction(BaseModel):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     merchant: Mapped[str] = mapped_column(String(150))
-    transaction_type: Mapped[TransactionType] = mapped_column(String(20))
+    transaction_type: Mapped[TransactionType] = mapped_column(
+        StrEnumType(TransactionType, 20)
+    )
 
     category_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("categories.id")
     )
     status: Mapped[TransactionStatus] = mapped_column(
-        String(20), default=TransactionStatus.PENDING
+        StrEnumType(TransactionStatus, 20), default=TransactionStatus.PENDING
     )
 
     created_at: Mapped[datetime] = mapped_column(
