@@ -8,9 +8,8 @@ Create Date: 2026-08-23 16:38:57.810879
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "f628b664017d"

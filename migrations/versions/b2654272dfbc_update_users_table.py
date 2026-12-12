@@ -25,7 +25,7 @@ def upgrade() -> None:
         "users", sa.Column("login", sa.String(length=30), nullable=False)
     )
     op.drop_constraint(op.f("users_email_key"), "users", type_="unique")
-    op.create_unique_constraint(None, "users", ["login"])
+    op.create_unique_constraint(op.f("users_login_key"), "users", ["login"])
     op.drop_column("users", "name")
     op.drop_column("users", "email")
     # ### end Alembic commands ###
@@ -46,7 +46,7 @@ def downgrade() -> None:
             "name", sa.VARCHAR(length=15), autoincrement=False, nullable=False
         ),
     )
-    op.drop_constraint(None, "users", type_="unique")
+    op.drop_constraint(op.f("users_login_key"), "users", type_="unique")
     op.create_unique_constraint(
         op.f("users_email_key"),
         "users",

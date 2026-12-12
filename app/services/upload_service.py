@@ -15,11 +15,12 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any, cast
 from uuid import UUID
 
 import structlog
 from fastapi import UploadFile
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -413,8 +414,13 @@ async def discard_draft(
     batch = await get_batch(session, user, batch_id)
     _require_draft(batch, action="discard")
 
-    result = await session.execute(
-        delete(Transaction).where(Transaction.batch_id == batch.id)
+    # DML returns a CursorResult at runtime; AsyncSession.execute is typed
+    # as the generic Result, which has no rowcount.
+    result = cast(
+        CursorResult[Any],
+        await session.execute(
+            delete(Transaction).where(Transaction.batch_id == batch.id)
+        ),
     )
     removed = result.rowcount or 0
     await session.delete(batch)

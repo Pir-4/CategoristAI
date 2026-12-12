@@ -15,10 +15,6 @@ from app.schemas import (
     BalanceResponse,
     ReconciliationResponse,
 )
-from app.services.balance_service import (
-    get_account_balance,
-    reconciliation_history,
-)
 from app.services.account_service import (
     create_account as svc_create_account,
 )
@@ -27,6 +23,10 @@ from app.services.account_service import (
 )
 from app.services.account_service import (
     update_account as svc_update_account,
+)
+from app.services.balance_service import (
+    get_account_balance,
+    reconciliation_history,
 )
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])

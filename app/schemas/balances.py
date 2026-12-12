@@ -35,7 +35,7 @@ class BalanceResponse(BaseModel):
     )
 
     @classmethod
-    def of(cls, balance) -> "BalanceResponse":
+    def of(cls, balance) -> BalanceResponse:
         """Build from an `AccountBalance`. Both endpoints answer in the same
         shape, so the mapping is written once."""
         return cls(

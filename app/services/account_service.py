@@ -1,5 +1,6 @@
 import time
-from datetime import datetime, time as time_of_day
+from datetime import datetime
+from datetime import time as time_of_day
 from decimal import Decimal
 from uuid import UUID
 

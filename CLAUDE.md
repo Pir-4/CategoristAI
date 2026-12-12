@@ -77,9 +77,22 @@ offending input (row/line number) and never leak a stacktrace to the user.
 
 ## 5. Security & Safety Guardrails
 1. **Destructive Actions:** NEVER delete or overwrite a file you did not create in this session without an explicit "Yes" from the user, after explaining the impact. Scratch files you created yourself minutes ago are yours to clean up — just say that you did.
-2. **Secrets:** NEVER read `.env` files. Refer to `.env.example` for variable names. 
-3. **Git:** Suggest commit messages, but do not run `git commit` or `git push` autonomously.
+2. **Secrets:** NEVER read `.env` files. Refer to `.env.example` for variable names.
+3. **Git:** Suggest commit messages, but do not run `git commit` or `git push` autonomously. Never add AI attribution (`Co-Authored-By`, "Generated with") to commits or PRs.
 4. **Raspberry Pi Context:** Remember that data must be stored on external HDD volumes (mapped via Docker).
+5. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, and PR merges. A hook denial is policy — do not work around it.
+
+---
+
+## Quality Gates & Harness
+The same checks run in three places — keep them in sync when changing one:
+- **`make check`** locally: `lock-check`, `lint` (ruff check + format), `coverage` (pytest, floor `fail_under` in `pyproject.toml`), `typecheck` (ty). `make help` lists all targets.
+- **pre-commit** (`make install-hooks`): ruff via `uv run` (one version, from `uv.lock`), file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
+- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): lint, typecheck (ty), tests against a fresh Postgres after `alembic upgrade head`. All three must pass.
+
+Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
+
+**codebase-memory-mcp is not used in this project** (denied in settings). Explore code with Grep/Glob/Read.
 
 ---
 
@@ -112,4 +125,4 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

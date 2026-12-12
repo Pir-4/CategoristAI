@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     DateTime,
     ForeignKey,
     Index,
@@ -11,7 +12,6 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
     text,
-    JSON,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 

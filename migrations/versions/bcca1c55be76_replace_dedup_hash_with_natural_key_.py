@@ -8,9 +8,8 @@ Create Date: 2026-08-29 17:30:01.977791
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "bcca1c55be76"
@@ -29,7 +28,8 @@ def upgrade() -> None:
         op.f("transactions_dedup_hash_key"), "transactions", type_="unique"
     )
     op.create_unique_constraint(
-        None,
+        # Postgres truncates generated names to 63 characters.
+        op.f("transactions_account_id_start_date_merchant_amount_fee_occu_key"),
         "transactions",
         ["account_id", "start_date", "merchant", "amount", "fee", "occurrence"],
     )
@@ -49,7 +49,11 @@ def downgrade() -> None:
             nullable=False,
         ),
     )
-    op.drop_constraint(None, "transactions", type_="unique")
+    op.drop_constraint(
+        op.f("transactions_account_id_start_date_merchant_amount_fee_occu_key"),
+        "transactions",
+        type_="unique",
+    )
     op.create_unique_constraint(
         op.f("transactions_dedup_hash_key"),
         "transactions",

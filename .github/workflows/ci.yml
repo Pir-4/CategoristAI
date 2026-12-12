@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to the same PR cancels the run still going for the old commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # --locked in every `uv sync`: the job fails when uv.lock is out of date
+  # with pyproject.toml instead of silently resolving a different set.
+  UV_LOCKED: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run ty check
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: categoristai
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Throwaway values for a throwaway database; no real secret is needed.
+    env:
+      APP_MODE: development
+      POSTGRES_HOST: localhost
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci
+      POSTGRES_DB: categoristai
+      SECRET_KEY: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
+        with:
+          enable-cache: true
+      - run: uv sync
+      # The schema comes from the migrations, so a broken migration fails here.
+      - run: uv run alembic upgrade head
+      # Every downgrade must work too: walk to base and back. Autogenerate
+      # leaves unnamed constraints and misordered ops that only fail here.
+      - name: alembic downgrade base, then upgrade head again
+        run: |
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      # The migrated schema must match the models.
+      - run: uv run alembic check
+      # Coverage floor (`fail_under`) lives in pyproject.toml.
+      - run: uv run pytest --cov --cov-report=term

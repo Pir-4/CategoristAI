@@ -8,8 +8,8 @@ Create Date: 2026-08-10 11:33:17.913460
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
@@ -115,13 +115,6 @@ def downgrade() -> None:
             nullable=False,
         ),
     )
-    op.create_foreign_key(
-        op.f("transactions_batch_id_fkey"),
-        "transactions",
-        "batches",
-        ["batch_id"],
-        ["id"],
-    )
     op.alter_column(
         "transactions",
         "merchant",
@@ -189,6 +182,32 @@ def downgrade() -> None:
     )
     op.drop_column("accounts", "institution")
     op.drop_column("accounts", "institution_acc_name")
+    # Autogenerate emitted these out of order: batches must exist before
+    # balance_snapshots and the transactions FK reference it.
+    op.create_table(
+        "batches",
+        sa.Column("id", sa.UUID(), autoincrement=False, nullable=False),
+        sa.Column(
+            "upload_at",
+            postgresql.TIMESTAMP(timezone=True),
+            server_default=sa.text("now()"),
+            autoincrement=False,
+            nullable=False,
+        ),
+        sa.Column(
+            "total_count", sa.INTEGER(), autoincrement=False, nullable=False
+        ),
+        sa.Column(
+            "status", sa.VARCHAR(length=20), autoincrement=False, nullable=False
+        ),
+        sa.Column("account_id", sa.UUID(), autoincrement=False, nullable=False),
+        sa.ForeignKeyConstraint(
+            ["account_id"],
+            ["accounts.id"],
+            name=op.f("batches_account_id_fkey"),
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("batches_pkey")),
+    )
     op.create_table(
         "balance_snapshots",
         sa.Column("id", sa.UUID(), autoincrement=False, nullable=False),
@@ -269,28 +288,11 @@ def downgrade() -> None:
             postgresql_nulls_not_distinct=False,
         ),
     )
-    op.create_table(
+    op.create_foreign_key(
+        op.f("transactions_batch_id_fkey"),
+        "transactions",
         "batches",
-        sa.Column("id", sa.UUID(), autoincrement=False, nullable=False),
-        sa.Column(
-            "upload_at",
-            postgresql.TIMESTAMP(timezone=True),
-            server_default=sa.text("now()"),
-            autoincrement=False,
-            nullable=False,
-        ),
-        sa.Column(
-            "total_count", sa.INTEGER(), autoincrement=False, nullable=False
-        ),
-        sa.Column(
-            "status", sa.VARCHAR(length=20), autoincrement=False, nullable=False
-        ),
-        sa.Column("account_id", sa.UUID(), autoincrement=False, nullable=False),
-        sa.ForeignKeyConstraint(
-            ["account_id"],
-            ["accounts.id"],
-            name=op.f("batches_account_id_fkey"),
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("batches_pkey")),
+        ["batch_id"],
+        ["id"],
     )
     # ### end Alembic commands ###

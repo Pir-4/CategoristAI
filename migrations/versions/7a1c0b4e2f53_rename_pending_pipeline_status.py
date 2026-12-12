@@ -18,7 +18,6 @@ from collections.abc import Sequence
 
 from alembic import op
 
-
 # revision identifiers, used by Alembic.
 revision: str = "7a1c0b4e2f53"
 down_revision: str | Sequence[str] | None = "68d27cd4c682"

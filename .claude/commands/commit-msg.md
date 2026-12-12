@@ -67,6 +67,11 @@ No phase prefix if on `main` branch:
 - `test` — adding or fixing tests
 - `docs` — documentation only
 - `chore` — migrations, dependencies, config
+- `ci` / `build` — CI workflow, Makefile, tooling
+- `perf` — performance without behavior change
+
+The title is enforced by gitlint (`.gitlint`, commit-msg hook): a title that does
+not match `[Phase N] <type>: <summary>` (prefix optional) is rejected.
 
 ### Body (for complex changes)
 - Blank line after first line
@@ -99,6 +104,7 @@ Your entire response must be ONLY the commit message text — nothing else.
 - Do NOT add a preamble, summary, explanation, or branch/phase description before or after it.
 - Do NOT add any commentary like "Here's the commit message:".
 - The first character of your response must be the first character of the title line.
+- NEVER add a trailer: no `Co-Authored-By`, no `Generated with`, no AI attribution of any kind.
 
 ## User hint (optional)
 
