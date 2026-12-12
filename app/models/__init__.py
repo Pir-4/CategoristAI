@@ -3,7 +3,9 @@ from .token import RefreshToken
 from .transaction import (
     Account,
     Category,
+    Reconciliation,
     Transaction,
+    UploadBatch,
 )
 from .user import User
 
@@ -14,4 +16,6 @@ __all__ = [
     "Category",
     "Transaction",
     "Account",
+    "UploadBatch",
+    "Reconciliation",
 ]

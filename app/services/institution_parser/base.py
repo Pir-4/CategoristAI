@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, ClassVar
 
 import structlog
 from pydantic import ValidationError
@@ -45,6 +45,16 @@ def format_validation_error(exc: ValidationError) -> tuple[str, str | None]:
 
 
 class InstitutionParserBase(ABC):
+    PRODUCTS: ClassVar[frozenset[str]] = frozenset()
+    """The containers this institution exports, spelled as it spells them.
+
+    Declared here, beside the code that reads the institution's files,
+    because that is the only place the vocabulary is actually known. An
+    Account's product is checked against this set when it is created, so a
+    typo is refused at creation rather than becoming an import that silently
+    takes nothing in.
+    """
+
     def __init__(self, accounts: list[Account]):
         self.accounts = accounts
         self.row_model: Any = None

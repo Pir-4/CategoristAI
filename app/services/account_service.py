@@ -10,9 +10,11 @@ from app.core import elapsed_ms
 from app.core.exceptions import (
     AccountNameAlreadyTakenError,
     AccountNotFoundError,
+    UnknownAccountProductError,
 )
 from app.models import Account, User
 from app.schemas import AccountCreate, AccountUpdate
+from app.services.institution_parser import products_for
 
 logger = structlog.get_logger(__name__)
 
@@ -36,13 +38,34 @@ async def create_account(
         name=data.name,
         institution=str(data.institution),
         institution_acc_name=data.institution_acc_name,
+        currency=str(data.currency),
+        product=data.product,
     )
+
+    # Checked against the institution's own vocabulary rather than a global
+    # enum: a product is the bank's word, so what is valid here depends on
+    # which bank this is. The parser owns that list.
+    known_products = products_for(data.institution)
+    if data.product not in known_products:
+        error = UnknownAccountProductError(
+            product=data.product,
+            institution=str(data.institution),
+            known_products=sorted(known_products),
+        )
+        logger.warning(
+            "account.create.rejected",
+            duration_ms=elapsed_ms(started),
+            **error.log_fields(),
+        )
+        raise error
 
     new_account = Account(
         user_id=user.id,
         name=data.name,
         institution=data.institution,
         institution_acc_name=data.institution_acc_name,
+        currency=data.currency,
+        product=data.product,
     )
     session.add(new_account)
     try:
@@ -65,6 +88,8 @@ async def create_account(
         account_id=str(new_account.id),
         name=new_account.name,
         institution=str(new_account.institution),
+        currency=str(new_account.currency),
+        product=new_account.product,
         duration_ms=elapsed_ms(started),
     )
     return new_account

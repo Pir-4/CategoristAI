@@ -28,9 +28,12 @@ from app.services.user_service import get_user_by_login
 from tests.helpers import RegisteredUser, auto_test_login, auto_test_name
 from tests.test_data.ledger import (
     SEED_AMOUNT,
+    SEED_BANK_STATE,
+    SEED_CURRENCY,
     SEED_FEE,
     SEED_INSTITUTION,
     SEED_INSTITUTION_ACC_NAME,
+    SEED_PRODUCT,
     SEED_START_DATE,
     SEED_TRANSACTION_TYPE,
 )
@@ -83,18 +86,28 @@ async def auth_client(client: AsyncClient):
 @pytest.fixture
 def account_factory(auth_client: AsyncClient):
     async def create(
-        institution_acc_name: str = "GBP General",
+        institution_acc_name: str = SEED_INSTITUTION_ACC_NAME,
         name: str | None = None,
+        currency: str = str(SEED_CURRENCY),
+        product: str = SEED_PRODUCT,
+        opening_balance: str | None = None,
+        opening_balance_date: str | None = None,
+        expect_status: int = 200,
     ) -> dict:
-        response = await auth_client.post(
-            "/accounts",
-            json={
-                "name": name or auto_test_name(6),
-                "institution": "revolut",
-                "institution_acc_name": institution_acc_name,
-            },
-        )
-        assert response.status_code == 200, response.text
+        payload = {
+            "name": name or auto_test_name(6),
+            "institution": "revolut",
+            "institution_acc_name": institution_acc_name,
+            "currency": currency,
+            "product": product,
+        }
+        if opening_balance is not None:
+            payload["opening_balance"] = opening_balance
+        if opening_balance_date is not None:
+            payload["opening_balance_date"] = opening_balance_date
+
+        response = await auth_client.post("/accounts", json=payload)
+        assert response.status_code == expect_status, response.text
         return response.json()
 
     return create
@@ -137,6 +150,8 @@ def transaction_factory(session: AsyncSession):
         amount: Decimal = SEED_AMOUNT,
         start_date: datetime = SEED_START_DATE,
         occurrence: int = 0,
+        bank_state=SEED_BANK_STATE,
+        reported_balance: Decimal | None = None,
     ) -> Transaction:
         if account_id is None:
             account = Account(
@@ -144,6 +159,8 @@ def transaction_factory(session: AsyncSession):
                 name=auto_test_name(6),
                 institution=SEED_INSTITUTION,
                 institution_acc_name=SEED_INSTITUTION_ACC_NAME,
+                currency=SEED_CURRENCY,
+                product=SEED_PRODUCT,
             )
             session.add(account)
             await session.flush()
@@ -157,6 +174,8 @@ def transaction_factory(session: AsyncSession):
             fee=SEED_FEE,
             merchant=merchant or auto_test_name(6),
             transaction_type=SEED_TRANSACTION_TYPE,
+            bank_state=bank_state,
+            reported_balance=reported_balance,
             occurrence=occurrence,
             raw_data={},
         )

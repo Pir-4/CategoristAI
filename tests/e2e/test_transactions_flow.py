@@ -10,7 +10,7 @@ are pinned by their `code`, never by status alone.
 import pytest
 from httpx import AsyncClient
 
-from app.core import ErrorCode
+from app.core import ErrorCode, TransactionStatus
 from tests.helpers import RegisteredUser
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -134,7 +134,7 @@ async def test_an_empty_transaction_patch_returns_the_row_unchanged(
     assert response.status_code == 200, f"{label}: {response.text}"
     assert response.json()["merchant"] == merchant
     assert response.json()["category_id"] is None
-    assert response.json()["status"] == "pending"
+    assert response.json()["status"] == str(TransactionStatus.UNCATEGORIZED)
 
 
 async def test_editing_a_merchant_into_an_existing_identity_is_a_duplicate(

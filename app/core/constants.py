@@ -21,6 +21,7 @@ class ErrorCode(StrEnum):
     CSV_FORMAT_UNKNOWN = auto()
     CSV_DUPLICATE_HEADERS = auto()
     FILE_TOO_LARGE = auto()
+    STATEMENT_CURRENCY_MISMATCH = auto()
 
     # --- row level: one row is bad, import continues ---
     ROW_VALIDATION_FAILED = auto()
@@ -40,6 +41,16 @@ class ErrorCode(StrEnum):
     # --- accounts ---
     ACCOUNT_NOT_FOUND = auto()
     ACCOUNT_NAME_ALREADY_TAKEN = auto()
+    ACCOUNT_PRODUCT_UNKNOWN = auto()
+    OPENING_BALANCE_INCOMPLETE = auto()
+
+    # --- balances ---
+    BALANCE_CURRENCY_MISMATCH = auto()
+
+    # --- upload batches ---
+    BATCH_NOT_FOUND = auto()
+    DRAFT_ALREADY_OPEN = auto()
+    BATCH_ALREADY_CONFIRMED = auto()
 
     # --- transactions ---
     TRANSACTION_NOT_FOUND = auto()
@@ -73,6 +84,7 @@ class SkipReason(StrEnum):
     """
 
     PENDING_REFUND = auto()
+    FOREIGN_PRODUCT = auto()
 
 
 class UserRole(StrEnum):
@@ -84,8 +96,39 @@ class Institution(StrEnum):
     REVOLUT = auto()
 
 
-class TransactionStatus(StrEnum):
+class Currency(StrEnum):
+    """Currencies an Account can be held in.
+
+    Upper-case values on purpose: this is the ISO 4217 code, and it is what
+    the statement's own Currency column contains, so the comparison on import
+    needs no normalisation step that could quietly paper over a real mismatch.
+    """
+
+    GBP = "GBP"
+    EUR = "EUR"
+    USD = "USD"
+
+
+class BankState(StrEnum):
+    """What the money did, according to the bank.
+
+    Independent of `TransactionStatus`, which is our own pipeline: a REVERTED
+    transaction can be categorised, and a SETTLED one can be uncategorised.
+    """
+
+    SETTLED = auto()
     PENDING = auto()
+    REVERTED = auto()
+
+
+class TransactionStatus(StrEnum):
+    """Where a transaction stands in *our* pipeline. Says nothing about money.
+
+    `UNCATEGORIZED` was once called `PENDING`, which collided with the bank's
+    own meaning of the word. One place, one meaning.
+    """
+
+    UNCATEGORIZED = auto()
     CATEGORIZED = auto()
     REVIEWED = auto()
 
@@ -96,3 +139,11 @@ class TransactionType(StrEnum):
     INTEREST = auto()
     INTERNAL_TRANSFER = auto()
     EXTERNAL_TRANSFER = auto()
+    OPENING_BALANCE = auto()
+
+
+class BatchStatus(StrEnum):
+    """An Upload Batch is a Draft until it is confirmed."""
+
+    DRAFT = auto()
+    CONFIRMED = auto()

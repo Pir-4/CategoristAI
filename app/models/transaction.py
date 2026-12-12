@@ -5,15 +5,20 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
     func,
+    text,
     JSON,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core import (
+    BankState,
+    BatchStatus,
+    Currency,
     Institution,
     TransactionStatus,
     TransactionType,
@@ -24,6 +29,13 @@ from .types import StrEnumType
 
 
 class Account(BaseModel):
+    """One bank product, in one currency, at one institution.
+
+    Not one statement file: a single export can carry several products, each
+    with its own independent balance chain, and folding them together would
+    add money that does not exist.
+    """
+
     __tablename__ = "accounts"
     __table_args__ = (UniqueConstraint("user_id", "name"),)
 
@@ -34,6 +46,25 @@ class Account(BaseModel):
     institution: Mapped[Institution] = mapped_column(
         StrEnumType(Institution, 20)
     )
+
+    currency: Mapped[Currency] = mapped_column(StrEnumType(Currency, 3))
+    """What this account is held in. Two accounts in different currencies are
+    never added together; conversion is a later phase."""
+
+    product: Mapped[str] = mapped_column(String(30))
+    """The bank's own container name for this account's rows.
+
+    A plain string, not an enum: what counts as a product is the institution's
+    own vocabulary ("Current" and "Savings" at one bank, something else at the
+    next), so a single global set would let a Revolut account be created with
+    another bank's word. The set that is valid here is declared by the parser
+    for this account's institution and checked when the account is created.
+
+    The importer filters an upload against this, which is why it is stored
+    rather than guessed from the file: in the owner's real export the foreign
+    block comes *first*, so a first-block heuristic picks the wrong one.
+    """
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -52,6 +83,90 @@ class Category(BaseModel):
         DateTime(timezone=True), server_default=func.now()
     )
     is_active: Mapped[bool] = mapped_column(default=True)
+
+
+class UploadBatch(BaseModel):
+    """One statement file's worth of transactions, taken in as a unit.
+
+    A batch is a Draft until it is confirmed: its rows exist, are editable,
+    and count towards the figure shown for review, but not towards what the
+    account is confirmed to be worth.
+    """
+
+    __tablename__ = "upload_batches"
+    __table_args__ = (
+        # At most one open draft per account - enforced by the database, not
+        # by a read-then-write check in Python, which two concurrent uploads
+        # would both pass. Partial, so confirmed batches are unconstrained.
+        Index(
+            "uq_upload_batches_one_draft_per_account",
+            "account_id",
+            unique=True,
+            postgresql_where=text(f"status = '{BatchStatus.DRAFT}'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
+    status: Mapped[BatchStatus] = mapped_column(
+        StrEnumType(BatchStatus, 20), default=BatchStatus.DRAFT
+    )
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class Reconciliation(BaseModel):
+    """The record of one confirmation: what we computed, what each side said.
+
+    Immutable. Editing an old transaction later does not rewrite it - it is
+    evidence of what the owner saw at the time, not a cache of a calculation.
+    """
+
+    __tablename__ = "reconciliations"
+    __table_args__ = (
+        # One reconciliation per confirmation, and a batch is confirmed once.
+        UniqueConstraint("batch_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
+    batch_id: Mapped[UUID] = mapped_column(ForeignKey("upload_batches.id"))
+
+    computed_booked: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    """What we derived for the booked view."""
+
+    reported_booked: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    """The statement's own last Reported Balance. Absent when the file
+    supplied none - the savings format has no per-row comparable figure."""
+
+    computed_available: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    """What we derived once pending card payments are counted too."""
+
+    reported_available: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    """What the owner read in their banking app and typed in."""
+
+    booked_difference: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    available_difference: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+    reconciled_through: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=False), nullable=True
+    )
+    """The date the account's history is reconciled up to. Differs from
+    `confirmed_at` in normal use: a statement downloaded on Sunday covers
+    transactions up to Friday."""
+
+    confirmed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Transaction(BaseModel):
@@ -81,6 +196,16 @@ class Transaction(BaseModel):
 
     account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
 
+    batch_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("upload_batches.id"), nullable=True
+    )
+    """The upload this row arrived in, or NULL when it was not uploaded.
+
+    Whether the row is confirmed is read from that batch's status rather than
+    copied here: one fact, one place. The Opening Balance is entered by hand
+    and belongs to no batch, so it is confirmed from the moment it exists.
+    """
+
     occurrence: Mapped[int] = mapped_column(default=0)
     """How many identical-looking rows preceded this one in the same file.
 
@@ -103,11 +228,32 @@ class Transaction(BaseModel):
         StrEnumType(TransactionType, 20)
     )
 
+    bank_state: Mapped[BankState] = mapped_column(
+        StrEnumType(BankState, 20), default=BankState.SETTLED
+    )
+    """What the money did, according to the bank.
+
+    Separate from `status` below, which is our own pipeline. A reverted
+    transaction never moved money and is excluded from every balance, but it
+    stays in the history and can still be categorised.
+    """
+
+    reported_balance: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    """The balance the bank printed beside this row.
+
+    An observation, never recomputed from our data: it is the only reference
+    that can catch our own import bugs. Absent on pending rows, reverted rows,
+    anything entered by hand, and the savings format.
+    """
+
     category_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("categories.id")
     )
     status: Mapped[TransactionStatus] = mapped_column(
-        StrEnumType(TransactionStatus, 20), default=TransactionStatus.PENDING
+        StrEnumType(TransactionStatus, 20),
+        default=TransactionStatus.UNCATEGORIZED,
     )
 
     created_at: Mapped[datetime] = mapped_column(

@@ -108,6 +108,18 @@ class FileTooLargeError(UploadError):
     message = "The uploaded file is too large"
 
 
+class StatementCurrencyMismatchError(UploadError):
+    """The statement is denominated in a currency the Account does not hold.
+
+    File level, not row level: an Account has exactly one currency, so a
+    single foreign row means the file belongs to a different Account. Taking
+    the rest of it would build a balance chain out of two currencies.
+    """
+
+    code = ErrorCode.STATEMENT_CURRENCY_MISMATCH
+    message = "The statement's currency does not match this account's"
+
+
 # --------------------------------------------------------------------------
 # Row level
 # --------------------------------------------------------------------------
@@ -229,6 +241,88 @@ class AccountNameAlreadyTakenError(AppError):
     code = ErrorCode.ACCOUNT_NAME_ALREADY_TAKEN
     http_status = 409
     message = "You already have an account with this name"
+
+
+class UnknownAccountProductError(AppError):
+    """The product is not one this institution exports.
+
+    Refused at creation rather than discovered later: the importer filters
+    every uploaded row against this value, so a word the institution never
+    writes would not fail - it would quietly match nothing.
+    """
+
+    code = ErrorCode.ACCOUNT_PRODUCT_UNKNOWN
+    http_status = 422
+    message = "This institution does not have a product by that name"
+
+
+class IncompleteOpeningBalanceError(AppError):
+    """An opening figure without its date, or a date without its figure.
+
+    Both or neither: a figure with no date has nothing to anchor it to, and a
+    date with no figure anchors nothing. Defaulting either half would invent
+    an Opening Balance the user never stated.
+    """
+
+    code = ErrorCode.OPENING_BALANCE_INCOMPLETE
+    http_status = 422
+    message = (
+        "An opening balance needs both an amount and the date it applies from"
+    )
+
+
+# --------------------------------------------------------------------------
+# Balances
+# --------------------------------------------------------------------------
+
+
+class BalanceCurrencyMismatchError(AppError):
+    """Refused rather than converted. Conversion is a later phase."""
+
+    code = ErrorCode.BALANCE_CURRENCY_MISMATCH
+    http_status = 422
+    message = "Accounts held in different currencies cannot be totalled"
+
+
+# --------------------------------------------------------------------------
+# Upload batches
+# --------------------------------------------------------------------------
+
+
+class BatchNotFoundError(AppError):
+    """No such batch under any account this user owns. See AccountNotFound."""
+
+    code = ErrorCode.BATCH_NOT_FOUND
+    http_status = 404
+    message = "Upload batch not found"
+
+
+class DraftAlreadyOpenError(AppError):
+    """A second upload while a Draft is open.
+
+    Refused so that "the balance after this import" stays one number: two
+    open drafts on one account would make the figure the user compares
+    against their banking app ambiguous.
+    """
+
+    code = ErrorCode.DRAFT_ALREADY_OPEN
+    http_status = 409
+    message = (
+        "This account already has an open draft. "
+        "Confirm or discard it before uploading again."
+    )
+
+
+class BatchAlreadyConfirmedError(AppError):
+    """Confirming or discarding a batch that is already history.
+
+    Reconciliations are immutable, and a confirmed batch's rows are the
+    account's history - neither can be re-decided.
+    """
+
+    code = ErrorCode.BATCH_ALREADY_CONFIRMED
+    http_status = 409
+    message = "This upload batch has already been confirmed"
 
 
 # --------------------------------------------------------------------------

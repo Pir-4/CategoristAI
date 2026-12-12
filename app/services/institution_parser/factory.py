@@ -14,6 +14,22 @@ PARSER_MAP = {
 }
 
 
+def products_for(institution: Institution) -> frozenset[str]:
+    """The containers this institution exports.
+
+    Asked for when an Account is created, so that the check lives with the
+    institution's own vocabulary instead of in a global enum that every new
+    bank would have to be added to.
+    """
+    parser_class = PARSER_MAP.get(institution)
+    if parser_class is None:
+        raise UnsupportedInstitutionError(
+            institution=str(institution),
+            supported=[str(name) for name in PARSER_MAP],
+        )
+    return parser_class.PRODUCTS
+
+
 def get_parser(
     institution: Institution, accounts: list[Account]
 ) -> InstitutionParserBase:

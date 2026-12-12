@@ -101,6 +101,10 @@ class RevolutSavingRow(RevolutRow):
 
 
 class RevolutParser(InstitutionParserBase):
+    # Spelled exactly as the export spells them: the product filter is a
+    # literal comparison against the file's own column.
+    PRODUCTS: ClassVar[frozenset[str]] = frozenset({"Current", "Savings"})
+
     ROW_MODELS: ClassVar[tuple[type[RevolutRow], ...]] = (
         RevolutAccountRow,
         RevolutSavingRow,
