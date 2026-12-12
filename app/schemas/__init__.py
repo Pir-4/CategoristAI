@@ -4,6 +4,15 @@ from app.schemas.accounts import (
     AccountUpdate,
 )
 from app.schemas.auth import LoginRequest, RefreshTokenRequest, TokenResponse
+from app.schemas.balances import BalanceResponse, TotalBalanceResponse
+from app.schemas.batches import (
+    BatchResponse,
+    ConfirmBatchRequest,
+    DiscardBatchResponse,
+    DivergenceReport,
+    DraftBalance,
+    ReconciliationResponse,
+)
 from app.schemas.expense import (
     CategoryCreate,
     CategoryRead,
@@ -39,4 +48,12 @@ __all__ = [
     "ErrorResponse",
     "TransactionResponse",
     "TransactionUpdate",
+    "BalanceResponse",
+    "TotalBalanceResponse",
+    "BatchResponse",
+    "ConfirmBatchRequest",
+    "DiscardBatchResponse",
+    "DivergenceReport",
+    "DraftBalance",
+    "ReconciliationResponse",
 ]

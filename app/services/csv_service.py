@@ -95,7 +95,7 @@ async def parse_transactions(
     started = time.perf_counter()
     parsed_csv = await read_csv(file)
 
-    parser = get_parser(current_account.institution, accounts)
+    parser = get_parser(current_account.institution, current_account, accounts)
     parser.prepare(parsed_csv.header)
 
     outcome = parser.parse(parsed_csv.rows)

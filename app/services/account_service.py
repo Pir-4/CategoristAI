@@ -1,4 +1,6 @@
 import time
+from datetime import datetime, time as time_of_day
+from decimal import Decimal
 from uuid import UUID
 
 import structlog
@@ -6,17 +8,47 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import elapsed_ms
+from app.core import BankState, TransactionType, elapsed_ms
 from app.core.exceptions import (
     AccountNameAlreadyTakenError,
     AccountNotFoundError,
+    IncompleteOpeningBalanceError,
     UnknownAccountProductError,
 )
-from app.models import Account, User
+from app.models import Account, Transaction, User
 from app.schemas import AccountCreate, AccountUpdate
 from app.services.institution_parser import products_for
 
 logger = structlog.get_logger(__name__)
+
+OPENING_BALANCE_MERCHANT = "Opening balance"
+
+
+def build_opening_transaction(
+    account_id: UUID, amount: Decimal, applies_from: datetime
+) -> Transaction:
+    """The money an account already held when it was adopted.
+
+    A Transaction of its own type rather than a column on the account: it is
+    dated, it shows up in the history where the owner can see where the count
+    started, and it is excluded from spending statistics by type the same way
+    an Internal Transfer is - without any statistic having to inspect
+    merchants or amounts. It belongs to no upload batch, so it is history
+    from the moment it exists.
+    """
+    return Transaction(
+        account_id=account_id,
+        start_date=applies_from,
+        completed_date=applies_from,
+        amount=amount,
+        fee=Decimal("0.00"),
+        merchant=OPENING_BALANCE_MERCHANT,
+        transaction_type=TransactionType.OPENING_BALANCE,
+        bank_state=BankState.SETTLED,
+        # The bank printed no figure beside this: the owner stated it.
+        reported_balance=None,
+        raw_data={},
+    )
 
 
 async def create_account(
@@ -39,7 +71,8 @@ async def create_account(
         institution=str(data.institution),
         institution_acc_name=data.institution_acc_name,
         currency=str(data.currency),
-        product=data.product,
+        product=str(data.product),
+        has_opening_balance=data.opening_balance is not None,
     )
 
     # Checked against the institution's own vocabulary rather than a global
@@ -59,6 +92,24 @@ async def create_account(
         )
         raise error
 
+    # Both halves or neither: an amount with no date has nothing to anchor it
+    # to, and a date with no amount anchors nothing. Checked here rather than
+    # in the schema so the refusal carries its own stable code instead of the
+    # generic request-validation one.
+    opening_amount = data.opening_balance
+    opening_date = data.opening_balance_date
+    if (opening_amount is None) != (opening_date is None):
+        error = IncompleteOpeningBalanceError(
+            has_amount=opening_amount is not None,
+            has_date=opening_date is not None,
+        )
+        logger.warning(
+            "account.create.rejected",
+            duration_ms=elapsed_ms(started),
+            **error.log_fields(),
+        )
+        raise error
+
     new_account = Account(
         user_id=user.id,
         name=data.name,
@@ -68,7 +119,25 @@ async def create_account(
         product=data.product,
     )
     session.add(new_account)
+
     try:
+        # Flushed before the opening transaction is built: the primary key is
+        # a Python-side column default, so `new_account.id` is still None
+        # until the INSERT is emitted, and the transaction's FK would be too.
+        await session.flush()
+        if opening_amount is not None and opening_date is not None:
+            session.add(
+                build_opening_transaction(
+                    account_id=new_account.id,
+                    amount=opening_amount,
+                    # Midnight: balances are answered at end-of-day
+                    # granularity, so the anchor is in effect for the whole
+                    # of its own day.
+                    applies_from=datetime.combine(
+                        opening_date, time_of_day.min
+                    ),
+                )
+            )
         await session.commit()
     except IntegrityError as ex:
         await session.rollback()
@@ -89,7 +158,10 @@ async def create_account(
         name=new_account.name,
         institution=str(new_account.institution),
         currency=str(new_account.currency),
-        product=new_account.product,
+        product=str(new_account.product),
+        opening_balance=(
+            str(opening_amount) if opening_amount is not None else None
+        ),
         duration_ms=elapsed_ms(started),
     )
     return new_account

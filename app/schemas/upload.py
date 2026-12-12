@@ -3,8 +3,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.core import ErrorCode, SkipReason
+from app.core import BatchStatus, ErrorCode, SkipReason
 
+from .batches import DraftBalance
 from .transactions import TransactionResponse
 
 
@@ -30,14 +31,22 @@ class UploadCounters(BaseModel):
 
 
 class UploadResult(BaseModel):
-    """Result of one CSV upload.
+    """Result of one CSV upload, which lands as a Draft rather than history.
 
     `transactions` holds only the rows newly written to the database, so its
     length equals `counters.saved`, not `counters.total_rows`.
+
+    `balance` is what the account *would* be worth once this batch is
+    confirmed - the figure to compare against a banking app before deciding.
+    Nothing here counts towards the account's confirmed balance until the
+    batch is confirmed.
     """
 
     upload_id: str
     account_id: UUID
+    batch_id: UUID
+    batch_status: BatchStatus
+    balance: DraftBalance
     counters: UploadCounters
     has_internal_errors: bool = False
     issues_truncated: bool = False

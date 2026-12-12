@@ -31,8 +31,14 @@ def products_for(institution: Institution) -> frozenset[str]:
 
 
 def get_parser(
-    institution: Institution, accounts: list[Account]
+    institution: Institution, account: Account, accounts: list[Account]
 ) -> InstitutionParserBase:
+    """Pick the parser for this institution, bound to the target account.
+
+    ``account`` is what the upload is going into - rows are filtered against
+    its product and checked against its currency. ``accounts`` is every
+    account the user owns, which is what makes a transfer internal.
+    """
     parser_class = PARSER_MAP.get(institution)
     if parser_class is None:
         raise UnsupportedInstitutionError(
@@ -43,5 +49,7 @@ def get_parser(
         "parser.selected",
         institution=str(institution),
         parser=parser_class.__name__,
+        product=str(account.product),
+        currency=str(account.currency),
     )
-    return parser_class(accounts)
+    return parser_class(account, accounts)

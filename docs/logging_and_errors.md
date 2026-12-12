@@ -38,10 +38,14 @@ things that happened:
 
 ```
 app.startup            upload.received        csv.row.parsed
-app.shutdown           upload.completed       csv.row.skipped
-http.request.finished  csv.read.done          csv.row.failed
-http.app_error         csv.parse.done         csv.row.crashed
-parser.selected        csv.format.detected    transactions.saved
+app.shutdown           upload.drafted         csv.row.skipped
+http.request.finished  upload.rejected        csv.row.failed
+http.app_error         csv.read.done          csv.row.crashed
+parser.selected        csv.parse.done         transactions.saved
+csv.format.detected    csv.file.rejected      balance.computed
+batch.confirm.started  batch.confirmed        balance.total.computed
+batch.discard.started  batch.discarded        balance.total.rejected
+batch.read             batch.rejected         reconciliations.listed
 ```
 
 Group by prefix so `grep "csv.row."` gives you the per-row story and
@@ -455,10 +459,22 @@ writing every line to a Pi's SD card wears it out).
 9. Verify: run the flow, `grep` one `request_id`, and check the chain reads as
    a story. For ingestion it is:
    ```
-   upload.received → account.get → csv.read.done → parser.selected
-   → csv.format.detected → csv.parse.done → transactions.saved
-   → upload.completed → http.request.finished
+   upload.received → account.get → accounts.listed → csv.read.done
+   → parser.selected → csv.format.detected → csv.parse.done
+   → transactions.save.started → transactions.dedup.checked
+   → transactions.saved → upload.drafted → http.request.finished
    ```
+   An upload ends at `upload.drafted`, not at a completed import: it lands as
+   a draft batch (ADR-0002), and the two ways it leaves that state are their
+   own short chains.
+   ```
+   batch.confirm.started → account.get → batch.confirmed
+   batch.discard.started → batch.discarded
+   ```
+   The refusals on those paths are `upload.rejected` (a second upload while a
+   draft is open) and `batch.rejected` (confirming or discarding something
+   that is already history); both carry a `reason`/`action` field, because
+   each fires from more than one place.
 
 ---
 

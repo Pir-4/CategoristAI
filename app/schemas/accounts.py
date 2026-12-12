@@ -1,6 +1,9 @@
+from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
 from app.core import Currency, Institution
 
 
@@ -32,6 +35,21 @@ class AccountCreate(BaseModel):
             "upload imports only rows of this product. Which names are valid "
             "depends on the institution."
         ),
+    )
+
+    opening_balance: Decimal | None = Field(
+        default=None,
+        title="Opening balance",
+        description=(
+            "What the account already held when you started tracking it. "
+            "Leave it out for an account whose statement covers its whole "
+            "life - it simply starts at zero. Requires a date."
+        ),
+    )
+    opening_balance_date: date | None = Field(
+        default=None,
+        title="Opening balance date",
+        description="The date the opening balance applies from.",
     )
 
 

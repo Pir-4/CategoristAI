@@ -6,11 +6,12 @@ from typing import ClassVar
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core import SkipReason, TransactionType
+from app.core import BankState, SkipReason, TransactionType
 from app.core.exceptions import (
     DescriptionRuleMissingError,
     MissingColumnError,
     SavingAmountMissingError,
+    StatementCurrencyMismatchError,
     UnexpectedRowModelError,
     UnknownCsvFormatError,
     UnknownRowStateError,
@@ -29,6 +30,15 @@ MERCHANT_MAX_LENGTH = 150
 COMPLETED_STATES = ("COMPLETED", "REVERTED")
 # Card payments already move the balance while pending - they must be counted.
 PENDING_ALLOWED_TYPES = ("Card Payment",)
+
+# What the export's State column means in terms of what the money did.
+# "COMPLETED" is the only one that settled; "REVERTED" never moved money at
+# all, which is why it must be excluded from every balance.
+BANK_STATES: dict[str, BankState] = {
+    "COMPLETED": BankState.SETTLED,
+    "PENDING": BankState.PENDING,
+    "REVERTED": BankState.REVERTED,
+}
 
 
 class RevolutRow(BaseModel):
@@ -127,8 +137,35 @@ class RevolutParser(InstitutionParserBase):
 
     def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:
         if self.row_model is not RevolutAccountRow:
-            # Savings exports have no State column at all.
+            # A savings export is one vault's own file: it has neither a
+            # Product column to filter on nor a State column to read.
             return None
+
+        # Product first, and before anything else that could fail. A row of
+        # another product is none of this account's business, so its state,
+        # its type and its currency are all irrelevant - reporting it as an
+        # unknown state would blame the user for a row we are dropping anyway.
+        if row.data.get("Product") != self.account.product:
+            return SkipReason.FOREIGN_PRODUCT
+
+        currency = row.data.get("Currency")
+        if currency is not None and currency != self.account.currency:
+            # File level: an account holds one currency, so a surviving row
+            # in another one means this file belongs to a different account.
+            # Importing the rest would build a chain out of two currencies.
+            error = StatementCurrencyMismatchError(
+                row_number=row.number,
+                line_number=row.line,
+                statement_currency=currency,
+                account_currency=str(self.account.currency),
+            )
+            # Logged here, where the row is still in hand. The outer handler
+            # sees only the exception and could not say which row it was.
+            # row_number and line_number ride in on log_fields(): they are
+            # already in the error's context, and passing them again here is
+            # a duplicate keyword, not a belt and braces.
+            logger.warning("csv.file.rejected", **error.log_fields())
+            raise error
 
         state = row.data.get("State")
         if not state or state in COMPLETED_STATES:
@@ -156,6 +193,7 @@ class RevolutParser(InstitutionParserBase):
     def map_account_to_transaction(self, tr: RevolutAccountRow) -> Transaction:
         transaction_type = self.get_transaction_type(tr)
         description = self.edit_description(transaction_type, tr.description)
+        bank_state = self.get_bank_state(tr.state)
         return Transaction(
             start_date=tr.start_date,
             completed_date=tr.completed_date or tr.start_date,
@@ -163,6 +201,14 @@ class RevolutParser(InstitutionParserBase):
             fee=tr.fee,
             transaction_type=transaction_type,
             merchant=description[:MERCHANT_MAX_LENGTH],
+            bank_state=bank_state,
+            # The Balance column is the *booked* chain, so it is only a
+            # reference for a row the bank has settled. Revolut leaves it
+            # blank on pending and reverted rows anyway; this makes that a
+            # rule rather than a coincidence of the export.
+            reported_balance=(
+                tr.balance if bank_state is BankState.SETTLED else None
+            ),
         )
 
     def map_saving_acc_to_transaction(
@@ -179,6 +225,13 @@ class RevolutParser(InstitutionParserBase):
             fee=Decimal(0),
             transaction_type=transaction_type,
             merchant=tr.description[:MERCHANT_MAX_LENGTH],
+            # The savings export has no State column: a row is in it because
+            # it happened. Settled by construction, not by assumption.
+            bank_state=BankState.SETTLED,
+            # It does carry a Balance, but it is the vault's own running
+            # figure and not comparable row by row against the account chain,
+            # so it is archived in raw_data and not promoted to a reference.
+            reported_balance=None,
         )
 
     def get_transaction_type(self, in_tr: RevolutAccountRow) -> TransactionType:
@@ -199,6 +252,17 @@ class RevolutParser(InstitutionParserBase):
         raise UnknownTransactionTypeError(
             raw_type=in_tr.transaction_type, amount=str(in_tr.amount)
         )
+
+    @staticmethod
+    def get_bank_state(state: str) -> BankState:
+        bank_state = BANK_STATES.get(state)
+        if bank_state is None:
+            # Unreachable via parse(): check_to_skip_tr rejects every state
+            # that is not in this map before a row is ever mapped. Kept as a
+            # guard rather than a silent default, so that adding a state to
+            # COMPLETED_STATES and forgetting it here fails loudly.
+            raise UnknownRowStateError(state=state)
+        return bank_state
 
     @staticmethod
     def get_saving_transaction_type(
