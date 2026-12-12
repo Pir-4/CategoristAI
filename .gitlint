@@ -1,0 +1,12 @@
+# Commit message format: see .claude/commands/commit-msg.md
+#   [Phase N] <type>: <summary>     (the [Phase N] prefix is optional)
+[general]
+# B1: body line length, B6: body is optional for simple changes, B8: body regex
+ignore=B1, B6, B8
+regex-style-search=true
+
+[title-max-length]
+line-length=100
+
+[title-match-regex]
+regex=^((\[Phase \d+\] )?(feat|fix|refactor|test|docs|chore|ci|build|perf)(\([\w./-]+\))?: \S|Merge |Revert ")

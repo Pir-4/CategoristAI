@@ -1,7 +1,46 @@
+# Install once per clone: `make install-hooks` (both stages below).
+default_install_hook_types: [pre-commit, commit-msg]
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.9.0  # Используй актуальную версию
+  # Local hooks run the tools from uv.lock through `uv run`, so the hook, the
+  # Makefile and CI use one ruff version instead of a second pin here that drifts.
+  - repo: local
     hooks:
-      - id: ruff
-        args: [ --fix ]
+      - id: uv-lock-check
+        name: uv lock --check
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: ruff-check
+        name: ruff check --fix
+        entry: uv run --frozen ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
       - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: ["--maxkb=1500"]
+      - id: no-commit-to-branch
+        name: "no direct commits to main (work on a branch, merge via PR)"
+        args: ["--branch", "main"]
+
+  - repo: https://github.com/jorisroovers/gitlint
+    rev: v0.19.1
+    hooks:
+      - id: gitlint
+        stages: [commit-msg]

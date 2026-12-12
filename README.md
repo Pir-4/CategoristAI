@@ -28,7 +28,7 @@ A self-learning personal finance system designed to automate expense categorizat
 ## 4. AI & RAG Logic Flow
 1.  **Ingestion:** Parse CSV -> PostgreSQL.
 2.  **RAG Search:** Create embedding -> Query Qdrant for Top-3 matches.
-3.  **Agent Reasoning (Pydantic AI):** 
+3.  **Agent Reasoning (Pydantic AI):**
     *   Check for Internal Transfers.
     *   Research unknown merchants via **Perplexity/DuckDuckGo tool**.
     *   Categorize and return structured JSON.
