@@ -41,6 +41,7 @@
       "Bash(make typecheck*)",
       "Bash(make lock-check*)",
       "Bash(make check*)",
+      "Bash(make tickets*)",
       "Bash(docker ps*)",
       "Bash(docker compose ps*)",
       "Bash(gh pr view*)",
