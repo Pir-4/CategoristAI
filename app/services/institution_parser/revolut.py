@@ -132,7 +132,7 @@ class RevolutParser(InstitutionParserBase):
 
     def parse_row(self, row: CsvRow) -> Transaction:
         transaction = self.map_to_transaction(self.row_model(**row.data))
-        transaction.raw_data = row.data
+        transaction.raw_data = dict(row.data)
         return transaction
 
     def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:

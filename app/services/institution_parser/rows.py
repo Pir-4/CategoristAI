@@ -4,6 +4,7 @@ Without these the line number dies inside parse_csv and the user can never be
 told which row of their file went wrong.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from app.core import ErrorCode
@@ -20,7 +21,9 @@ class CsvRow:
     """Physical line in the file - differs from `number` as soon as a quoted
     field contains a newline. This is what you use when opening the file."""
 
-    data: dict[str, str | None]
+    data: Mapping[str, str | None]
+    """Read-only view of the row as csv.DictReader produced it (a short row
+    fills missing columns with None)."""
 
 
 @dataclass(frozen=True, slots=True)

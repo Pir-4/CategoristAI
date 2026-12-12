@@ -4,6 +4,8 @@ Every case is defined once in `tests/test_data/balance_cases.py` and read
 here; the names are the specification of what the calculator guarantees.
 """
 
+from decimal import Decimal
+
 import pytest
 
 from app.services.balance_calculator import (
@@ -72,5 +74,5 @@ def test_last_reported_balance_is_the_end_of_the_chain():
 def test_difference_is_none_without_a_reference():
     """The savings format supplies no figure, so there is nothing to compare
     against - which is not the same as agreeing."""
-    assert difference(10, None) is None
-    assert difference(10, 4) == 6
+    assert difference(Decimal("10"), None) is None
+    assert difference(Decimal("10"), Decimal("4")) == 6

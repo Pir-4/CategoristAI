@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import structlog
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -48,7 +50,7 @@ def _scrub(value):
     return value
 
 
-def redact_validation_errors(errors: list[dict]) -> list[dict]:
+def redact_validation_errors(errors: Sequence[dict]) -> list[dict]:
     """Strip credential values out of pydantic's error list.
 
     Applied before the errors are logged *and* before they are returned: the

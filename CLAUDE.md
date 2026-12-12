@@ -88,7 +88,7 @@ offending input (row/line number) and never leak a stacktrace to the user.
 The same checks run in three places — keep them in sync when changing one:
 - **`make check`** locally: `lock-check`, `lint` (ruff check + format), `coverage` (pytest, floor `fail_under` in `pyproject.toml`), `typecheck` (ty). `make help` lists all targets.
 - **pre-commit** (`make install-hooks`): ruff via `uv run` (one version, from `uv.lock`), file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
-- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): lint, tests against a fresh Postgres after `alembic upgrade head`, typecheck — **non-blocking** until the current ty baseline is fixed.
+- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): lint, typecheck (ty), tests against a fresh Postgres after `alembic upgrade head`. All three must pass.
 
 Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
 

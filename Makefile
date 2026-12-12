@@ -47,13 +47,13 @@ fix: ## ruff check --fix + ruff format
 	@uv run ruff check --fix .
 	@uv run ruff format .
 
-typecheck: ## ty check (non-blocking in CI until the baseline is clean)
+typecheck: ## ty check
 	@uv run ty check
 
 lock-check: ## Fail if uv.lock is out of date with pyproject.toml
 	@uv lock --check
 
-check: lock-check lint coverage typecheck ## Everything CI checks, locally (typecheck last: not blocking yet)
+check: lock-check lint typecheck coverage ## Everything CI checks, locally
 
 # --- Local tickets -----------------------------------------------------------
 

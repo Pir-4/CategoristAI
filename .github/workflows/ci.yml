@@ -32,9 +32,6 @@ jobs:
 
   typecheck:
     runs-on: ubuntu-latest
-    # Non-blocking until the baseline diagnostics are fixed (see `make
-    # typecheck`); then delete this line so a new type error fails the PR.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
@@ -74,5 +71,13 @@ jobs:
       - run: uv sync
       # The schema comes from the migrations, so a broken migration fails here.
       - run: uv run alembic upgrade head
+      # Every downgrade must work too: walk to base and back. Autogenerate
+      # leaves unnamed constraints and misordered ops that only fail here.
+      - name: alembic downgrade base, then upgrade head again
+        run: |
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      # The migrated schema must match the models.
+      - run: uv run alembic check
       # Coverage floor (`fail_under`) lives in pyproject.toml.
       - run: uv run pytest --cov --cov-report=term
