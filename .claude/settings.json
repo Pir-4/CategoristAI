@@ -48,6 +48,7 @@
       "Bash(gh pr list*)",
       "Bash(gh pr diff*)",
       "Bash(gh pr checks*)",
+      "Bash(gh pr create*)",
       "Bash(gh run list*)",
       "Bash(gh run view*)",
       "Bash(gh issue list*)",
@@ -83,7 +84,6 @@
       "Bash(uv run alembic upgrade*)",
       "Bash(uv run alembic downgrade*)",
       "Bash(make migrate*)",
-      "Bash(gh pr create*)",
       "Bash(gh api *)"
     ]
   },

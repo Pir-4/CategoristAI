@@ -9,7 +9,9 @@
 #   2. .env: deny shell commands that read .env (or .env.<x>), except the
 #            .env.example template.
 #   3. gh:   deny merging a PR and DELETE through gh api; ask on other gh api
-#            writes and on creating/editing PRs and issues.
+#            writes and on editing/closing/commenting PRs and issues. Opening a
+#            PR passes without a prompt, like commit/push: it runs only on the
+#            user's explicit request.
 # Plain POSIX shell, needs jq. Always exits 0.
 
 CMD=$(jq -r '.tool_input.command // ""' 2>/dev/null || cat)
@@ -54,7 +56,8 @@ if has "${W}gh[[:space:]]+api([[:space:]]|$)"; then
   has_i "${M}(post|put|patch)([^a-z]|$)" && decide ask "gh api write (non-GET) changes GitHub objects - confirm"
   has '[[:space:]](-f|-F|--field|--raw-field|--input)([[:space:]=]|$)' && decide ask "gh api with fields/input sends a POST - confirm"
 fi
-if has "${W}gh[[:space:]]+(pr|issue)[[:space:]]+(create|edit|close|reopen|comment|review)([[:space:]]|$)"; then
+if has "${W}gh[[:space:]]+pr[[:space:]]+(edit|close|reopen|comment|review)([[:space:]]|$)" \
+  || has "${W}gh[[:space:]]+issue[[:space:]]+(create|edit|close|reopen|comment)([[:space:]]|$)"; then
   decide ask "gh writes to GitHub - confirm"
 fi
 
