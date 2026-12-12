@@ -14,11 +14,17 @@ Used twice:
 import csv
 import io
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from app.core import ErrorCode, SkipReason, TransactionType
+from app.core import (
+    BankState,
+    Currency,
+    ErrorCode,
+    SkipReason,
+    TransactionType,
+)
 
 ACCOUNT_HEADER = [
     "Type",
@@ -39,6 +45,12 @@ SAVING_HEADER = ["Date", "Description", "Money out", "Money in", "Balance"]
 # makes a Transfer internal rather than external.
 OWN_ACCOUNT_NAMES = ["GBP Savings", "GBP General"]
 
+# What the account being uploaded to is. Rows of any other Product are
+# dropped; a row in any other Currency aborts the file.
+TARGET_PRODUCT = "Current"
+TARGET_CURRENCY = Currency.GBP
+FOREIGN_PRODUCT = "Savings"
+
 MERCHANT_MAX_LENGTH = 150
 _LONG_DESCRIPTION = "Very Long Merchant Name " * 10  # 240 chars
 
@@ -49,7 +61,9 @@ class RevolutCase:
 
     id: str
     row: dict[str, str]
-    outcome: Literal["parsed", "skipped", "failed"]
+    outcome: Literal["parsed", "skipped", "failed", "aborted"]
+    """`aborted` is a file-level verdict: this row makes the whole upload
+    unimportable, so no other row of the same file is considered."""
 
     transaction_type: TransactionType | None = None
     amount: Decimal | None = None
@@ -57,6 +71,8 @@ class RevolutCase:
     merchant: str | None = None
     start_date: datetime | None = None
     completed_date: datetime | None = None
+    bank_state: BankState | None = None
+    reported_balance: Decimal | None = None
 
     code: ErrorCode | SkipReason | None = None
 
@@ -69,8 +85,9 @@ def _account_row(
     amount: str,
     state: str = "COMPLETED",
     fee: str = "0.00",
-    product: str = "Current",
+    product: str = TARGET_PRODUCT,
     balance: str = "100.00",
+    currency: str = str(TARGET_CURRENCY),
 ) -> dict[str, str]:
     return {
         "Type": type_,
@@ -80,7 +97,7 @@ def _account_row(
         "Description": description,
         "Amount": amount,
         "Fee": fee,
-        "Currency": "GBP",
+        "Currency": currency,
         "State": state,
         "Balance": balance,
     }
@@ -100,6 +117,25 @@ def _saving_row(
 
 ACCOUNT_CASES: list[RevolutCase] = [
     RevolutCase(
+        # Deliberately FIRST in the file. In the owner's real export the
+        # foreign Savings block precedes the Current one, so a parser that
+        # guessed the product from the first block would pick the wrong one
+        # and import 87 rows of money that is not on this account. The filter
+        # reads the account's declared Product, never the file.
+        id="foreign_product_block_comes_first_and_is_skipped",
+        row=_account_row(
+            "Transfer",
+            "2025-04-12 10:59:09",
+            "2025-04-12 10:59:09",
+            "To pocket GBP Savings from GBP",
+            "500.00",
+            product=FOREIGN_PRODUCT,
+            balance="57784.04",
+        ),
+        outcome="skipped",
+        code=SkipReason.FOREIGN_PRODUCT,
+    ),
+    RevolutCase(
         id="card_payment_is_expense",
         row=_account_row(
             "Card Payment",
@@ -114,6 +150,10 @@ ACCOUNT_CASES: list[RevolutCase] = [
         fee=Decimal("0.00"),
         merchant="Coffee Shop",
         completed_date=datetime(2025, 4, 1, 18, 8, 55),
+        bank_state=BankState.SETTLED,
+        # The bank printed a figure beside it, so it is kept as the reference
+        # a later disagreement is traced against.
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         # A pending card payment already moves the balance in the Revolut app,
@@ -133,6 +173,31 @@ ACCOUNT_CASES: list[RevolutCase] = [
         amount=Decimal("-1.75"),
         # Completed Date is blank -> falls back to Started Date.
         completed_date=datetime(2026, 8, 23, 4, 15, 25),
+        # Pending: the bank has not booked it, so it is in the available
+        # figure only and the bank gives no balance to compare against.
+        bank_state=BankState.PENDING,
+        reported_balance=None,
+    ),
+    RevolutCase(
+        # Defensive, not observed: Revolut leaves Balance blank on every
+        # pending row in the real export. The rule is "the booked chain only
+        # has a figure for a row the bank has booked", and that must hold
+        # because it is the rule, not because the export happens to agree -
+        # a stray figure here would be a reference the chain cannot use.
+        id="a_balance_printed_on_a_pending_row_is_not_a_reference",
+        row=_account_row(
+            "Card Payment",
+            "2026-08-24 09:10:11",
+            "",
+            "Transit Operator",
+            "-2.20",
+            state="PENDING",
+            balance="97.80",
+        ),
+        outcome="parsed",
+        transaction_type=TransactionType.EXPENSE,
+        bank_state=BankState.PENDING,
+        reported_balance=None,
     ),
     RevolutCase(
         # A refund is only real once it completes.
@@ -163,6 +228,10 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.EXPENSE,
         completed_date=datetime(2025, 4, 1, 10, 13, 8),
+        # Reverted money never moved. The row stays in the history so the
+        # owner can see the payment was cancelled; it is in no balance.
+        bank_state=BankState.REVERTED,
+        reported_balance=None,
     ),
     RevolutCase(
         # amount is 0.00 and the real value sits in Fee, so neither sign check
@@ -181,6 +250,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         amount=Decimal("0.00"),
         fee=Decimal("7.99"),
         merchant="Premium plan fee",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="transfer_naming_own_account_is_internal",
@@ -190,11 +261,12 @@ ACCOUNT_CASES: list[RevolutCase] = [
             "2025-04-12 10:59:09",
             "To pocket GBP Savings from GBP",
             "500.00",
-            product="Savings",
         ),
         outcome="parsed",
         transaction_type=TransactionType.INTERNAL_TRANSFER,
         merchant="pocket GBP Savings from GBP",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="transfer_to_person_is_external",
@@ -208,6 +280,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.EXTERNAL_TRANSFER,
         merchant="Alice Example",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="topup_strips_payment_from_prefix",
@@ -221,6 +295,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.INCOME,
         merchant="ACME PAYROLL LTD",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="positive_exchange_is_income",
@@ -234,6 +310,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.INCOME,
         merchant="Exchanged to GBP",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="completed_card_refund_is_income",
@@ -247,6 +325,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.INCOME,
         merchant="Rail Operator",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="negative_uncommon_type_is_expense",
@@ -260,6 +340,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.EXPENSE,
         merchant="Reverted refund for Flower Shop claim",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         id="transfer_without_prefix_keeps_description",
@@ -269,11 +351,12 @@ ACCOUNT_CASES: list[RevolutCase] = [
             "2025-03-31 20:31:38",
             "Pocket Withdrawal",
             "-328.00",
-            product="Savings",
         ),
         outcome="parsed",
         transaction_type=TransactionType.EXTERNAL_TRANSFER,
         merchant="Pocket Withdrawal",
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         # Revolut sometimes drops the leading zero on the hour.
@@ -288,6 +371,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.EXPENSE,
         start_date=datetime(2026, 4, 28, 7, 48, 25),
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
     RevolutCase(
         # Regression: get_transaction_type once used `in "Charge"`, a substring
@@ -343,6 +428,8 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.EXPENSE,
         merchant=_LONG_DESCRIPTION[:MERCHANT_MAX_LENGTH],
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("100.00"),
     ),
 ]
 
@@ -354,6 +441,11 @@ SAVING_CASES: list[RevolutCase] = [
         outcome="parsed",
         transaction_type=TransactionType.INTERNAL_TRANSFER,
         amount=Decimal("2100.00"),
+        # The savings export has no State column: a row is in it because it
+        # happened. Its Balance is the vault's own figure and not comparable
+        # row by row, so no reference is kept.
+        bank_state=BankState.SETTLED,
+        reported_balance=None,
         # Set explicitly by the parser: the column default only applies at
         # INSERT, and None would end up as the string "None" in the hash.
         fee=Decimal("0"),
@@ -436,6 +528,115 @@ REPEATED_SAVING_ROWS: list[dict[str, str]] = [
     _saving_row("10 Apr 2026", "Withdrawal", "£50.00", "", "£2,000.20"),
     _saving_row("10 Apr 2026", "Withdrawal", "£50.00", "", "£1,950.20"),
 ]
+
+
+# A surviving row in another currency. File level, so it is kept out of
+# ACCOUNT_CASES: it would abort the upload the e2e test builds from them.
+FOREIGN_CURRENCY_CASE = RevolutCase(
+    id="foreign_currency_aborts_the_file",
+    row=_account_row(
+        "Card Payment",
+        "2025-07-02 09:00:00",
+        "2025-07-02 09:00:00",
+        "Cafe Abroad",
+        "-9.00",
+        currency="EUR",
+    ),
+    outcome="aborted",
+    code=ErrorCode.STATEMENT_CURRENCY_MISMATCH,
+)
+
+
+# One week's statement, the shape the owner actually uploads: a chain that
+# closes on its own, with one pending row and one reverted row in it. The
+# figures below are what the feature exists to get right - the bank's own
+# last balance is 990.00, the banking app would show 988.25, and the reverted
+# 5.00 is in neither.
+STATEMENT_ROWS: list[dict[str, str]] = [
+    _account_row(
+        "Transfer",
+        "2026-02-01 08:00:00",
+        "2026-02-01 08:00:00",
+        "To pocket GBP Savings from GBP",
+        "-40.00",
+        product=FOREIGN_PRODUCT,
+        balance="57784.04",
+    ),
+    _account_row(
+        "Topup",
+        "2026-02-02 09:00:00",
+        "2026-02-02 09:00:00",
+        "Payment from ACME PAYROLL LTD",
+        "1000.00",
+        balance="1000.00",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-02-03 10:00:00",
+        "2026-02-03 10:00:00",
+        "Coffee Shop",
+        "-10.00",
+        balance="990.00",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-02-04 11:00:00",
+        "",
+        "Transit Operator",
+        "-1.75",
+        state="PENDING",
+        balance="",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-02-05 12:00:00",
+        "",
+        "Streaming Service",
+        "-5.00",
+        state="REVERTED",
+        balance="",
+    ),
+]
+
+STATEMENT_FOREIGN_ROWS = 1
+STATEMENT_IMPORTED_ROWS = 4
+STATEMENT_BOOKED = Decimal("990.00")
+"""What the bank itself ends the statement on - the reverted 5.00 and the
+pending 1.75 are not in it."""
+
+STATEMENT_AVAILABLE = Decimal("988.25")
+"""What the banking app shows: booked, less the pending card payment."""
+
+STATEMENT_LAST_DAY = date(2026, 2, 4)
+"""The last day the figures are computed to. The file's final row is dated
+the 5th, but it is reverted - it never moved money, so nothing is computed
+to it. The 4th is the pending card payment, which the available figure
+counts."""
+
+STATEMENT_BOOKED_THROUGH = date(2026, 2, 3)
+"""How far the history is actually verified against the bank - the last row
+the bank booked and printed a balance beside. The pending row on the 4th is
+in the available figure but has been checked against nothing, so a
+reconciliation must not claim to reach it."""
+
+
+def diverging_statement() -> list[dict[str, str]]:
+    """The same statement with one row's printed balance wrong.
+
+    This is the shape of the defect the feature exists to catch: our running
+    figure and the bank's stop agreeing part-way through, and the owner has
+    to be told which row rather than that a total is off.
+    """
+    rows = [dict(row) for row in STATEMENT_ROWS]
+    rows[DIVERGING_ROW_INDEX]["Balance"] = "985.00"
+    return rows
+
+
+DIVERGING_ROW_INDEX = 2
+"""Zero-based index into STATEMENT_ROWS - the third data row of the file."""
+
+DIVERGING_ROW_NUMBER = DIVERGING_ROW_INDEX + 1
+DIVERGING_DIFFERENCE = Decimal("5.00")
 
 
 UNKNOWN_HEADER = ["Foo", "Bar"]

@@ -1,11 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, ClassVar
 
 import structlog
 from pydantic import ValidationError
 
 from app.core import ErrorCode, SkipReason, settings
-from app.core.exceptions import RowError
+from app.core.exceptions import RowError, UploadError
 from app.models import Account, Transaction
 from app.schemas.upload import UploadIssue
 
@@ -45,8 +45,24 @@ def format_validation_error(exc: ValidationError) -> tuple[str, str | None]:
 
 
 class InstitutionParserBase(ABC):
-    def __init__(self, accounts: list[Account]):
+    PRODUCTS: ClassVar[frozenset[str]] = frozenset()
+    """The containers this institution exports, spelled as it spells them.
+
+    Declared here, beside the code that reads the institution's files,
+    because that is the only place the vocabulary is actually known. An
+    Account's product is checked against this set when it is created, so a
+    typo is refused at creation rather than becoming an import that silently
+    takes nothing in.
+    """
+
+    def __init__(self, account: Account, accounts: list[Account]):
+        self.account = account
+        """The account this upload is going into. Rows are filtered against
+        its product and checked against its currency."""
+
         self.accounts = accounts
+        """Every account this user owns - what makes a transfer internal."""
+
         self.row_model: Any = None
 
     def parse(self, rows: list[CsvRow]) -> ParseOutcome:
@@ -75,6 +91,14 @@ class InstitutionParserBase(ABC):
                     amount=str(transaction.amount),
                     transaction_type=str(transaction.transaction_type),
                 )
+
+            except UploadError:
+                # Not a tier: a file-level verdict that happens to be reached
+                # from a row - the statement is in the wrong currency, so the
+                # remaining rows are no more importable than this one. It must
+                # escape before tier 3 misfiles it as our bug. Logged by the
+                # handler that raised it, which knows which row it was.
+                raise
 
             except RowError as ex:
                 # Tier 1: a described data problem. No traceback needed.

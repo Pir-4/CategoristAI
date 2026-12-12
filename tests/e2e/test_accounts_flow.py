@@ -11,7 +11,11 @@ from httpx import AsyncClient
 
 from app.core import ErrorCode
 from tests.helpers import RegisteredUser, auto_test_name
-from tests.test_data.ledger import SEED_INSTITUTION_ACC_NAME
+from tests.test_data.ledger import (
+    SEED_CURRENCY,
+    SEED_INSTITUTION_ACC_NAME,
+    SEED_PRODUCT,
+)
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -34,6 +38,8 @@ def account_payload(name: str) -> dict:
         "name": name,
         "institution": "revolut",
         "institution_acc_name": SEED_INSTITUTION_ACC_NAME,
+        "currency": str(SEED_CURRENCY),
+        "product": SEED_PRODUCT,
     }
 
 

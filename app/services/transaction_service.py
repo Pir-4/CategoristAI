@@ -16,7 +16,7 @@ from app.core.exceptions import (
     TransactionNotFoundError,
     TransactionPersistError,
 )
-from app.models import Account, Transaction, User
+from app.models import Account, Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
 from app.services.category_service import get_category_by_id
@@ -200,11 +200,24 @@ async def update_transaction(
 
 
 async def save_transactions(
-    session: AsyncSession, user: User, parsed: list[ParsedTransaction]
+    session: AsyncSession,
+    user: User,
+    parsed: list[ParsedTransaction],
+    batch: UploadBatch,
 ) -> SaveReport:
-    """Persist the parsed rows, skipping ones already in the database."""
+    """Persist the parsed rows into a batch, skipping ones already stored.
+
+    The duplicate check runs against every row of the account, which includes
+    the rows of an open draft - they are ordinary rows whose batch simply has
+    not been confirmed yet. That is what stops uploading the same file twice
+    from stacking two copies.
+    """
     started = time.perf_counter()
-    logger.debug("transactions.save.started", candidates=len(parsed))
+    logger.debug(
+        "transactions.save.started",
+        candidates=len(parsed),
+        batch_id=str(batch.id),
+    )
 
     by_identity: dict[tuple, ParsedTransaction] = {}
     for item in parsed:
@@ -251,6 +264,7 @@ async def save_transactions(
                 )
             )
             continue
+        item.transaction.batch_id = batch.id
         new_transactions.append(item.transaction)
 
     session.add_all(new_transactions)
@@ -268,6 +282,7 @@ async def save_transactions(
         "transactions.saved",
         saved=len(report.saved),
         duplicates=len(report.duplicates),
+        batch_id=str(batch.id),
         user_id=str(user.id),
         duration_ms=elapsed_ms(started),
     )
