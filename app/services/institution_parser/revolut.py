@@ -40,6 +40,26 @@ BANK_STATES: dict[str, BankState] = {
 }
 
 
+# A comma followed by one or two digits, and nothing else that could be a
+# separator. Narrow on purpose: "-8,89" can only mean pounds and pence, but
+# "1,234" is a thousand in one locale and a fraction in another, and money is
+# never guessed - it is left as it is and fails validation with the row named.
+DECIMAL_COMMA = re.compile(r"-?\d+,\d{1,2}")
+
+
+def accept_decimal_comma(value: object) -> object:
+    """Read "12,50" as "12.50"; hand everything else on untouched.
+
+    The bank's own export writes a decimal point. A statement opened and
+    re-saved in a spreadsheet with a comma locale writes a comma, and the
+    owner cannot tell afterwards which of their files went through one - so
+    both spellings of the same money must read the same.
+    """
+    if isinstance(value, str) and DECIMAL_COMMA.fullmatch(value.strip()):
+        return value.strip().replace(",", ".")
+    return value
+
+
 class RevolutRow(BaseModel):
     @classmethod
     def matches(cls, header: list[str]) -> bool:
@@ -91,11 +111,16 @@ class RevolutAccountRow(RevolutRow):
         pattern = r"^(\d{4}-\d{2}-\d{2}) (\d):(\d{2}:\d{2})$"
         return re.sub(pattern, r"\1 0\2:\3", v)
 
+    @field_validator("amount", "fee", mode="before")
+    @classmethod
+    def decimal_comma(cls, v):
+        return accept_decimal_comma(v)
+
     @field_validator("balance", mode="before")
     @classmethod
     def empty_balance_to_none(cls, v):
         # Balance is blank for rows that never completed (e.g. REVERTED)
-        return v or None
+        return accept_decimal_comma(v) or None
 
 
 class RevolutSavingRow(RevolutRow):

@@ -450,6 +450,41 @@ ACCOUNT_CASES: list[RevolutCase] = [
         outcome="skipped",
         code=SkipReason.FOREIGN_PRODUCT,
     ),
+    RevolutCase(
+        # A statement re-saved by a spreadsheet in a comma locale writes the
+        # decimal mark as a comma. The owner cannot tell which files went
+        # through one, so both spellings of the same money read the same.
+        id="a_decimal_comma_reads_as_the_decimal_mark",
+        row=_account_row(
+            "Card Payment",
+            "2025-06-04 10:00:00",
+            "2025-06-04 10:00:00",
+            "Comma Locale Cafe",
+            "-12,50",
+            fee="0,25",
+            balance="87,50",
+        ),
+        outcome="parsed",
+        transaction_type=TransactionType.EXPENSE,
+        amount=Decimal("-12.50"),
+        fee=Decimal("0.25"),
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("87.50"),
+    ),
+    RevolutCase(
+        # "1,234" is a thousand in one locale and one and a quarter-ish in
+        # another. Money is never guessed: the row is refused and named.
+        id="a_comma_before_three_digits_is_refused_not_guessed",
+        row=_account_row(
+            "Card Payment",
+            "2025-06-05 10:00:00",
+            "2025-06-05 10:00:00",
+            "Ambiguous Amount",
+            "-1,234",
+        ),
+        outcome="failed",
+        code=ErrorCode.ROW_VALIDATION_FAILED,
+    ),
 ]
 
 
