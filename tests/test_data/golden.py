@@ -87,6 +87,9 @@ class GoldenFile:
 
     name: str
     content: bytes
+    account_key: str
+    """Which `[accounts.<key>]` table the file goes into."""
+
     account: Account
     accounts: list[Account]
     """Every Account of the case: what makes a transfer internal."""
@@ -149,10 +152,21 @@ def _reading(spec: dict[str, Any]) -> Reading:
     )
 
 
+def _expected(case: str) -> dict[str, Any]:
+    return tomllib.loads((GOLDEN_DIR / case / "expected.toml").read_text())
+
+
+def account_tables(case: str) -> dict[str, dict[str, Any]]:
+    """The case's `[accounts.<key>]` tables exactly as written: what an
+    integration test sends to the create-account endpoint, field for field,
+    so a field added to the table reaches the API without a test edit."""
+    return _expected(case)["accounts"]
+
+
 def load_case(case: str) -> list[GoldenFile]:
     """Every file of one golden directory, ready to be read."""
     directory = GOLDEN_DIR / case
-    expected = tomllib.loads((directory / "expected.toml").read_text())
+    expected = _expected(case)
     accounts = {
         key: _account(spec) for key, spec in expected["accounts"].items()
     }
@@ -162,6 +176,7 @@ def load_case(case: str) -> list[GoldenFile]:
             case=case,
             name=name,
             content=(directory / name).read_bytes(),
+            account_key=spec["account"],
             account=accounts[spec["account"]],
             accounts=everyone,
             error=ErrorCode(spec["error"]) if "error" in spec else None,

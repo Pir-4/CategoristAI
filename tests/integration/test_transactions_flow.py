@@ -36,6 +36,7 @@ async def test_a_category_owned_by_someone_else_cannot_be_attached(
     nowhere - a different code, status or message would turn the endpoint into
     an oracle for probing other people's category ids.
     """
+    # Given a victim's category, the attacker's own, and the attacker's row.
     victim: RegisteredUser = await register_user()
     attacker: RegisteredUser = await register_user()
     victim_category = await category_factory(victim.user_id)
@@ -43,6 +44,7 @@ async def test_a_category_owned_by_someone_else_cannot_be_attached(
     transaction = await transaction_factory(attacker.user_id)
     url = f"/transactions/{transaction.id}"
 
+    # When the attacker attaches the stolen category, a missing one, its own.
     stolen = await client.patch(
         url,
         json={"category_id": str(victim_category.id)},
@@ -57,6 +59,7 @@ async def test_a_category_owned_by_someone_else_cannot_be_attached(
         headers=attacker.headers,
     )
 
+    # Then the stolen one is refused exactly like the missing one.
     assert stolen.status_code == 422, stolen.text
     assert stolen.json()["code"] == ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND
     assert (stolen.status_code, stolen.json()["code"]) == (
@@ -94,15 +97,22 @@ async def test_patching_a_transaction_that_is_not_yours_is_not_found(
     target: str,
     body: dict,
 ):
+    """Another user's transaction answers exactly like a missing one: a 404.
+
+    A 403 would confirm the id exists and make transactions enumerable.
+    """
+    # Given a transaction that belongs to another user.
     user: RegisteredUser = await register_user()
     other: RegisteredUser = await register_user()
     foreign = await transaction_factory(other.user_id)
     transaction_id = str(foreign.id) if target == "foreign" else UNKNOWN_ID
 
+    # When the caller patches it, or an id that exists nowhere.
     response = await client.patch(
         f"/transactions/{transaction_id}", json=body, headers=user.headers
     )
 
+    # Then both are not found, with the same code.
     assert response.status_code == 404, f"{label}: {response.text}"
     assert response.json()["code"] == ErrorCode.TRANSACTION_NOT_FOUND
 
@@ -123,14 +133,17 @@ async def test_an_empty_transaction_patch_returns_the_row_unchanged(
     Without `exclude_none` the merchant would be overwritten with NULL in a
     NOT NULL column, so the returned row is compared field by field.
     """
+    # Given a transaction.
     user: RegisteredUser = await register_user()
     transaction = await transaction_factory(user.user_id)
     merchant = transaction.merchant
 
+    # When a patch with nothing to apply arrives.
     response = await client.patch(
         f"/transactions/{transaction.id}", json=body, headers=user.headers
     )
 
+    # Then the row comes back exactly as it was.
     assert response.status_code == 200, f"{label}: {response.text}"
     assert response.json()["merchant"] == merchant
     assert response.json()["category_id"] is None
@@ -147,6 +160,7 @@ async def test_editing_a_merchant_into_an_existing_identity_is_a_duplicate(
     the description - so renaming one onto another is reachable. The unique
     violation has to be translated into a 409, not left to surface as a 500.
     """
+    # Given two rows identical in everything but the merchant.
     user: RegisteredUser = await register_user()
     first = await transaction_factory(user.user_id, merchant="auto_test_shop_a")
     second = await transaction_factory(
@@ -154,10 +168,12 @@ async def test_editing_a_merchant_into_an_existing_identity_is_a_duplicate(
     )
     target_url = f"/transactions/{second.id}"
 
+    # When the second is renamed onto the first.
     response = await client.patch(
         target_url, json={"merchant": first.merchant}, headers=user.headers
     )
 
+    # Then it is a coded 409 naming the field, not a 500.
     assert response.status_code == 409, response.text
     body = response.json()
     assert body["code"] == ErrorCode.DUPLICATE_TRANSACTION
@@ -169,13 +185,18 @@ async def test_editing_a_merchant_into_an_existing_identity_is_a_duplicate(
 async def test_listing_transactions_returns_only_the_callers_own(
     client: AsyncClient, register_user, transaction_factory
 ):
+    """The list is scoped to its caller: another user's transaction never
+    shows up in it."""
+    # Given a transaction of mine and one of another user's.
     user: RegisteredUser = await register_user()
     other: RegisteredUser = await register_user()
     mine = await transaction_factory(user.user_id)
     theirs = await transaction_factory(other.user_id)
 
+    # When I list transactions.
     response = await client.get("/transactions", headers=user.headers)
 
+    # Then mine is there and theirs is not.
     assert response.status_code == 200, response.text
     listed = {row["id"] for row in response.json()}
     assert str(mine.id) in listed
