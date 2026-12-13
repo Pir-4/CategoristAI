@@ -1,4 +1,4 @@
-.PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck lock-check check tickets
+.PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck lock-check check golden tickets
 
 help: ## List the targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -54,6 +54,11 @@ lock-check: ## Fail if uv.lock is out of date with pyproject.toml
 	@uv lock --check
 
 check: lock-check lint typecheck coverage ## Everything CI checks, locally
+
+# --- Test data -------------------------------------------------------------
+
+golden: ## Regenerate the golden household from tests/test_data/private (prints counts only)
+	@uv run python scripts/regenerate_golden.py tests/test_data/private
 
 # --- Local tickets -----------------------------------------------------------
 

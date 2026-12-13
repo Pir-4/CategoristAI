@@ -1,0 +1,13 @@
+# A row in another currency survives the product filter: the file belongs to
+# a different Account, so the whole statement is refused rather than a chain
+# built out of two currencies.
+
+[accounts.current]
+institution = "revolut"
+institution_acc_name = "GBP Current"
+product = "Current"
+currency = "GBP"
+
+[files."statement.csv"]
+account = "current"
+error = "statement_currency_mismatch"

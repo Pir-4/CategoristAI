@@ -11,21 +11,24 @@ Everything written here is rolled back with the surrounding transaction.
 import pytest
 from httpx import AsyncClient
 
-from app.core import ErrorCode, SkipReason
+from app.core import SkipReason
+from tests.test_data.golden import golden_file
 from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
-    FOREIGN_CURRENCY_CASE,
-    REPEATED_SAVING_ROWS,
-    SAVING_HEADER,
     UNKNOWN_HEADER,
     UNKNOWN_ROWS,
     cases_to_csv,
     counts,
     to_csv_bytes,
 )
+from tests.test_data.statement_cases import REPEATED_SAVING
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
+
+# A GBP row, then a EUR one: the file belongs to another Account.
+FOREIGN_CURRENCY = golden_file("foreign_currency", "statement.csv")
+FOREIGN_CURRENCY_ROW = 2
 
 
 def _upload_file(content: bytes, name: str = "statement.csv"):
@@ -43,6 +46,11 @@ async def _confirm(auth_client: AsyncClient, batch_id: str) -> None:
 async def test_upload_reports_saved_skipped_and_duplicates(
     auth_client: AsyncClient, account_factory
 ):
+    """The row-case table, uploaded as one file, is counted the way the
+    table says; every issue is locatable; and the same file uploaded again
+    imports nothing.
+    """
+    # 1. Upload every row case of the table as one statement.
     account = await account_factory(institution_acc_name="GBP General")
     csv_bytes = cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)
     expected = counts(ACCOUNT_CASES)
@@ -51,6 +59,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
+    # 2. Every row is counted where the table says it belongs.
     assert response.status_code == 200, response.text
     body = response.json()
 
@@ -66,7 +75,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
     assert body["has_internal_errors"] is False
     assert body["issues_truncated"] is False
 
-    # Every issue must point at a locatable row.
+    # 3. Every issue points at a locatable row.
     for issue in body["skipped"] + body["failed"]:
         assert issue["row_number"] is not None
         assert issue["line_number"] == issue["row_number"] + 1  # header offset
@@ -81,7 +90,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
     # The response id is the same id the logs are tagged with.
     assert response.headers["X-Request-ID"] == body["upload_id"]
 
-    # Re-uploading the same file must import nothing new.
+    # 4. Confirm, then upload the same file again: nothing new comes in.
     await _confirm(auth_client, body["batch_id"])
     again = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
@@ -98,16 +107,19 @@ async def test_identical_rows_are_all_kept_and_stay_idempotent(
 ):
     """A statement may legitimately repeat the same row. All copies must be
     imported, and re-uploading must still add nothing."""
+    # 1. Upload a statement that repeats one row: every copy is saved.
     account = await account_factory()
-    csv_bytes = to_csv_bytes(SAVING_HEADER, REPEATED_SAVING_ROWS)
+    csv_bytes = REPEATED_SAVING.content
+    rows = REPEATED_SAVING.reading.parsed
 
     first = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
     assert first.status_code == 200, first.text
-    assert first.json()["counters"]["saved"] == len(REPEATED_SAVING_ROWS)
+    assert first.json()["counters"]["saved"] == rows
 
+    # 2. Confirm, then upload it again: every copy is a duplicate.
     await _confirm(auth_client, first.json()["batch_id"])
     second = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
@@ -116,19 +128,24 @@ async def test_identical_rows_are_all_kept_and_stay_idempotent(
     assert second.status_code == 200, second.text
     counters = second.json()["counters"]
     assert counters["saved"] == 0
-    assert counters["duplicates"] == len(REPEATED_SAVING_ROWS)
+    assert counters["duplicates"] == rows
 
 
 async def test_upload_rejects_unknown_format(
     auth_client: AsyncClient, account_factory
 ):
+    """A file in no known format is a coded 422 naming the headers it saw,
+    not a stacktrace."""
+    # Given a file whose header no parser knows.
     account = await account_factory()
     csv_bytes = to_csv_bytes(UNKNOWN_HEADER, UNKNOWN_ROWS)
 
+    # When it is uploaded.
     response = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
+    # Then it is refused as an unknown format, with its headers.
     assert response.status_code == 422
     body = response.json()
     assert body["code"] == "csv_format_unknown"
@@ -143,30 +160,35 @@ async def test_upload_rejects_a_statement_in_another_currency(
 ):
     """File level, not row level: an account holds exactly one currency, so
     a surviving foreign row means this file belongs somewhere else."""
+    # Given a GBP account and a statement with a EUR row in it.
     account = await account_factory()
-    csv_bytes = to_csv_bytes(
-        ACCOUNT_HEADER, [ACCOUNT_CASES[1].row, FOREIGN_CURRENCY_CASE.row]
-    )
+    csv_bytes = FOREIGN_CURRENCY.content
 
+    # When the statement is uploaded.
     response = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
+    # Then the whole file is refused, naming the EUR row.
     assert response.status_code == 422, response.text
     body = response.json()
-    assert body["code"] == ErrorCode.STATEMENT_CURRENCY_MISMATCH
+    assert body["code"] == FOREIGN_CURRENCY.error
     # The user must be told which row to look at.
-    assert body["details"]["row_number"] == 2
+    assert body["details"]["row_number"] == FOREIGN_CURRENCY_ROW
     assert "Traceback" not in body["message"]
 
 
 async def test_upload_rejects_unknown_account(auth_client: AsyncClient):
+    """An upload to an account that does not exist is a coded 404."""
+    # Given an account id that matches nothing.
     missing = "00000000-0000-0000-0000-000000000000"
 
+    # When a statement is uploaded to it.
     response = await auth_client.post(
         f"/uploads?account_id={missing}",
         files=_upload_file(cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)),
     )
 
+    # Then the account is not found.
     assert response.status_code == 404
     assert response.json()["code"] == "account_not_found"

@@ -30,9 +30,11 @@ async def test_admin_crud_returns_only_public_user_fields(
     all checked here rather than only on /users/me: a field added to the
     schema escapes through every one of them at once.
     """
+    # Given an admin and a user to act on.
     target = await register_user()
     created_login = f"{target.login}_new"
 
+    # When the admin lists, fetches, creates, patches and reads itself.
     listed = await client.get("/users", headers=admin.headers)
     fetched = await client.get(
         f"/users/{target.user_id}", headers=admin.headers
@@ -49,6 +51,7 @@ async def test_admin_crud_returns_only_public_user_fields(
     )
     me = await client.get("/users/me", headers=admin.headers)
 
+    # Then every call succeeds...
     for label, response in [
         ("list", listed),
         ("by_id", fetched),
@@ -66,6 +69,7 @@ async def test_admin_crud_returns_only_public_user_fields(
     assert patched.json()["login"] == f"{target.login}_upd"
     assert me.json()["login"] == admin.login
 
+    # And none of the five responses carries a field beyond the public ones.
     bodies = {
         "list": listed.json()[0],
         "by_id": fetched.json(),
@@ -109,12 +113,15 @@ async def test_non_admin_is_denied_on_every_admin_endpoint(
     is the contract; the unknown ids above prove the deny happens first,
     since a passing admin would get a 404 instead.
     """
+    # Given a plain authenticated user.
     user = await register_user()
 
+    # When they call an admin endpoint.
     response = await client.request(
         method, path, json=json_body, headers=user.headers
     )
 
+    # Then they are refused before the endpoint does any work.
     assert response.status_code == 403, f"{label}: {response.text}"
     assert response.json()["code"] == ErrorCode.PERMISSION_DENIED
 
@@ -123,13 +130,17 @@ async def test_non_admin_is_denied_on_every_admin_endpoint(
 async def test_unknown_user_id_is_reported_as_not_found(
     client: AsyncClient, admin: RegisteredUser, method: str
 ):
+    """An id that matches no user is a coded 404 on read and on write."""
+    # Given an id that matches no user.
     path = f"/users/{uuid4()}"
     body = {"login": "auto_test_ghost"} if method == "PATCH" else None
 
+    # When an admin reads or patches it.
     response = await client.request(
         method, path, json=body, headers=admin.headers
     )
 
+    # Then it is not found, with the user code.
     assert response.status_code == 404, response.text
     assert response.json()["code"] == ErrorCode.USER_NOT_FOUND
 
@@ -144,8 +155,10 @@ async def test_a_taken_login_is_rejected_on_create_and_update(
     concurrent requests both pass it - so the IntegrityError has to surface
     as a 409, not as a 500 with a stacktrace.
     """
+    # Given a user whose login is taken.
     taken = await register_user()
 
+    # When an admin creates a user, or renames one, onto that login.
     if operation == "create":
         response = await client.post(
             "/users",
@@ -159,6 +172,7 @@ async def test_a_taken_login_is_rejected_on_create_and_update(
             headers=admin.headers,
         )
 
+    # Then the database's refusal comes back as a coded 409.
     assert response.status_code == 409, response.text
     assert response.json()["code"] == ErrorCode.LOGIN_ALREADY_TAKEN
     assert "Traceback" not in response.json()["message"]
@@ -176,8 +190,10 @@ async def test_patched_password_replaces_the_old_one(
     None values (`exclude_none`), so a null must read as "leave it alone".
     Treating it as a value instead writes NULL into a NOT NULL column.
     """
+    # Given a user.
     target = await register_user()
 
+    # When an admin patches the password, with an explicit null login.
     patched = await client.patch(
         f"/users/{target.user_id}",
         json={"login": None, "password": NEW_PASSWORD},
@@ -186,12 +202,14 @@ async def test_patched_password_replaces_the_old_one(
     assert patched.status_code == 200, patched.text
     assert patched.json()["login"] == target.login
 
+    # Then the new password logs in...
     with_new = await client.post(
         "/auth/login",
         json={"login": target.login, "password": NEW_PASSWORD},
     )
     assert with_new.status_code == 200, with_new.text
 
+    # And the old one no longer does.
     with_old = await client.post(
         "/auth/login",
         json={"login": target.login, "password": target.password},

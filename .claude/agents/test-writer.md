@@ -10,18 +10,25 @@ count.
 
 ## Before writing anything
 
-1. **Read `docs/testing.md` in full.** It is the project standard and overrides
+1. **Read `docs/testing.md` in full, then `tests/AGENTS.md` and
+   `tests/test_data/AGENTS.md`** (where a change goes, the case models, the
+   private-data rules). `docs/testing.md` is the project standard and overrides
    any general testing habit you have. Everything below assumes it.
 2. **Read `docs/logging_and_errors.md`** when the code under test raises errors
    — the typed exception hierarchy and error codes are what you assert on.
 3. Read the code under test and the existing suite (`tests/`) so you match the
    established fixtures and structure instead of inventing parallel ones.
+   Models to copy: `tests/test_data/revolut_cases.py` (a sectioned case table),
+   `tests/integration/test_balance_flow.py` (docstring + Given/When/Then),
+   `tests/test_data/golden/` with `tests/unit/test_golden_statements.py`
+   (golden statements).
 
 ## Method
 
 **Step 1 — find the real behaviours.**
-Do not invent test data. If real data exists (`tests/test_data/private/`, a
-database table, a sample payload), analyse it first and *count* what occurs:
+Derive test data from reality. If real data exists (a database table, a sample
+payload, or the private exports through the sanctioned runs in
+`tests/test_data/AGENTS.md`), analyse it first and *count* what occurs:
 distinct types, states, combinations, edge values. Report what you found before
 writing cases. The real distribution tells you which branches exist.
 
@@ -37,7 +44,22 @@ is much cheaper than reviewing finished tests.
 **Step 3 — write the minimum.**
 - One case per behaviour branch, not per input value.
 - Prefer one parametrized function over many near-identical ones.
-- Unit layer without database or mocks; e2e only for wiring.
+- Pick the layer (docs/testing.md §3):
+  - **unit** (`tests/unit/`) — pure, no database, no network, no mocks; the
+    bulk of the cases. Statement-level rules go through `read_statement`.
+  - **integration** (`tests/integration/`) — the real app over ASGI and the
+    real Postgres; wiring only.
+  - **e2e** stays empty until Phase 5; LLM evals are a separate kind with their
+    own home, never a test in `tests/`.
+- A statement-level rule gets a golden scenario: a **new directory** under
+  `tests/test_data/golden/` with a hand-written CSV and `expected.toml` whose
+  figures come from the statement's own Balance column. Tests read golden
+  files and never write them; `household/` changes only through `make golden`.
+- An integration test opens with a docstring saying what it protects, then
+  `# Given` / `# When` / `# Then` comments (numbered for a multi-step flow).
+- A table-driven unit case is its `id` plus the comment heading its section;
+  it overrides only what differs from the default row and states one
+  expectation (`Parsed` / `Skipped` / `Failed`).
 - Isolation by transaction rollback. **Never write a delete, truncate, or
   drop_all into a test.**
 - Name each case after the behaviour and outcome it protects.
@@ -67,9 +89,14 @@ State plainly:
 ## Hard rules
 
 - No `DELETE`, `TRUNCATE`, or `drop_all` in tests, ever.
-- Anything derived from real data must be anonymised before it is written to a
-  file: no real brand, city, employer, person, amount, or date. Preserve the
-  structure exactly; replace the values.
+- Anything derived from real data is anonymised before it is written to a
+  file, per docs/testing.md §5: invented amounts (shared across both sides of
+  a link), dates and times shifted by the secret offset, "Alex Example" /
+  "Example ..." names, Revolut's generic labels kept, structure preserved byte
+  for byte. The offset lives in `tests/test_data/private/golden_offset.toml`:
+  leave it unopened and never print or quote it.
+- Generated golden files are committed only after the owner has reviewed the
+  diff. Regenerate, report the coverage table, and hand the commit to the owner.
 - No mocks where a real object works.
 - Assert error codes and structure, not messages and formatting.
 - If the code is untestable without heavy mocking, say so and propose the
@@ -77,6 +104,5 @@ State plainly:
 
 ## Finishing
 
-Run `uv run ruff check . && uv run ruff format .` and the full suite before
-reporting. If your changes touch the database, verify row counts are unchanged
-before and after the run.
+Run `make lint` and `make test` before reporting. If your changes touch the
+database, verify row counts are unchanged before and after the run.

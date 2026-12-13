@@ -18,7 +18,7 @@ transaction simply starts at zero.
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from app.core import BankState
@@ -96,6 +96,33 @@ def moved_money(transaction: Transaction) -> bool:
     decides the date the figures are computed to.
     """
     return transaction.bank_state in AVAILABLE_STATES
+
+
+def chain_key(
+    transaction: Transaction,
+) -> tuple[datetime, bool, int, datetime, int]:
+    """The order a balance chain is written in, as a sort key.
+
+    By when the bank booked the row, which is what its own running figure is
+    ordered by. A tie - rows booked in the same second - is broken by the
+    row's position in its statement, because the file is the only record of
+    the order the bank wrote them in; then by start date, then by occurrence.
+
+    A row with no position comes first in a tie: the Opening Balance anchors
+    the chain. The `bool` before the position is what puts it there, since
+    None does not compare with an int.
+
+    The SQL `CHAIN_ORDER` in `balance_service` is this same order, written
+    for the database. Change one, change the other.
+    """
+    position = transaction.statement_position
+    return (
+        transaction.completed_date,
+        position is not None,
+        position or 0,
+        transaction.start_date,
+        transaction.occurrence,
+    )
 
 
 def compute_balance(

@@ -1,0 +1,25 @@
+# Three identical vault rows: a savings export has no time of day, so the
+# same date, description and amount genuinely repeat (real data: groups up to
+# three deep). All three are money. A savings export prints no chain the app
+# can check (its Balance is the vault's own figure), so there is no
+# reported_booked, and booked counts from zero: this is an excerpt.
+
+[accounts.vault]
+institution = "revolut"
+institution_acc_name = "GBP Savings"
+product = "Savings"
+currency = "GBP"
+
+[files."statement.csv"]
+account = "vault"
+total = 3
+parsed = 3
+foreign_product = 0
+skipped = 0
+failed = 0
+booked = "-150.00"
+available = "-150.00"
+booked_through = 2026-04-10
+
+[files."statement.csv".types]
+internal_transfer = 3

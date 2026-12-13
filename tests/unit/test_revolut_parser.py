@@ -12,37 +12,45 @@ from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
     FOREIGN_CURRENCY_CASE,
-    OWN_ACCOUNT_NAMES,
+    OTHER_ACCOUNTS,
     SAVING_CASES,
     SAVING_HEADER,
     TARGET_CURRENCY,
     TARGET_PRODUCT,
     UNKNOWN_HEADER,
+    UPLOAD_ACCOUNT,
+    Failed,
+    Parsed,
     RevolutCase,
+    Skipped,
+    TrackedAccount,
+    account_row,
 )
 
 
-def _account(institution_acc_name: str) -> Account:
+def _account(tracked: TrackedAccount) -> Account:
     """A real, unsaved Account. Needs no database, so a stub would only be a
     second thing to keep in step with the model."""
     return Account(
-        institution_acc_name=institution_acc_name,
+        institution_acc_name=tracked.institution_acc_name,
+        aliases=list(tracked.aliases),
         product=TARGET_PRODUCT,
         currency=TARGET_CURRENCY,
     )
 
 
-def _accounts() -> list[Account]:
-    return [_account(name) for name in OWN_ACCOUNT_NAMES]
-
-
-def _parser() -> RevolutParser:
-    accounts = _accounts()
-    return RevolutParser(accounts[0], accounts)
+def _parser(
+    other_accounts: tuple[TrackedAccount, ...] = OTHER_ACCOUNTS,
+) -> RevolutParser:
+    """A parser for the upload account, given all of the user's Accounts -
+    the upload account among them, as the upload flow passes them."""
+    account = _account(UPLOAD_ACCOUNT)
+    others = [_account(tracked) for tracked in other_accounts]
+    return RevolutParser(account, [account, *others])
 
 
 def _parse_one(case: RevolutCase, header: list[str]):
-    parser = _parser()
+    parser = _parser(case.other_accounts)
     parser.prepare(header)
     return parser.parse([CsvRow(number=1, line=2, data=case.row)])
 
@@ -50,56 +58,41 @@ def _parse_one(case: RevolutCase, header: list[str]):
 def _assert_case(case: RevolutCase, header: list[str]) -> None:
     outcome = _parse_one(case, header)
 
-    if case.outcome == "parsed":
-        assert not outcome.failed, outcome.failed
-        assert not outcome.skipped, outcome.skipped
-        assert len(outcome.parsed) == 1
-        transaction = outcome.parsed[0].transaction
+    match case.expect:
+        case Parsed() as expected:
+            assert not outcome.failed, outcome.failed
+            assert not outcome.skipped, outcome.skipped
+            assert len(outcome.parsed) == 1
+            transaction = outcome.parsed[0].transaction
+            actual = {
+                name: getattr(transaction, name)
+                for name in expected.checked_fields()
+            }
+            assert actual == expected.checked_fields()
+            # The raw row is always kept for debugging.
+            assert transaction.raw_data == case.row
 
-        if case.transaction_type is not None:
-            assert transaction.transaction_type == case.transaction_type
-        if case.amount is not None:
-            assert transaction.amount == case.amount
-        if case.fee is not None:
-            assert transaction.fee == case.fee
-        if case.merchant is not None:
-            assert transaction.merchant == case.merchant
-        if case.start_date is not None:
-            assert transaction.start_date == case.start_date
-        if case.completed_date is not None:
-            assert transaction.completed_date == case.completed_date
-        if case.bank_state is not None:
-            assert transaction.bank_state == case.bank_state
-        # Asserted even when None: "the bank gave no figure for this row" is
-        # the behaviour, and a stray balance on a pending row would be a
-        # reference that does not exist.
-        assert transaction.reported_balance == case.reported_balance
-        # The raw row is always kept for debugging.
-        assert transaction.raw_data == case.row
+        case Skipped(reason=reason):
+            assert not outcome.failed, outcome.failed
+            assert not outcome.parsed
+            # A row of another Product is counted apart from the other skips;
+            # the reason code says which pile it is in, and which pile is
+            # right.
+            pile = (
+                outcome.foreign_product
+                if reason is SkipReason.FOREIGN_PRODUCT
+                else outcome.skipped
+            )
+            assert [skip.code for skip in pile] == [reason]
+            assert len(outcome.skipped) + len(outcome.foreign_product) == 1
 
-    elif case.outcome == "skipped":
-        assert not outcome.failed, outcome.failed
-        assert not outcome.parsed
-        # A row of another Product is counted apart from the other skips;
-        # the reason code says which pile it is in, and which pile is right.
-        skips = outcome.skipped + outcome.foreign_product
-        assert len(skips) == 1
-        assert skips[0].code == case.code
-        expected_pile = (
-            outcome.foreign_product
-            if case.code is SkipReason.FOREIGN_PRODUCT
-            else outcome.skipped
-        )
-        assert expected_pile == skips
-
-    else:
-        assert not outcome.parsed
-        assert len(outcome.failed) == 1
-        issue = outcome.failed[0]
-        assert issue.code == case.code
-        # The user must be able to find the row in their file.
-        assert issue.row_number == 1
-        assert issue.line_number == 2
+        case Failed(code=code):
+            assert not outcome.parsed
+            assert [issue.code for issue in outcome.failed] == [code]
+            issue = outcome.failed[0]
+            # The user must be able to find the row in their file.
+            assert issue.row_number == 1
+            assert issue.line_number == 2
 
 
 @pytest.mark.parametrize(
@@ -129,13 +122,14 @@ def test_foreign_currency_rejects_whole_file():
     with pytest.raises(AppError) as excinfo:
         parser.parse(
             [
-                CsvRow(number=1, line=2, data=ACCOUNT_CASES[1].row),
+                CsvRow(number=1, line=2, data=account_row()),
                 CsvRow(number=2, line=3, data=case.row),
             ]
         )
 
     error = excinfo.value
-    assert error.code == case.code
+    assert isinstance(case.expect, Failed)
+    assert error.code == case.expect.code
     # The user must be able to find the offending row in their file.
     assert error.context["row_number"] == 2
     assert error.context["line_number"] == 3
@@ -159,10 +153,10 @@ def test_parser_bug_becomes_internal_error_without_aborting():
         def check_to_skip_tr(self, row):
             return row.data["NoSuchColumn"]  # deliberate KeyError
 
-    accounts = _accounts()
-    parser = BuggyParser(accounts[0], accounts)
+    account = _account(UPLOAD_ACCOUNT)
+    parser = BuggyParser(account, [account])
     parser.prepare(ACCOUNT_HEADER)
-    good_row = ACCOUNT_CASES[1].row
+    good_row = account_row()
 
     outcome = parser.parse(
         [

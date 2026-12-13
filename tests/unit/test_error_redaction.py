@@ -1,8 +1,8 @@
 """Credential scrubbing in the validation-error handler.
 
-The e2e case in `tests/integration/test_auth.py` proves the wiring for one
-flat body. These cases reach the shapes HTTP cannot easily produce: nested
-objects, lists of objects, and token fields.
+The integration case in `tests/integration/test_auth_flow.py` proves the
+wiring for one flat body. These cases reach the shapes HTTP cannot easily
+produce: nested objects, lists of objects, and token fields.
 """
 
 import pytest

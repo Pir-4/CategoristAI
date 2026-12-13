@@ -231,3 +231,6 @@ docs/adr/
 
 # Claude Code: personal overrides stay local, project settings are .claude/settings.json
 .claude/settings.local.json
+
+# Claude Code worktrees (agent and --worktree sessions) live inside the repo
+.claude/worktrees/

@@ -49,8 +49,9 @@ from app.services.balance_calculator import (
     last_reported_balance,
 )
 from app.services.balance_service import transactions_including_batch
-from app.services.csv_service import parse_transactions
+from app.services.csv_service import read_upload
 from app.services.institution_parser import CsvRow
+from app.services.statement_reader import read_statement
 from app.services.transaction_service import SaveReport, save_transactions
 
 logger = structlog.get_logger(__name__)
@@ -197,8 +198,11 @@ async def create_draft(
         raise error
 
     user_accounts = await get_accounts(session, user)
-    outcome, total_rows = await parse_transactions(
-        upload_file, current_account=account, accounts=user_accounts
+    statement = read_statement(
+        await read_upload(upload_file),
+        account,
+        user_accounts,
+        filename=upload_file.filename,
     )
 
     batch = UploadBatch(
@@ -223,38 +227,38 @@ async def create_draft(
         )
         raise error from ex
 
+    # File order, not chain order: the Draft lists its rows and reports its
+    # duplicates the way the owner's statement does. The chain order is for
+    # the arithmetic, and the database applies it on every read.
     report: SaveReport = await save_transactions(
-        session, user, outcome.parsed, batch
+        session, user, statement.parsed, batch
     )
 
     # Where each saved row sat in the file, so a divergence can be reported
     # as "row 431 of your statement" rather than as a UUID.
     row_locations = {
         item.transaction.id: item.row
-        for item in outcome.parsed
+        for item in statement.parsed
         if item.transaction.id is not None
     }
     view = await build_view(session, user, batch, account, row_locations)
 
     counters = UploadCounters(
-        total_rows=total_rows,
-        parsed=len(outcome.parsed),
+        total_rows=statement.total_rows,
+        parsed=len(statement.parsed),
         saved=len(report.saved),
         duplicates=len(report.duplicates),
-        skipped=len(outcome.skipped),
-        foreign_product=len(outcome.foreign_product),
-        failed=len(outcome.failed),
+        skipped=len(statement.skipped),
+        foreign_product=len(statement.foreign_product),
+        failed=len(statement.failed),
     )
-    log_event = (
-        logger.warning
-        if outcome.failed or outcome.has_internal_errors
-        else logger.info
-    )
+    # has_internal_errors implies failed: an internal error is a failed row.
+    log_event = logger.warning if statement.failed else logger.info
     log_event(
         "upload.drafted",
         batch_id=str(batch.id),
         **counters.model_dump(),
-        has_internal_errors=outcome.has_internal_errors,
+        has_internal_errors=statement.has_internal_errors,
         booked=str(view.figures.booked),
         available=str(view.figures.available),
         reported_booked=(
@@ -274,10 +278,10 @@ async def create_draft(
         view=view,
         counters=counters,
         transactions=report.saved,
-        skipped=outcome.skipped,
-        failed=outcome.failed,
+        skipped=statement.skipped,
+        failed=statement.failed,
         duplicates=report.duplicates,
-        has_internal_errors=outcome.has_internal_errors,
+        has_internal_errors=statement.has_internal_errors,
     )
 
 

@@ -13,9 +13,7 @@ from app.core.exceptions import (
     EmptyCsvFileError,
     FileTooLargeError,
 )
-from app.services.csv_service import read_csv
-
-pytestmark = pytest.mark.asyncio(loop_scope="session")
+from app.services.csv_service import read_upload, split_csv
 
 
 def _upload(content: bytes, filename: str = "statement.csv") -> UploadFile:
@@ -43,27 +41,28 @@ def _upload(content: bytes, filename: str = "statement.csv") -> UploadFile:
         ),
     ],
 )
-async def test_read_csv_rejects_bad_file(
+def test_split_csv_rejects_bad_file(
     content: bytes, expected: type[AppError], status: int
 ):
     with pytest.raises(expected) as excinfo:
-        await read_csv(_upload(content))
+        split_csv(content, filename="statement.csv")
 
     # A broken upload is the caller's problem, never a 500.
     assert excinfo.value.http_status == status
     assert excinfo.value.code
 
 
-async def test_read_csv_rejects_oversized_file(monkeypatch):
+@pytest.mark.asyncio(loop_scope="session")
+async def test_read_upload_rejects_oversized_file(monkeypatch):
     monkeypatch.setattr(settings.upload, "max_bytes", 10)
 
     with pytest.raises(FileTooLargeError) as excinfo:
-        await read_csv(_upload(b"Type,Product\n" + b"x" * 100))
+        await read_upload(_upload(b"Type,Product\n" + b"x" * 100))
 
     assert excinfo.value.http_status == 413
 
 
-async def test_row_numbers_survive_quoted_newline():
+def test_row_numbers_survive_quoted_newline():
     """`number` counts data rows, `line` counts physical lines.
 
     They diverge as soon as a quoted field contains a newline, which is why
@@ -76,17 +75,17 @@ async def test_row_numbers_survive_quoted_newline():
         b"2 Jul 2025,second\n"
     )
 
-    parsed = await read_csv(_upload(content))
+    parsed = split_csv(content, filename="statement.csv")
 
     assert [row.number for row in parsed.rows] == [1, 2]
     assert [row.line for row in parsed.rows] == [3, 4]
     assert parsed.rows[0].data["Description"] == "first\nstill first"
 
 
-async def test_read_csv_strips_bom_if_present():
+def test_split_csv_strips_bom_if_present():
     """utf-8-sig keeps a BOM out of the first header name."""
     content = "Date,Description\n1 Jul 2025,x\n".encode("utf-8-sig")
 
-    parsed = await read_csv(_upload(content))
+    parsed = split_csv(content, filename="statement.csv")
 
     assert parsed.header == ["Date", "Description"]

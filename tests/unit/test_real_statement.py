@@ -19,9 +19,9 @@ Privacy, because the statements are real:
     `pytest.fail` whose message is built from row numbers, column names and
     totals only. This was learnt by leaking a real row; keep it that way.
 
-Pure, like the rest of `tests/unit/`: the statement goes through the same
-CSV splitter and parser an upload does, and then through the calculator,
-without a database.
+Pure, like the rest of `tests/unit/`: the statement goes through
+`read_statement`, the seam an upload reads a file through, and then through
+the calculator, without a database.
 """
 
 import logging
@@ -40,8 +40,9 @@ from app.services.balance_calculator import (
     last_reported_balance,
 )
 from app.services.csv_service import split_csv
-from app.services.institution_parser import ParsedTransaction, get_parser
+from app.services.institution_parser import ParsedTransaction
 from app.services.institution_parser.revolut import RevolutAccountRow
+from app.services.statement_reader import read_statement
 
 PRIVATE_DIR = Path(__file__).resolve().parents[1] / "test_data" / "private"
 STATEMENTS = sorted(PRIVATE_DIR.glob("*.csv")) if PRIVATE_DIR.is_dir() else []
@@ -74,24 +75,26 @@ def silenced_logs() -> Iterator[None]:
 
 
 def _personal_chain(index: int) -> list[ParsedTransaction]:
-    """The statement's personal rows, parsed, in the order the bank booked
-    them - the order the app reads a chain in (`CHAIN_ORDER`).
+    """The statement's personal rows in chain order, read through
+    `read_statement` - the function an upload reads a file through, so the
+    order checked here is the order the app computes the balance in.
 
-    Ties in booking time are broken by the row's position in the file, as
-    `CHAIN_ORDER` breaks them - the joint statement is how that rule was
-    found to be needed.
+    The splitter is called first only to choose the Account: whether the
+    export carries a chain at all, and in which currency. Parsing, numbering
+    and ordering are all `read_statement`'s.
     """
     # Hidden from the traceback: pytest prints every frame's arguments and
     # this one's locals hold the file's path and rows.
     __tracebackhide__ = True
-    parsed = split_csv(STATEMENTS[index].read_bytes(), filename=None)
-    if not RevolutAccountRow.matches(parsed.header):
+    content = STATEMENTS[index].read_bytes()
+    csv = split_csv(content, filename=None)
+    if not RevolutAccountRow.matches(csv.header):
         pytest.skip("a savings export: the bank prints no chain to check")
 
     currency = next(
         (
             row.data.get("Currency")
-            for row in parsed.rows
+            for row in csv.rows
             if row.data.get("Product") == PERSONAL_PRODUCT
         ),
         None,
@@ -103,30 +106,22 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
         name="auto_test_real",
         institution=Institution.REVOLUT,
         institution_acc_name="auto_test_real",
+        aliases=[],
         product=PERSONAL_PRODUCT,
         currency=Currency(currency),
     )
-    parser = get_parser(Institution.REVOLUT, account, [account])
-    parser.prepare(parsed.header)
-    outcome = parser.parse(parsed.rows)
+    statement = read_statement(content, account, [account])
 
-    if outcome.failed:
+    if statement.failed:
         # Column names only - never the values in them.
         pytest.fail(
-            f"{len(outcome.failed)} rows failed to parse, first: "
+            f"{len(statement.failed)} rows failed to parse, first: "
             + ", ".join(
                 f"row {issue.row_number} ({issue.code}, {issue.field_name})"
-                for issue in outcome.failed[:10]
+                for issue in statement.failed[:10]
             )
         )
-    return sorted(
-        outcome.parsed,
-        key=lambda item: (
-            item.transaction.completed_date,
-            item.transaction.statement_position,
-            item.transaction.start_date,
-        ),
-    )
+    return statement.chain
 
 
 @pytest.mark.parametrize(

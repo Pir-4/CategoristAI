@@ -1,0 +1,9 @@
+# Gitignored files Claude Code copies into every worktree it creates
+# (claude --worktree, subagent worktrees, desktop parallel sessions).
+# Patterns use .gitignore syntax; only files that are also gitignored are copied.
+# Copies, not symlinks: edit the original and recreate the worktree to refresh.
+#
+# Deliberately NOT listed: tests/test_data/private/ — the owner's real
+# statements stay in the main checkout and are never multiplied into scratch
+# worktrees. Tests that need them run from the main checkout.
+.env

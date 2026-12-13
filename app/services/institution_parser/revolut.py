@@ -277,9 +277,15 @@ class RevolutParser(InstitutionParserBase):
 
     def get_transaction_type(self, in_tr: RevolutAccountRow) -> TransactionType:
         if in_tr.transaction_type == "Transfer":
+            # Both ends must be Accounts the user tracks (ADR-0004). The
+            # other end is recognised by any name it goes by; the upload
+            # account itself is never the other end, so its own alias in its
+            # own row - its owner's name, say - stays a transfer to a person.
             if any(
-                account.institution_acc_name in in_tr.description
+                name in in_tr.description
                 for account in self.accounts
+                if account is not self.account
+                for name in (account.institution_acc_name, *account.aliases)
             ):
                 return TransactionType.INTERNAL_TRANSFER
             return TransactionType.EXTERNAL_TRANSFER

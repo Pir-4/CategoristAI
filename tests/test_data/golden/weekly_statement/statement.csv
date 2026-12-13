@@ -1,0 +1,6 @@
+Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+Transfer,Savings,2026-02-01 08:00:00,2026-02-01 08:00:00,To pocket GBP Savings from GBP,-40.00,0.00,GBP,COMPLETED,57784.04
+Topup,Current,2026-02-02 09:00:00,2026-02-02 09:00:00,Payment from ACME PAYROLL LTD,1000.00,0.00,GBP,COMPLETED,1000.00
+Card Payment,Current,2026-02-03 10:00:00,2026-02-03 10:00:00,Coffee Shop,-10.00,0.00,GBP,COMPLETED,990.00
+Card Payment,Current,2026-02-04 11:00:00,,Transit Operator,-1.75,0.00,GBP,PENDING,
+Card Payment,Current,2026-02-05 12:00:00,,Streaming Service,-5.00,0.00,GBP,REVERTED,

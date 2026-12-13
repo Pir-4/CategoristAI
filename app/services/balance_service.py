@@ -58,6 +58,9 @@ such a pair, and the divergence report named a row with nothing wrong with it.
 Rows with no position come first in a tie: the Opening Balance anchors the
 chain, and a row imported before positions were kept has nothing better to
 offer than the start date and occurrence that follow.
+
+`balance_calculator.chain_key` is this same order in Python - what a
+statement read without a database is sorted by. Change one, change the other.
 """
 
 IS_CONFIRMED = or_(
