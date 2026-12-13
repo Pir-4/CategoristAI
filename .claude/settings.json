@@ -29,6 +29,7 @@
       "Bash(uv run ruff*)",
       "Bash(uv run ty*)",
       "Bash(uv run pytest*)",
+      "Bash(uv run pytest tests/unit/test_real_statement.py*)",
       "Bash(uv run alembic current*)",
       "Bash(uv run alembic history*)",
       "Bash(uv run alembic check*)",
@@ -44,6 +45,23 @@
       "Bash(make tickets*)",
       "Bash(docker ps*)",
       "Bash(docker compose ps*)",
+      "Bash(docker compose up -d db adminer)",
+      "Bash(docker compose stop)",
+      "Bash(docker compose logs*)",
+      "Bash(docker compose exec db psql*)",
+      "Bash(make run)",
+      "Bash(make db-up)",
+      "Bash(make db-down)",
+      "Bash(make migrate)",
+      "Bash(uv run fastapi dev*)",
+      "Bash(uv run alembic upgrade*)",
+      "Bash(uv run alembic downgrade*)",
+      "Bash(uv run alembic revision*)",
+      "Bash(uv run python .scratch/probe/*)",
+      "Bash(lsof -i*)",
+      "Bash(rm .scratch/probe/*)",
+      "Bash(rm -r .scratch/probe/*)",
+      "Bash(rm -rf .scratch/probe/*)",
       "Bash(gh pr view*)",
       "Bash(gh pr list*)",
       "Bash(gh pr diff*)",
@@ -55,7 +73,10 @@
       "Bash(gh issue view*)",
       "Skill(commit-msg)",
       "Edit(docs/**)",
-      "Edit(.scratch/**)"
+      "Edit(.scratch/**)",
+      "Edit(app/**)",
+      "Edit(tests/**)",
+      "Edit(migrations/**)"
     ],
     "deny": [
       "Read(./.env)",
@@ -72,21 +93,27 @@
       "Bash(gh repo delete*)",
       "Bash(docker compose down -v*)",
       "Bash(docker volume rm*)",
-      "mcp__codebase-memory-mcp"
+      "Bash(docker compose -f*)",
+      "Bash(docker compose --file*)",
+      "Bash(docker compose -p*)",
+      "Bash(docker compose --project-name*)",
+      "Bash(docker system prune*)"
     ],
     "ask": [
       "Bash(git rm*)",
       "Bash(git clean*)",
       "Bash(git checkout -- *)",
       "Bash(rm *)",
-      "Bash(curl *)",
       "Bash(wget *)",
-      "Bash(uv run alembic upgrade*)",
-      "Bash(uv run alembic downgrade*)",
-      "Bash(make migrate*)",
       "Bash(gh api *)"
     ]
   },
+  "autoMode": {
+      "allow": [
+        "$defaults",
+        "Running the real-statement test (`uv run pytest tests/unit/test_real_statement.py`, alone or as part of `make test` / `make check` / the full pytest suite) is authorised by the owner. The test reads tests/test_data/private/ at runtime by design; its output is privacy-safe (row numbers, column names, totals; logs silenced). This does NOT authorise opening, listing, reading, copying or printing the private files any other way."
+      ]
+    },
   "hooks": {
     "PreToolUse": [
       {

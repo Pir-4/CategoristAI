@@ -242,6 +242,7 @@ async def create_draft(
         saved=len(report.saved),
         duplicates=len(report.duplicates),
         skipped=len(outcome.skipped),
+        foreign_product=len(outcome.foreign_product),
         failed=len(outcome.failed),
     )
     log_event = (

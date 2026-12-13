@@ -12,6 +12,13 @@
 #            writes and on editing/closing/commenting PRs and issues. Opening a
 #            PR passes without a prompt, like commit/push: it runs only on the
 #            user's explicit request.
+#   4. rm:   settings.json allows "rm .scratch/probe/*" (agent probe files);
+#            a glob prefix match would also pass "rm .scratch/probe/../../app"
+#            or "rm .scratch/probe/x app/main.py", so every path argument must
+#            stay inside .scratch/probe/ with no "..".
+#   5. curl: allow a single curl whose every URL is localhost/127.0.0.1 (the
+#            dev server), optionally piped into jq; anything else asks. A
+#            settings.json glob cannot express "all URLs are local".
 # Plain POSIX shell, needs jq. Always exits 0.
 
 CMD=$(jq -r '.tool_input.command // ""' 2>/dev/null || cat)
@@ -59,6 +66,42 @@ fi
 if has "${W}gh[[:space:]]+pr[[:space:]]+(edit|close|reopen|comment|review)([[:space:]]|$)" \
   || has "${W}gh[[:space:]]+issue[[:space:]]+(create|edit|close|reopen|comment)([[:space:]]|$)"; then
   decide ask "gh writes to GitHub - confirm"
+fi
+
+# Any shell metacharacter or newline means a compound command: rules 4-5 only
+# ever reason about one simple command.
+NL=$(printf '%s' "$CMD" | wc -l | tr -d ' ')
+is_simple() { [ "$NL" = 0 ] && ! printf '%s' "$1" | grep -qE '[;&|`$<>(){}]'; }
+
+# 4. rm inside .scratch/probe/
+if printf '%s' "$CMD" | grep -qE '^[[:space:]]*rm[[:space:]]' && has '\.scratch/probe'; then
+  is_simple "$CMD" || decide ask "rm in a compound command - confirm"
+  for a in $(printf '%s' "$CMD" | sed -E 's/^[[:space:]]*rm[[:space:]]+//'); do
+    case "$a" in
+      -*) ;;
+      *..*) decide deny "rm path with '..' is blocked: probe cleanup stays inside .scratch/probe/" ;;
+      .scratch/probe/?*) ;;
+      *) decide ask "rm touches a path outside .scratch/probe/ - confirm" ;;
+    esac
+  done
+fi
+
+# 5. curl to the local dev server only
+if printf '%s' "$CMD" | grep -qE '^[[:space:]]*curl[[:space:]]'; then
+  # One trailing "| jq <filter>" is fine; strip it before the simplicity check.
+  CURL=$(printf '%s' "$CMD" | sed -E 's/[[:space:]]*\|[[:space:]]*jq([[:space:]]+[^;&|`$<>(){}]*)?$//')
+  is_simple "$CURL" || exit 0
+  # The host must end right there (port, path, quote or end of argument):
+  # otherwise 127.0.0.1.evil.com and localhost@evil.com would pass.
+  LOCAL="['\"]?https?://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?(/[^[:space:]'\"]*)?(['\"]|[[:space:]]|\$)"
+  printf '%s' "$CURL" | grep -qE "$LOCAL" || exit 0
+  REST=$(printf '%s' "$CURL" | sed -E "s#$LOCAL# #g")
+  printf '%s' "$REST" | grep -qE '://' && exit 0
+  # Schemeless hosts, config files and --next can smuggle in another target.
+  printf '%s' "$REST" | grep -qE '(^|[[:space:]])(-K|--config|--next|-:|--connect-to|--resolve)([[:space:]=]|$)' && exit 0
+  printf '%s' "$REST" | grep -qE "(^|[[:space:]])['\"]?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}([:/'\"[:space:]]|$)" && exit 0
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"curl to the local dev server only (.claude/hooks/bash_guard.sh)"}}\n'
+  exit 0
 fi
 
 exit 0

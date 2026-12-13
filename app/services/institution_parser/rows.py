@@ -42,6 +42,11 @@ class ParsedTransaction:
 class ParseOutcome:
     parsed: list[ParsedTransaction] = field(default_factory=list)
     skipped: list[UploadIssue] = field(default_factory=list)
+    foreign_product: list[UploadIssue] = field(default_factory=list)
+    """Rows of another Product. Kept apart from `skipped` so the report can
+    count them on their own instead of rebuilding the number from a list
+    that the response caps."""
+
     failed: list[UploadIssue] = field(default_factory=list)
 
     @property

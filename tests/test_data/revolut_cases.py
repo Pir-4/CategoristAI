@@ -431,6 +431,60 @@ ACCOUNT_CASES: list[RevolutCase] = [
         bank_state=BankState.SETTLED,
         reported_balance=Decimal("100.00"),
     ),
+    RevolutCase(
+        # Regression: validating the whole row before deciding its Product
+        # failed hundreds of rows of the owner's real savings block, whose
+        # fields do not all fit the current-account row. A row that is not
+        # this account's is dropped on its Product alone, whatever the rest.
+        id="a_foreign_product_row_is_skipped_even_if_the_rest_is_unreadable",
+        row=_account_row(
+            "Transfer",
+            "not-a-date",
+            "",
+            "To pocket GBP Savings from GBP",
+            "not-an-amount",
+            fee="",
+            product=FOREIGN_PRODUCT,
+            balance="",
+        ),
+        outcome="skipped",
+        code=SkipReason.FOREIGN_PRODUCT,
+    ),
+    RevolutCase(
+        # A statement re-saved by a spreadsheet in a comma locale writes the
+        # decimal mark as a comma. The owner cannot tell which files went
+        # through one, so both spellings of the same money read the same.
+        id="a_decimal_comma_reads_as_the_decimal_mark",
+        row=_account_row(
+            "Card Payment",
+            "2025-06-04 10:00:00",
+            "2025-06-04 10:00:00",
+            "Comma Locale Cafe",
+            "-12,50",
+            fee="0,25",
+            balance="87,50",
+        ),
+        outcome="parsed",
+        transaction_type=TransactionType.EXPENSE,
+        amount=Decimal("-12.50"),
+        fee=Decimal("0.25"),
+        bank_state=BankState.SETTLED,
+        reported_balance=Decimal("87.50"),
+    ),
+    RevolutCase(
+        # "1,234" is a thousand in one locale and one and a quarter-ish in
+        # another. Money is never guessed: the row is refused and named.
+        id="a_comma_before_three_digits_is_refused_not_guessed",
+        row=_account_row(
+            "Card Payment",
+            "2025-06-05 10:00:00",
+            "2025-06-05 10:00:00",
+            "Ambiguous Amount",
+            "-1,234",
+        ),
+        outcome="failed",
+        code=ErrorCode.ROW_VALIDATION_FAILED,
+    ),
 ]
 
 
@@ -513,10 +567,15 @@ def cases_to_csv(cases: list[RevolutCase], header: list[str]) -> bytes:
 
 
 def counts(cases: list[RevolutCase]) -> dict[str, int]:
-    """Expected parsed/skipped/failed totals for a list of cases."""
-    result = {"parsed": 0, "skipped": 0, "failed": 0}
+    """Expected parsed/skipped/foreign_product/failed totals for a list of
+    cases. A row of another Product has a counter of its own, not a share of
+    `skipped`: it is not a row of this account at all."""
+    result = {"parsed": 0, "skipped": 0, "foreign_product": 0, "failed": 0}
     for case in cases:
-        result[case.outcome] += 1
+        if case.code is SkipReason.FOREIGN_PRODUCT:
+            result["foreign_product"] += 1
+        else:
+            result[case.outcome] += 1
     return result
 
 
@@ -638,6 +697,38 @@ DIVERGING_ROW_INDEX = 2
 DIVERGING_ROW_NUMBER = DIVERGING_ROW_INDEX + 1
 DIVERGING_DIFFERENCE = Decimal("5.00")
 
+
+# Two rows the bank booked in the same second, in the order it wrote them.
+# The second was *started* earlier, so ordering a tie by start date swaps the
+# pair - and the running figure disagrees with the bank's for one row before
+# agreeing again. Shape taken from the owner's joint statement, where that
+# false divergence named a row with nothing wrong with it.
+TIED_BOOKING_ROWS: list[dict[str, str]] = [
+    _account_row(
+        "Topup",
+        "2026-03-01 08:00:00",
+        "2026-03-01 08:00:00",
+        "Payment from ACME PAYROLL LTD",
+        "100.00",
+        balance="100.00",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-03-02 12:00:00",
+        "2026-03-03 06:00:00",
+        "Corner Shop",
+        "-10.00",
+        balance="90.00",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-03-01 09:00:00",
+        "2026-03-03 06:00:00",
+        "Book Store",
+        "-25.00",
+        balance="65.00",
+    ),
+]
 
 UNKNOWN_HEADER = ["Foo", "Bar"]
 UNKNOWN_ROWS: list[dict[str, str]] = [

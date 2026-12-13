@@ -73,17 +73,29 @@ class InstitutionParserBase(ABC):
         for row in rows:
             log = logger.bind(row_number=row.number, line_number=row.line)
             try:
+                # Decide first, parse second. A row that is not this account's
+                # is dropped before the rest of it is validated: a real export
+                # carries hundreds of rows of another product whose fields do
+                # not all fit this account's row model, and failing them would
+                # blame the owner for rows we were never going to import.
                 reason = self.check_to_skip_tr(row)
                 if reason is not None:
                     log.debug(
                         "csv.row.skipped", reason=str(reason), row=row.data
                     )
-                    outcome.skipped.append(
-                        _issue(row, reason, f"Row skipped: {reason}")
-                    )
+                    issue = _issue(row, reason, f"Row skipped: {reason}")
+                    if reason is SkipReason.FOREIGN_PRODUCT:
+                        outcome.foreign_product.append(issue)
+                    else:
+                        outcome.skipped.append(issue)
                     continue
 
                 transaction = self.parse_row(row)
+                # Set here, once: this is the only use of the raw row, which is
+                # the archive of what the bank sent and not a source the
+                # parsing logic reads.
+                transaction.raw_data = dict(row.data)
+                transaction.statement_position = row.number
                 outcome.parsed.append(ParsedTransaction(row, transaction))
                 log.debug(
                     "csv.row.parsed",
@@ -152,7 +164,10 @@ class InstitutionParserBase(ABC):
         """Pick the row model for this file or raise UnknownCsvFormatError."""
 
     @abstractmethod
-    def parse_row(self, row: CsvRow) -> Transaction: ...
+    def parse_row(self, row: CsvRow) -> Transaction:
+        """Validate the row and map it to an unsaved Transaction. `raw_data`
+        is filled in by the caller."""
 
     @abstractmethod
-    def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None: ...
+    def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:
+        """Decide whether to leave the row out, before it is parsed."""

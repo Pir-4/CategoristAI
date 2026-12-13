@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core import BankState, SkipReason, TransactionType
 from app.core.exceptions import (
     DescriptionRuleMissingError,
-    MissingColumnError,
     SavingAmountMissingError,
     StatementCurrencyMismatchError,
     UnexpectedRowModelError,
@@ -41,11 +40,50 @@ BANK_STATES: dict[str, BankState] = {
 }
 
 
+# A comma followed by one or two digits, and nothing else that could be a
+# separator. Narrow on purpose: "-8,89" can only mean pounds and pence, but
+# "1,234" is a thousand in one locale and a fraction in another, and money is
+# never guessed - it is left as it is and fails validation with the row named.
+DECIMAL_COMMA = re.compile(r"-?\d+,\d{1,2}")
+
+
+def accept_decimal_comma(value: object) -> object:
+    """Read "12,50" as "12.50"; hand everything else on untouched.
+
+    The bank's own export writes a decimal point. A statement opened and
+    re-saved in a spreadsheet with a comma locale writes a comma, and the
+    owner cannot tell afterwards which of their files went through one - so
+    both spellings of the same money must read the same.
+    """
+    if isinstance(value, str) and DECIMAL_COMMA.fullmatch(value.strip()):
+        return value.strip().replace(",", ".")
+    return value
+
+
 class RevolutRow(BaseModel):
     @classmethod
     def matches(cls, header: list[str]) -> bool:
         aliases = {f.alias for f in cls.model_fields.values() if f.alias}
         return aliases.issubset(set(header))
+
+
+class RevolutRowRouting(BaseModel):
+    """The four columns that decide whether a row is imported at all.
+
+    Validated on their own, before the rest of the row. A row of another
+    product is dropped on its Product alone - the owner's real export carries
+    hundreds of savings rows whose other fields do not fit the current-account
+    row - so the decision cannot wait for a full validation it would fail.
+    Typed all the same, so the decision reads fields rather than raw strings
+    out of `row.data`.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    transaction_type: str = Field(alias="Type")
+    product: str = Field(alias="Product")
+    currency: str = Field(alias="Currency")
+    state: str = Field(alias="State")
 
 
 class RevolutAccountRow(RevolutRow):
@@ -73,11 +111,16 @@ class RevolutAccountRow(RevolutRow):
         pattern = r"^(\d{4}-\d{2}-\d{2}) (\d):(\d{2}:\d{2})$"
         return re.sub(pattern, r"\1 0\2:\3", v)
 
+    @field_validator("amount", "fee", mode="before")
+    @classmethod
+    def decimal_comma(cls, v):
+        return accept_decimal_comma(v)
+
     @field_validator("balance", mode="before")
     @classmethod
     def empty_balance_to_none(cls, v):
         # Balance is blank for rows that never completed (e.g. REVERTED)
-        return v or None
+        return accept_decimal_comma(v) or None
 
 
 class RevolutSavingRow(RevolutRow):
@@ -131,9 +174,7 @@ class RevolutParser(InstitutionParserBase):
         )
 
     def parse_row(self, row: CsvRow) -> Transaction:
-        transaction = self.map_to_transaction(self.row_model(**row.data))
-        transaction.raw_data = dict(row.data)
-        return transaction
+        return self.map_to_transaction(self.row_model(**row.data))
 
     def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:
         if self.row_model is not RevolutAccountRow:
@@ -141,15 +182,18 @@ class RevolutParser(InstitutionParserBase):
             # Product column to filter on nor a State column to read.
             return None
 
+        typed = RevolutRowRouting.model_validate(dict(row.data))
+
         # Product first, and before anything else that could fail. A row of
         # another product is none of this account's business, so its state,
-        # its type and its currency are all irrelevant - reporting it as an
-        # unknown state would blame the user for a row we are dropping anyway.
-        if row.data.get("Product") != self.account.product:
+        # its type, its currency and the shape of its other fields are all
+        # irrelevant - reporting any of them would blame the user for a row
+        # we are dropping anyway.
+        if typed.product != self.account.product:
             return SkipReason.FOREIGN_PRODUCT
 
-        currency = row.data.get("Currency")
-        if currency is not None and currency != self.account.currency:
+        currency = typed.currency
+        if currency != self.account.currency:
             # File level: an account holds one currency, so a surviving row
             # in another one means this file belongs to a different account.
             # Importing the rest would build a chain out of two currencies.
@@ -167,20 +211,17 @@ class RevolutParser(InstitutionParserBase):
             logger.warning("csv.file.rejected", **error.log_fields())
             raise error
 
-        state = row.data.get("State")
+        state = typed.state
         if not state or state in COMPLETED_STATES:
             return None
 
         if state == "PENDING":
-            tr_type = row.data.get("Type")
-            if tr_type is None:
-                raise MissingColumnError(column="Type")
-            if tr_type in PENDING_ALLOWED_TYPES:
+            if typed.transaction_type in PENDING_ALLOWED_TYPES:
                 return None
-            if tr_type == "Card Refund":
+            if typed.transaction_type == "Card Refund":
                 return SkipReason.PENDING_REFUND
 
-        raise UnknownRowStateError(state=state, row_type=row.data.get("Type"))
+        raise UnknownRowStateError(state=state, row_type=typed.transaction_type)
 
     def map_to_transaction(self, tr: RevolutRow) -> Transaction:
         if isinstance(tr, RevolutAccountRow):

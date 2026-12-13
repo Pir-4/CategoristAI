@@ -195,6 +195,22 @@ class DivergenceCase:
     difference: Decimal | None = None
 
 
+def chain_with_a_reverted_row(reverted_as: BankState) -> list[Transaction]:
+    """A short chain with one reverted row in it, stamped `reverted_as`.
+
+    One chain for both halves of the regression pair below, so the only thing
+    that differs between "agrees" and "diverges" is how the reverted row is
+    treated - which is exactly the mistake being guarded against. Like every
+    reverted row on a real statement, it carries no Reported Balance.
+    """
+    return [
+        opening("100.00"),
+        tr("-10.00", reported="90.00"),
+        tr(f"-{REVERTED_TOTAL}", state=reverted_as),
+        tr("-10.00", reported="80.00"),
+    ]
+
+
 DIVERGENCE_CASES: list[DivergenceCase] = [
     DivergenceCase(
         id="an_agreeing_chain_reports_nothing",
@@ -236,11 +252,16 @@ DIVERGENCE_CASES: list[DivergenceCase] = [
         # bank by 132.93. With them excluded the chain closes; let them in and
         # the next settled row stops agreeing.
         id="reverted_rows_are_not_money_and_the_chain_still_closes",
-        transactions=[
-            opening("100.00"),
-            tr("-10.00", reported="90.00"),
-            tr(f"-{REVERTED_TOTAL}", state=BankState.REVERTED),
-            tr("-10.00", reported="80.00"),
-        ],
+        transactions=chain_with_a_reverted_row(BankState.REVERTED),
+    ),
+    DivergenceCase(
+        # The other half of the pair: the defect itself, re-enacted. A
+        # reverted row has no Reported Balance, so the report cannot name it;
+        # the first place the bank's figure and ours part company is the next
+        # settled row that has one - and by exactly the reverted amount.
+        id="a_reverted_row_counted_as_money_diverges_at_the_next_settled_row",
+        transactions=chain_with_a_reverted_row(BankState.SETTLED),
+        diverges_at=3,
+        difference=-REVERTED_TOTAL,
     ),
 ]

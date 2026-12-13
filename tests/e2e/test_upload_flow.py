@@ -60,6 +60,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
         "saved": expected["parsed"],
         "duplicates": 0,
         "skipped": expected["skipped"],
+        "foreign_product": expected["foreign_product"],
         "failed": expected["failed"],
     }
     assert body["has_internal_errors"] is False
@@ -70,9 +71,10 @@ async def test_upload_reports_saved_skipped_and_duplicates(
         assert issue["row_number"] is not None
         assert issue["line_number"] == issue["row_number"] + 1  # header offset
 
-    # The row of another product is reported, never silently dropped: the
-    # owner's real export carries 87 of them.
-    assert SkipReason.FOREIGN_PRODUCT in [
+    # The row of another product is counted, never silently dropped - the
+    # owner's real export carries 87 of them - but on a counter of its own,
+    # not as a skip: `skipped` is left for this account's own rows.
+    assert SkipReason.FOREIGN_PRODUCT not in [
         issue["code"] for issue in body["skipped"]
     ]
 

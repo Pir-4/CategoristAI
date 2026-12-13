@@ -48,18 +48,28 @@ async def read_csv(file: UploadFile) -> ParsedCsv:
             size_bytes=len(contents),
             max_bytes=settings.upload.max_bytes,
         )
+    return split_csv(contents, filename=file.filename)
+
+
+def split_csv(contents: bytes, filename: str | None) -> ParsedCsv:
+    """Decode a statement and split it into numbered rows.
+
+    Pure, and separate from `read_csv` so a statement on disk can go through
+    exactly the path an upload does without being dressed up as one.
+    `filename` is only carried into errors and the log line.
+    """
     if not contents:
-        raise EmptyCsvFileError(filename=file.filename)
+        raise EmptyCsvFileError(filename=filename)
 
     try:
         # utf-8-sig transparently strips a BOM if the bank ever adds one.
         text = contents.decode("utf-8-sig")
     except UnicodeDecodeError as ex:
-        raise CsvDecodeError(filename=file.filename, position=ex.start) from ex
+        raise CsvDecodeError(filename=filename, position=ex.start) from ex
 
     reader = DictReader(io.StringIO(text))
     if not reader.fieldnames:
-        raise EmptyCsvFileError(filename=file.filename)
+        raise EmptyCsvFileError(filename=filename)
 
     header = list(reader.fieldnames)
     if len(set(header)) != len(header):
@@ -73,11 +83,11 @@ async def read_csv(file: UploadFile) -> ParsedCsv:
         for number, data in enumerate(reader, start=1)
     ]
     if not rows:
-        raise EmptyCsvFileError(filename=file.filename)
+        raise EmptyCsvFileError(filename=filename)
 
     logger.info(
         "csv.read.done",
-        filename=file.filename,
+        filename=filename,
         bytes=len(contents),
         total_rows=len(rows),
         header=header,
@@ -123,6 +133,7 @@ async def parse_transactions(
         total_rows=total_rows,
         parsed=len(outcome.parsed),
         skipped=len(outcome.skipped),
+        foreign_product=len(outcome.foreign_product),
         failed=len(outcome.failed),
         duration_ms=elapsed_ms(started),
     )
