@@ -77,16 +77,16 @@ flow and the failure modes a user will actually hit
 (`tests/integration/test_balance_flow.py`,
 `tests/integration/test_golden_household.py`).
 
-**E2E — reserved for Phase 5, empty until then.** A Docker Compose smoke test
+**E2E — reserved for Phase 4, empty until then.** A Docker Compose smoke test
 against the deployed stack on the Raspberry Pi. There is no `tests/e2e/`
 directory yet; create it with that test and for nothing else. A test that
 drives the app in-process against the dev database is an integration test,
 whatever it covers.
 
-**LLM evaluations are a separate kind, not a fourth layer.** Phase 3's agent
+**LLM evaluations are a separate kind, not a fourth layer.** Phase 5's agent
 is judged by evals: scored runs over a labelled dataset, tolerant of
 non-determinism, run on demand rather than on every PR. They get their own
-rules and their own home when Phase 3 builds them. Keep them out of the three
+rules and their own home when Phase 5 builds them. Keep them out of the three
 layers above: a test in `tests/` is deterministic and fails on one regression.
 
 ### Do not reach for mocks
@@ -395,7 +395,7 @@ scripts/
     regenerate_golden.py    builds golden/household/ from private/ (make golden)
 ```
 
-`tests/e2e/` does not exist until Phase 5 (§3).
+`tests/e2e/` does not exist until Phase 4 (§3).
 
 ### Never import from `conftest.py`
 

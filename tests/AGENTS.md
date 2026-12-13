@@ -16,7 +16,7 @@ section before acting on a row below. Anything that touches files under
 | a bug that reached a user | a regression case named after the mistake | §2, §6 |
 
 Unit first. An integration test earns its place only for wiring the unit
-layer cannot see (§3). `tests/e2e/` stays absent until the Phase 5 smoke test.
+layer cannot see (§3). `tests/e2e/` stays absent until the Phase 4 smoke test.
 
 ## Invariants
 

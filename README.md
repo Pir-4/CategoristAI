@@ -7,7 +7,7 @@ A self-learning personal finance system designed to automate expense categorizat
 
 ## 2. Technology Stack
 *   **Package Manager:** **uv** (Astral's high-performance Python bundler).
-*   **Backend:** FastAPI (Python 3.12+, Asynchronous).
+*   **Backend:** FastAPI (Python 3.14+, Asynchronous).
 *   **Primary DB:** PostgreSQL (Storage on External HDD).
 *   **Vector DB:** Qdrant (Storage on External HDD).
 *   **AI Engine:** Pydantic AI (Agentic logic & Structured output).
@@ -18,10 +18,10 @@ A self-learning personal finance system designed to automate expense categorizat
 
 ---
 
-## 3. Data Model (PostgreSQL)
-*   **Account:** `id`, `name`, `currency` (GBP/EUR), `type`.
-*   **Category:** `id`, `name`, `description` (Semantic instructions).
-*   **Transaction:** `id`, `account_id`, `raw_description`, `amount_original`, `currency_original`, `amount_base`, `category_id`, `status`, `is_internal_transfer`, `sync_status`.
+## 3. Domain Model
+The domain language (Account, Transaction, Balance, Category, Upload Batch, …) is defined in
+[`GLOSSARY.md`](GLOSSARY.md); the decisions behind it are in [`docs/adr/`](docs/adr/).
+The SQLAlchemy models in `app/models/` are the source of truth for the schema.
 
 ---
 
@@ -45,9 +45,25 @@ A self-learning personal finance system designed to automate expense categorizat
 
 ## 6. Implementation Roadmap
 
-*   **Phase 1: Local Foundation.** Setup FastAPI skeleton, Auth, and SQLAlchemy models.
-*   **Phase 2: Ingestion Logic.** CSV parsing, deduplication, and currency conversion.
-*   **Phase 3: AI Intelligence.** Pydantic AI Agent + Perplexity/DuckDuckGo research tools.
-*   **Phase 4: Memory & RAG.** Qdrant integration and the Outbox Sync Pattern.
-*   **Phase 5: RPi Transition.** Setup OS, Tailscale, HDD, and Docker Compose with `uv`-based builds.
-*   **Phase 6: UI & Polish.** Telegram Bot or Web dashboard.
+The plan puts **manual use first**: get a working tool on the Raspberry Pi that can
+replace (or run alongside) the Google Sheet the finances are kept in today, then
+bring in AI step by step on top of a system that is already in daily use.
+
+*   **Phase 1: Local Foundation.** FastAPI skeleton, Auth, SQLAlchemy models, migrations (done).
+*   **Phase 2: Ingestion & Categories.** CSV parsing, deduplication, derived balances
+    and reconciliation (done), plus manual categorisation: create and edit Categories,
+    assign one to a Transaction, assign one to many Transactions at once.
+    *Open question, to design before building:* splitting one transaction across
+    several Categories — e.g. a transfer that reimburses a family member for purchases
+    made on their own card — without counting the money twice.
+*   **Phase 3: Web UI.** Login, account balances, manual categorisation, and spending
+    statistics by Category (per currency; amounts in different currencies are never
+    added together).
+*   **Phase 4: Deploy to Raspberry Pi.** OS, Tailscale, external HDD, Docker Compose
+    with `uv`-based builds, and the end-to-end smoke test. Real day-to-day use starts here.
+*   **Phase 5: AI Categorisation.** Pydantic AI agent + Perplexity/DuckDuckGo research
+    tools, rolled out gradually onto the running deployment.
+*   **Phase 6: Memory & RAG.** Qdrant integration and the Outbox Sync Pattern.
+
+**Later (unscheduled):** currency conversion (GBP/EUR) and cross-currency totals,
+Telegram bot, merchant → category rules, category hierarchy.

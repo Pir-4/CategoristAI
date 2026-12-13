@@ -54,7 +54,7 @@ CategoristAI is an intelligent backend for financial transaction categorization 
 finished once you have broken the code on purpose and confirmed the right test
 fails. Tests isolate by transaction rollback and never delete data.
 Three layers: `tests/unit` (pure, no DB), `tests/integration` (real app + real
-Postgres, no mocks) and e2e (Phase 5 compose smoke test, not yet present).
+Postgres, no mocks) and e2e (Phase 4 compose smoke test, not yet present).
 Statement-level behaviour is tested on the anonymised golden statements in
 `tests/test_data/golden/`, which tests read and never modify; anything derived
 from the owner's private exports follows the anonymisation rules in §5 of
@@ -103,11 +103,14 @@ Before saying a change is done, run `make lint` and `make test` (or `make check`
 
 ## 6. Project Roadmap (Phases)
 - **Phase 1: Local Foundation:** Core config, SQLAlchemy models, Migrations (Alembic).
-- **Phase 2: Data Ingestion:** CSV Parsing, deduplication, currency conversion (GBP/EUR).
-- **Phase 3: AI Intelligence:** Pydantic AI Agent + Search Tools.
-- **Phase 4: Memory & RAG:** Qdrant integration and Outbox Sync Pattern.
-- **Phase 5: Raspberry Pi Transition:** Infrastructure setup, Tailscale, Docker Compose.
-- **Phase 6: UI & Polish:** Telegram Bot or Web dashboard.
+- **Phase 2: Ingestion & Categories:** CSV parsing, deduplication, balances and reconciliation; manual categorisation (Category CRUD, single and bulk assignment). Open design question: splitting one transaction across several Categories (`.scratch/categories/`).
+- **Phase 3: Web UI:** Login, balances, manual categorisation, per-currency spending statistics by Category.
+- **Phase 4: Deploy to Raspberry Pi:** Infrastructure setup, Tailscale, Docker Compose, e2e smoke test. Day-to-day use starts here.
+- **Phase 5: AI Categorisation:** Pydantic AI Agent + Search Tools, rolled out gradually onto the running deployment.
+- **Phase 6: Memory & RAG:** Qdrant integration and Outbox Sync Pattern.
+- **Later (unscheduled):** currency conversion (GBP/EUR), Telegram bot, merchant → category rules, category hierarchy.
+
+The order is deliberate: manual use on the Pi first, AI on top of a system already in use. Do not pull AI work forward into Phases 2–4.
 
 ---
 
