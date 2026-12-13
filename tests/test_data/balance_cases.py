@@ -349,6 +349,16 @@ CHAIN_ORDER_CASES: list[ChainOrderCase] = [
         chain=["started_first", "started_second"],
     ),
     ChainOrderCase(
+        # Start date outranks occurrence: a counter numbers identical rows,
+        # it says nothing about rows that started at different times.
+        id="without_positions_start_outranks_occurrence",
+        links=[
+            link("started_second", started="2026-03-02 09:00:00"),
+            link("started_first", started="2026-03-01 09:00:00", occurrence=1),
+        ],
+        chain=["started_first", "started_second"],
+    ),
+    ChainOrderCase(
         # Identical in everything else, so only the counter says which came
         # first.
         id="identical_rows_without_positions_follow_occurrence",

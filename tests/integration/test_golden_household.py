@@ -7,6 +7,9 @@ upload and the confirmation, into Postgres and back out of the balance
 endpoint - and holds the result to the same `expected.toml`. A figure that
 the seam gets right and the app gets wrong can only be caught here.
 
+The SQL chain order is also held to `chain_key` on the tiebreaks the
+household's unique positions never reach (`CHAIN_ORDER_CASES`).
+
 Everything written is rolled back with the surrounding transaction.
 """
 
@@ -20,16 +23,24 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import TransactionType
-from app.models import User
+from app.models import Account, Transaction, User
+from app.services.balance_calculator import chain_key
 from app.services.balance_service import confirmed_transactions
 from app.services.statement_reader import read_statement
 from tests.helpers import RegisteredUser, auto_test_name
+from tests.test_data.balance_cases import CHAIN_ORDER_CASES
 from tests.test_data.golden import (
     HOUSEHOLD,
     Divergence,
     Reading,
     account_tables,
     load_case,
+)
+from tests.test_data.ledger import (
+    SEED_CURRENCY,
+    SEED_INSTITUTION,
+    SEED_INSTITUTION_ACC_NAME,
+    SEED_PRODUCT,
 )
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -144,3 +155,60 @@ async def test_the_golden_household_reads_through_the_app_as_the_bank_wrote_it(
     # 4. And the app reads every file as expected.toml says the bank wrote
     # it. Compared whole, so a failure shows every file and field that moved.
     assert readings == {file.name: file.reading for file in FILES}
+
+
+async def test_the_database_breaks_chain_ties_as_chain_key_does(
+    register_user, session: AsyncSession
+):
+    """Protects the tiebreaks the household cannot reach.
+
+    Positions are unique within one file, so the household's comparison above
+    never gets past them. Across uploads - or for rows stored without a
+    position - the SQL `CHAIN_ORDER` falls back to start date, then
+    occurrence, and must do so exactly as `chain_key` does.
+    """
+    # 1. Given each chain-order case stored in an Account of its own, in the
+    # order a broken key would keep.
+    owner: RegisteredUser = await register_user()
+    user = await session.get(User, owner.user_id)
+    assert user is not None
+    stored: dict[str, list[str]] = {}
+    expected: dict[str, list[str]] = {}
+    for case in CHAIN_ORDER_CASES:
+        account = Account(
+            user_id=user.id,
+            name=auto_test_name(6),
+            institution=SEED_INSTITUTION,
+            institution_acc_name=SEED_INSTITUTION_ACC_NAME,
+            currency=SEED_CURRENCY,
+            product=SEED_PRODUCT,
+        )
+        session.add(account)
+        await session.flush()
+        # Copies: the case's own links are shared with the unit test.
+        links = [
+            Transaction(
+                account_id=account.id,
+                start_date=link.start_date,
+                completed_date=link.completed_date,
+                statement_position=link.statement_position,
+                occurrence=link.occurrence,
+                amount=link.amount,
+                fee=link.fee,
+                merchant=link.merchant,
+                transaction_type=link.transaction_type,
+                bank_state=link.bank_state,
+                raw_data={},
+            )
+            for link in case.links
+        ]
+        session.add_all(links)
+        await session.flush()
+
+        # 2. When the database hands the chain back.
+        chain = await confirmed_transactions(session, user, account.id)
+        stored[case.id] = [t.merchant for t in chain]
+        expected[case.id] = [t.merchant for t in sorted(links, key=chain_key)]
+
+    # 3. Then it is in chain_key's order, case for case.
+    assert stored == expected
