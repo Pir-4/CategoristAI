@@ -465,9 +465,16 @@ async def test_two_savings_vaults_are_distinct_accounts(
             {"product": "Checking"},
             ErrorCode.ACCOUNT_PRODUCT_UNKNOWN,
         ),
+        # An alias is matched as a substring of descriptions, so a blank one
+        # would be found in every transfer and make them all internal.
+        (
+            "blank_alias",
+            {"aliases": ["   "]},
+            ErrorCode.REQUEST_VALIDATION_FAILED,
+        ),
     ],
 )
-async def test_an_unknown_currency_or_product_is_refused(
+async def test_a_bad_account_field_is_refused(
     auth_client: AsyncClient, label: str, payload: dict, code: ErrorCode
 ):
     """A typo must be refused at account creation, not discovered later as an
