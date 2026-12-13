@@ -9,12 +9,15 @@ parser actually has to cope with.
 Used twice:
   * unit tests parametrize over these lists;
   * the e2e test writes the same rows to a CSV and uploads it.
+
+Rows only. Whole statements - a chain, a tie, identical rows - are files in
+`tests/test_data/golden/`, because what a statement test takes is bytes.
 """
 
 import csv
 import io
 from dataclasses import KW_ONLY, dataclass, fields
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from enum import Enum, auto
 
@@ -122,8 +125,8 @@ def account_row(
     *,
     type_: str = "Card Payment",
     product: str = TARGET_PRODUCT,
-    started: str = "2025-03-31 19:50:16",
-    completed: str = "2025-04-01 18:08:55",
+    started: str = "2025-06-14 08:23:41",
+    completed: str = "2025-06-15 07:02:19",
     description: str = "Coffee Shop",
     amount: str = "-12.50",
     fee: str = "0.00",
@@ -167,46 +170,6 @@ def saving_row(
     }
 
 
-def _account_row(
-    type_: str,
-    started: str,
-    completed: str,
-    description: str,
-    amount: str,
-    state: str = "COMPLETED",
-    fee: str = "0.00",
-    product: str = TARGET_PRODUCT,
-    balance: str = "100.00",
-    currency: str = str(TARGET_CURRENCY),
-) -> dict[str, str]:
-    """Positional spelling for the statement fixtures further down, where a
-    whole chain is laid out row by row and every column is the point."""
-    return account_row(
-        type_=type_,
-        started=started,
-        completed=completed,
-        description=description,
-        amount=amount,
-        state=state,
-        fee=fee,
-        product=product,
-        balance=balance,
-        currency=currency,
-    )
-
-
-def _saving_row(
-    date: str, description: str, out: str, in_: str, balance: str
-) -> dict[str, str]:
-    return saving_row(
-        date=date,
-        description=description,
-        money_out=out,
-        money_in=in_,
-        balance=balance,
-    )
-
-
 # --- Current account rows --------------------------------------------------
 
 # Foreign product: a row of another Product is not this account's money.
@@ -243,8 +206,8 @@ _CLASSIFICATION: list[RevolutCase] = [
             amount=Decimal("-12.50"),
             fee=Decimal("0.00"),
             merchant="Coffee Shop",
-            start_date=datetime(2025, 3, 31, 19, 50, 16),
-            completed_date=datetime(2025, 4, 1, 18, 8, 55),
+            start_date=datetime(2025, 6, 14, 8, 23, 41),
+            completed_date=datetime(2025, 6, 15, 7, 2, 19),
             bank_state=BankState.SETTLED,
             # The bank printed a figure beside it, so it is kept as the
             # reference a later disagreement is traced against.
@@ -455,7 +418,7 @@ _BANK_STATE: list[RevolutCase] = [
     RevolutCase(
         id="reverted_row_falls_back_to_start_date",
         row=account_row(
-            started="2025-04-01 10:13:08",
+            started="2025-06-16 21:37:52",
             completed="",
             description="Streaming Service",
             amount="-1.01",
@@ -464,7 +427,7 @@ _BANK_STATE: list[RevolutCase] = [
         ),
         expect=Parsed(
             TransactionType.EXPENSE,
-            completed_date=datetime(2025, 4, 1, 10, 13, 8),
+            completed_date=datetime(2025, 6, 16, 21, 37, 52),
             # Reverted money never moved. The row stays in the history so the
             # owner can see the payment was cancelled; it is in no balance.
             bank_state=BankState.REVERTED,
@@ -741,16 +704,6 @@ def counts(cases: list[RevolutCase]) -> dict[str, int]:
     return result
 
 
-# Three byte-identical rows. Savings statements carry no time of day, so a
-# genuine export really can repeat the same date/description/amount — real data
-# has 52 such groups, up to three deep. Only `occurrence` keeps them apart.
-REPEATED_SAVING_ROWS: list[dict[str, str]] = [
-    _saving_row("10 Apr 2026", "Withdrawal", "£50.00", "", "£2,050.20"),
-    _saving_row("10 Apr 2026", "Withdrawal", "£50.00", "", "£2,000.20"),
-    _saving_row("10 Apr 2026", "Withdrawal", "£50.00", "", "£1,950.20"),
-]
-
-
 # A surviving row in another currency. File level, not row level: this row
 # makes the whole upload unimportable, so it raises instead of failing one
 # row, and it is kept out of ACCOUNT_CASES - it would abort the upload the e2e
@@ -761,130 +714,6 @@ FOREIGN_CURRENCY_CASE = RevolutCase(
     expect=Failed(ErrorCode.STATEMENT_CURRENCY_MISMATCH),
 )
 
-
-# One week's statement, the shape the owner actually uploads: a chain that
-# closes on its own, with one pending row and one reverted row in it. The
-# figures below are what the feature exists to get right - the bank's own
-# last balance is 990.00, the banking app would show 988.25, and the reverted
-# 5.00 is in neither.
-STATEMENT_ROWS: list[dict[str, str]] = [
-    _account_row(
-        "Transfer",
-        "2026-02-01 08:00:00",
-        "2026-02-01 08:00:00",
-        "To pocket GBP Savings from GBP",
-        "-40.00",
-        product=FOREIGN_PRODUCT,
-        balance="57784.04",
-    ),
-    _account_row(
-        "Topup",
-        "2026-02-02 09:00:00",
-        "2026-02-02 09:00:00",
-        "Payment from ACME PAYROLL LTD",
-        "1000.00",
-        balance="1000.00",
-    ),
-    _account_row(
-        "Card Payment",
-        "2026-02-03 10:00:00",
-        "2026-02-03 10:00:00",
-        "Coffee Shop",
-        "-10.00",
-        balance="990.00",
-    ),
-    _account_row(
-        "Card Payment",
-        "2026-02-04 11:00:00",
-        "",
-        "Transit Operator",
-        "-1.75",
-        state="PENDING",
-        balance="",
-    ),
-    _account_row(
-        "Card Payment",
-        "2026-02-05 12:00:00",
-        "",
-        "Streaming Service",
-        "-5.00",
-        state="REVERTED",
-        balance="",
-    ),
-]
-
-STATEMENT_FOREIGN_ROWS = 1
-STATEMENT_IMPORTED_ROWS = 4
-STATEMENT_BOOKED = Decimal("990.00")
-"""What the bank itself ends the statement on - the reverted 5.00 and the
-pending 1.75 are not in it."""
-
-STATEMENT_AVAILABLE = Decimal("988.25")
-"""What the banking app shows: booked, less the pending card payment."""
-
-STATEMENT_LAST_DAY = date(2026, 2, 4)
-"""The last day the figures are computed to. The file's final row is dated
-the 5th, but it is reverted - it never moved money, so nothing is computed
-to it. The 4th is the pending card payment, which the available figure
-counts."""
-
-STATEMENT_BOOKED_THROUGH = date(2026, 2, 3)
-"""How far the history is actually verified against the bank - the last row
-the bank booked and printed a balance beside. The pending row on the 4th is
-in the available figure but has been checked against nothing, so a
-reconciliation must not claim to reach it."""
-
-
-def diverging_statement() -> list[dict[str, str]]:
-    """The same statement with one row's printed balance wrong.
-
-    This is the shape of the defect the feature exists to catch: our running
-    figure and the bank's stop agreeing part-way through, and the owner has
-    to be told which row rather than that a total is off.
-    """
-    rows = [dict(row) for row in STATEMENT_ROWS]
-    rows[DIVERGING_ROW_INDEX]["Balance"] = "985.00"
-    return rows
-
-
-DIVERGING_ROW_INDEX = 2
-"""Zero-based index into STATEMENT_ROWS - the third data row of the file."""
-
-DIVERGING_ROW_NUMBER = DIVERGING_ROW_INDEX + 1
-DIVERGING_DIFFERENCE = Decimal("5.00")
-
-
-# Two rows the bank booked in the same second, in the order it wrote them.
-# The second was *started* earlier, so ordering a tie by start date swaps the
-# pair - and the running figure disagrees with the bank's for one row before
-# agreeing again. Shape taken from the owner's joint statement, where that
-# false divergence named a row with nothing wrong with it.
-TIED_BOOKING_ROWS: list[dict[str, str]] = [
-    _account_row(
-        "Topup",
-        "2026-03-01 08:00:00",
-        "2026-03-01 08:00:00",
-        "Payment from ACME PAYROLL LTD",
-        "100.00",
-        balance="100.00",
-    ),
-    _account_row(
-        "Card Payment",
-        "2026-03-02 12:00:00",
-        "2026-03-03 06:00:00",
-        "Corner Shop",
-        "-10.00",
-        balance="90.00",
-    ),
-    _account_row(
-        "Card Payment",
-        "2026-03-01 09:00:00",
-        "2026-03-03 06:00:00",
-        "Book Store",
-        "-25.00",
-        balance="65.00",
-    ),
-]
 
 UNKNOWN_HEADER = ["Foo", "Bar"]
 UNKNOWN_ROWS: list[dict[str, str]] = [

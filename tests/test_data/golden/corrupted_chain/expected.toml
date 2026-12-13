@@ -1,0 +1,26 @@
+# The weekly statement with one printed balance wrong (row 3 says 985.00
+# where 990.00 is due). The report must name that row and the gap, not just
+# say the total is off - the defect the balance feature exists to catch.
+
+[accounts.current]
+institution = "revolut"
+institution_acc_name = "GBP Current"
+product = "Current"
+currency = "GBP"
+
+[files."statement.csv"]
+account = "current"
+total = 5
+parsed = 4
+foreign_product = 1
+skipped = 0
+failed = 0
+booked = "990.00"
+available = "988.25"
+reported_booked = "985.00"
+booked_through = 2026-02-03
+divergence = { row = 3, difference = "5.00" }
+
+[files."statement.csv".types]
+income = 1
+expense = 3

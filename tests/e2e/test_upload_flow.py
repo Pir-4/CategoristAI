@@ -16,8 +16,6 @@ from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
     FOREIGN_CURRENCY_CASE,
-    REPEATED_SAVING_ROWS,
-    SAVING_HEADER,
     UNKNOWN_HEADER,
     UNKNOWN_ROWS,
     account_row,
@@ -25,6 +23,7 @@ from tests.test_data.revolut_cases import (
     counts,
     to_csv_bytes,
 )
+from tests.test_data.statement_cases import REPEATED_SAVING
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -100,14 +99,15 @@ async def test_identical_rows_are_all_kept_and_stay_idempotent(
     """A statement may legitimately repeat the same row. All copies must be
     imported, and re-uploading must still add nothing."""
     account = await account_factory()
-    csv_bytes = to_csv_bytes(SAVING_HEADER, REPEATED_SAVING_ROWS)
+    csv_bytes = REPEATED_SAVING.content
+    rows = REPEATED_SAVING.reading.parsed
 
     first = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
     assert first.status_code == 200, first.text
-    assert first.json()["counters"]["saved"] == len(REPEATED_SAVING_ROWS)
+    assert first.json()["counters"]["saved"] == rows
 
     await _confirm(auth_client, first.json()["batch_id"])
     second = await auth_client.post(
@@ -117,7 +117,7 @@ async def test_identical_rows_are_all_kept_and_stay_idempotent(
     assert second.status_code == 200, second.text
     counters = second.json()["counters"]
     assert counters["saved"] == 0
-    assert counters["duplicates"] == len(REPEATED_SAVING_ROWS)
+    assert counters["duplicates"] == rows
 
 
 async def test_upload_rejects_unknown_format(
