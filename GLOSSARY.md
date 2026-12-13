@@ -75,6 +75,12 @@ account shared with a spouse is one of the user's Accounts. It appears once on e
 and counts towards both Balances, but is never spending or income. Money sent to a person,
 even a family member, is not internal unless it lands in a tracked Account.
 
+**Category**:
+A label the user defines to say what a Transaction's money went on, such as groceries or
+rent. Categories are flat, with no parents or sub-categories, and a Transaction carries
+at most one of them.
+_Avoid_: group, tag, bucket
+
 **Alias**:
 A name under which other statements refer to an Account, such as the label a transfer
 into it carries, or the person a joint account's export names as the sender. It is how
