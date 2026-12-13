@@ -95,6 +95,7 @@ class InstitutionParserBase(ABC):
                 # the archive of what the bank sent and not a source the
                 # parsing logic reads.
                 transaction.raw_data = dict(row.data)
+                transaction.statement_position = row.number
                 outcome.parsed.append(ParsedTransaction(row, transaction))
                 log.debug(
                     "csv.row.parsed",

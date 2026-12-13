@@ -698,6 +698,38 @@ DIVERGING_ROW_NUMBER = DIVERGING_ROW_INDEX + 1
 DIVERGING_DIFFERENCE = Decimal("5.00")
 
 
+# Two rows the bank booked in the same second, in the order it wrote them.
+# The second was *started* earlier, so ordering a tie by start date swaps the
+# pair - and the running figure disagrees with the bank's for one row before
+# agreeing again. Shape taken from the owner's joint statement, where that
+# false divergence named a row with nothing wrong with it.
+TIED_BOOKING_ROWS: list[dict[str, str]] = [
+    _account_row(
+        "Topup",
+        "2026-03-01 08:00:00",
+        "2026-03-01 08:00:00",
+        "Payment from ACME PAYROLL LTD",
+        "100.00",
+        balance="100.00",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-03-02 12:00:00",
+        "2026-03-03 06:00:00",
+        "Corner Shop",
+        "-10.00",
+        balance="90.00",
+    ),
+    _account_row(
+        "Card Payment",
+        "2026-03-01 09:00:00",
+        "2026-03-03 06:00:00",
+        "Book Store",
+        "-25.00",
+        balance="65.00",
+    ),
+]
+
 UNKNOWN_HEADER = ["Foo", "Bar"]
 UNKNOWN_ROWS: list[dict[str, str]] = [
     {"Foo": "1", "Bar": "2"},

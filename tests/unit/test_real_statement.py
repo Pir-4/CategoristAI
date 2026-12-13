@@ -77,9 +77,9 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
     """The statement's personal rows, parsed, in the order the bank booked
     them - the order the app reads a chain in (`CHAIN_ORDER`).
 
-    The sort is stable, so rows the export timestamps identically keep their
-    file order; the database breaks the same tie by `occurrence`, which is
-    numbered in file order too.
+    Ties in booking time are broken by the row's position in the file, as
+    `CHAIN_ORDER` breaks them - the joint statement is how that rule was
+    found to be needed.
     """
     # Hidden from the traceback: pytest prints every frame's arguments and
     # this one's locals hold the file's path and rows.
@@ -123,6 +123,7 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
         outcome.parsed,
         key=lambda item: (
             item.transaction.completed_date,
+            item.transaction.statement_position,
             item.transaction.start_date,
         ),
     )

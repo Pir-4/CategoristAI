@@ -215,6 +215,16 @@ class Transaction(BaseModel):
     because file order is stable.
     """
 
+    statement_position: Mapped[int | None] = mapped_column(nullable=True)
+    """Where this row sat in the file it was uploaded in - the 1-based data
+    row number the owner would count.
+
+    The only record of the bank's own order. A statement can book two rows in
+    the same second, and neither date says which came first in the bank's
+    running balance; the file does. NULL for anything not uploaded (the
+    Opening Balance) and for rows imported before this was kept.
+    """
+
     # Naive on purpose: a bank statement carries wall-clock local time with no
     # zone. Storing it in a tz-aware column would make Postgres attach the
     # session timezone on write and hand back a different value on read, which

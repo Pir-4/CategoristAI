@@ -43,15 +43,21 @@ class AccountBalance:
 
 CHAIN_ORDER = (
     Transaction.completed_date,
+    Transaction.statement_position.asc().nulls_first(),
     Transaction.start_date,
     Transaction.occurrence,
 )
 """The order a balance chain is written in.
 
 By when the bank booked the row, which is what its own running figure is
-ordered by - not by file position, which only exists inside one upload and
-is never stored. The two further columns are a tiebreak for rows the export
-timestamps identically, so the answer is at least deterministic.
+ordered by. A tie - two rows booked in the same second - is broken by the
+row's position in its statement, because the file is the only record of the
+order the bank wrote them in. Breaking it by start date instead once swapped
+such a pair, and the divergence report named a row with nothing wrong with it.
+
+Rows with no position come first in a tie: the Opening Balance anchors the
+chain, and a row imported before positions were kept has nothing better to
+offer than the start date and occurrence that follow.
 """
 
 IS_CONFIRMED = or_(

@@ -32,6 +32,7 @@ from tests.test_data.revolut_cases import (
     STATEMENT_IMPORTED_ROWS,
     STATEMENT_LAST_DAY,
     STATEMENT_ROWS,
+    TIED_BOOKING_ROWS,
     diverging_statement,
     to_csv_bytes,
 )
@@ -321,6 +322,28 @@ async def test_a_corrupted_chain_names_the_row_it_broke_at(
     assert divergence["row"]["Description"] == "Coffee Shop"
     # The import is not refused: the owner fixes the rows and confirms.
     assert response.json()["counters"]["saved"] == STATEMENT_IMPORTED_ROWS
+
+
+async def test_rows_booked_at_the_same_moment_keep_the_banks_order(
+    auth_client: AsyncClient, account_factory
+):
+    """Regression: a tie in booking time was broken by start date.
+
+    That swapped two rows the bank had written the other way round, and the
+    divergence report sent the owner to a row with nothing wrong with it.
+    The bank's order is the file's order, so that is what breaks the tie.
+    """
+    account = await account_factory()
+    csv_bytes = to_csv_bytes(ACCOUNT_HEADER, TIED_BOOKING_ROWS)
+
+    response = await auth_client.post(
+        f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
+    )
+
+    assert response.status_code == 200, response.text
+    balance = response.json()["balance"]
+    assert balance["divergence"] is None
+    assert Decimal(balance["booked_difference"]) == 0
 
 
 async def test_editing_a_confirmed_row_does_not_rewrite_past_reconciliations(
