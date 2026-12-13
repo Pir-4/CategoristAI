@@ -252,11 +252,8 @@ async def create_draft(
         foreign_product=len(statement.foreign_product),
         failed=len(statement.failed),
     )
-    log_event = (
-        logger.warning
-        if statement.failed or statement.has_internal_errors
-        else logger.info
-    )
+    # has_internal_errors implies failed: an internal error is a failed row.
+    log_event = logger.warning if statement.failed else logger.info
     log_event(
         "upload.drafted",
         batch_id=str(batch.id),
