@@ -1,0 +1,27 @@
+# A week in export order, which is not booking order. Row 1 was started first
+# but booked last, so it ends the chain. Rows 3 and 4 were booked in the same
+# second and row 4 was started earlier: breaking the tie by start date swaps
+# them and the chain "breaks" at a row with nothing wrong with it (the joint
+# statement's shape). The Balance column closes along booking order only.
+
+[accounts.current]
+institution = "revolut"
+institution_acc_name = "GBP Current"
+product = "Current"
+currency = "GBP"
+
+[files."statement.csv"]
+account = "current"
+total = 4
+parsed = 4
+foreign_product = 0
+skipped = 0
+failed = 0
+booked = "60.00"
+available = "60.00"
+reported_booked = "60.00"
+booked_through = 2026-03-05
+
+[files."statement.csv".types]
+income = 1
+expense = 3

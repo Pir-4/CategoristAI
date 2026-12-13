@@ -9,6 +9,7 @@ come out of that same calculator.
 Everything written is rolled back with the surrounding transaction.
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -16,30 +17,32 @@ from httpx import AsyncClient
 
 from app.core import ErrorCode, TransactionType
 from tests.helpers import auto_test_name
+from tests.test_data.golden import golden_file
 from tests.test_data.ledger import (
     SEED_CURRENCY,
     SEED_INSTITUTION_ACC_NAME,
     SEED_PRODUCT,
 )
-from tests.test_data.revolut_cases import (
-    ACCOUNT_HEADER,
-    DIVERGING_DIFFERENCE,
-    DIVERGING_ROW_NUMBER,
-    STATEMENT_AVAILABLE,
-    STATEMENT_BOOKED,
-    STATEMENT_BOOKED_THROUGH,
-    STATEMENT_FOREIGN_ROWS,
-    STATEMENT_IMPORTED_ROWS,
-    STATEMENT_LAST_DAY,
-    STATEMENT_ROWS,
-    TIED_BOOKING_ROWS,
-    diverging_statement,
-    to_csv_bytes,
-)
+from tests.test_data.statement_cases import TIED_BOOKING
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 ZERO = "0.00"
+
+# The golden scenarios these flows upload; their figures come from the same
+# expected.toml the unit test checks the files against.
+WEEK = golden_file("weekly_statement", "statement.csv")
+STATEMENT_IMPORTED_ROWS = WEEK.reading.parsed
+STATEMENT_FOREIGN_ROWS = WEEK.reading.foreign_product
+STATEMENT_BOOKED = WEEK.reading.booked
+STATEMENT_AVAILABLE = WEEK.reading.available
+STATEMENT_BOOKED_THROUGH = WEEK.reading.booked_through
+# The pending card payment's day: the figures are computed to it, though the
+# bank has booked nothing on it. Not in expected.toml - only the API's
+# computed_through reports it.
+STATEMENT_LAST_DAY = date(2026, 2, 4)
+
+CORRUPTED = golden_file("corrupted_chain", "statement.csv")
 
 
 def _upload_file(content: bytes, name: str = "statement.csv"):
@@ -47,7 +50,7 @@ def _upload_file(content: bytes, name: str = "statement.csv"):
 
 
 def _statement() -> bytes:
-    return to_csv_bytes(ACCOUNT_HEADER, STATEMENT_ROWS)
+    return WEEK.content
 
 
 async def _upload(auth_client: AsyncClient, account_id: str) -> dict:
@@ -304,7 +307,9 @@ async def test_a_corrupted_chain_names_the_row_it_broke_at(
     file" sends them to the cause.
     """
     account = await account_factory()
-    csv_bytes = to_csv_bytes(ACCOUNT_HEADER, diverging_statement())
+    csv_bytes = CORRUPTED.content
+    expected = CORRUPTED.reading.divergence
+    assert expected is not None
 
     response = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
@@ -315,9 +320,9 @@ async def test_a_corrupted_chain_names_the_row_it_broke_at(
     divergence = balance["divergence"]
 
     assert divergence is not None
-    assert divergence["row_number"] == DIVERGING_ROW_NUMBER
-    assert divergence["line_number"] == DIVERGING_ROW_NUMBER + 1  # header
-    assert Decimal(divergence["difference"]) == DIVERGING_DIFFERENCE
+    assert divergence["row_number"] == expected.row
+    assert divergence["line_number"] == expected.row + 1  # header
+    assert Decimal(divergence["difference"]) == expected.difference
     # The statement row itself, so the owner can see what they are looking at.
     assert divergence["row"]["Description"] == "Coffee Shop"
     # The import is not refused: the owner fixes the rows and confirms.
@@ -334,7 +339,7 @@ async def test_rows_booked_at_the_same_moment_keep_the_banks_order(
     The bank's order is the file's order, so that is what breaks the tie.
     """
     account = await account_factory()
-    csv_bytes = to_csv_bytes(ACCOUNT_HEADER, TIED_BOOKING_ROWS)
+    csv_bytes = TIED_BOOKING.content
 
     response = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)

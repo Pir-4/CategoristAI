@@ -1,0 +1,27 @@
+# One week the way the owner uploads it: a chain that closes on its own, a
+# foreign-product row first, one pending and one reverted row. The bank ends
+# on 990.00; the banking app shows 988.25 (less the pending 1.75); the
+# reverted 5.00 is in neither. Booked through the 3rd: the pending row on the
+# 4th has no figure beside it, so nothing about it has been checked.
+
+[accounts.current]
+institution = "revolut"
+institution_acc_name = "GBP Current"
+product = "Current"
+currency = "GBP"
+
+[files."statement.csv"]
+account = "current"
+total = 5
+parsed = 4
+foreign_product = 1
+skipped = 0
+failed = 0
+booked = "990.00"
+available = "988.25"
+reported_booked = "990.00"
+booked_through = 2026-02-03
+
+[files."statement.csv".types]
+income = 1
+expense = 3

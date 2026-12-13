@@ -1,0 +1,3 @@
+Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+Card Payment,Current,2026-05-01 09:00:00,2026-05-01 09:00:00,Corner Shop,-4.00,0.00,GBP,COMPLETED,96.00
+Card Payment,Current,2026-05-02 10:00:00,2026-05-02 10:00:00,Cafe Abroad,-9.00,0.00,EUR,COMPLETED,100.00
