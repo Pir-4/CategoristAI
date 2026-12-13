@@ -20,6 +20,7 @@ from tests.test_data.revolut_cases import (
     SAVING_HEADER,
     UNKNOWN_HEADER,
     UNKNOWN_ROWS,
+    account_row,
     cases_to_csv,
     counts,
     to_csv_bytes,
@@ -145,7 +146,7 @@ async def test_upload_rejects_a_statement_in_another_currency(
     a surviving foreign row means this file belongs somewhere else."""
     account = await account_factory()
     csv_bytes = to_csv_bytes(
-        ACCOUNT_HEADER, [ACCOUNT_CASES[1].row, FOREIGN_CURRENCY_CASE.row]
+        ACCOUNT_HEADER, [account_row(), FOREIGN_CURRENCY_CASE.row]
     )
 
     response = await auth_client.post(
