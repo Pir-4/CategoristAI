@@ -92,8 +92,6 @@ The same checks run in three places — keep them in sync when changing one:
 
 Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
 
-**codebase-memory-mcp is not used in this project** (denied in settings). Explore code with Grep/Glob/Read.
-
 ---
 
 ## 6. Project Roadmap (Phases)
