@@ -34,14 +34,30 @@ has_i() { printf '%s' "$CMD" | grep -qiE -- "$1"; }
 W='(^|[[:space:];&|(])'   # start of a command word
 
 # 1. git
+# The flag checks look only at the git command itself, from "git push" /
+# "git commit" up to the next ; & | or ), so "git push && gh pr create --base
+# main" is not read as a push to main. A separator inside quotes would cut the
+# segment short and hide the arguments after it, so when the cut-off text has
+# an unbalanced quote the check falls back to the whole command (errs towards
+# deny, as before).
+git_seg() { # $1 = push|commit
+  SEG=$(printf '%s\n' "$CMD" | grep -oE "git[[:space:]]+$1([[:space:]][^;&|)]*)?")
+  DQ=$(printf '%s' "$SEG" | tr -cd '"' | wc -c | tr -d ' ')
+  SQ=$(printf '%s' "$SEG" | tr -cd "'" | wc -c | tr -d ' ')
+  if [ $((DQ % 2)) -ne 0 ] || [ $((SQ % 2)) -ne 0 ]; then SEG=$CMD; fi
+}
+seg_has() { printf '%s' "$SEG" | grep -qE -- "$1"; }
+
 if has "${W}git[[:space:]]+push([[:space:]]|$)"; then
-  has '[[:space:]](--force|--force-with-lease|--force-if-includes|-f)([[:space:]=]|$)' && decide deny "git push --force is blocked by project policy"
-  has '[[:space:]]\+[^[:space:]]' && decide deny "git push with a +refspec (force) is blocked by project policy"
-  has '[[:space:]:]main([[:space:]]|$)' && decide deny "git push to main is blocked - push a branch and open a PR"
-  has '[[:space:]]--no-verify([[:space:]]|$)' && decide deny "git push --no-verify is blocked by project policy"
+  git_seg push
+  seg_has '[[:space:]](--force|--force-with-lease|--force-if-includes|-f)([[:space:]=]|$)' && decide deny "git push --force is blocked by project policy"
+  seg_has '[[:space:]]\+[^[:space:]]' && decide deny "git push with a +refspec (force) is blocked by project policy"
+  seg_has '[[:space:]:]main([[:space:]]|$)' && decide deny "git push to main is blocked - push a branch and open a PR"
+  seg_has '[[:space:]]--no-verify([[:space:]]|$)' && decide deny "git push --no-verify is blocked by project policy"
 fi
 if has "${W}git[[:space:]]+commit([[:space:]]|$)"; then
-  has '[[:space:]](--no-verify|-n)([[:space:]]|$)' && decide deny "git commit --no-verify is blocked: it skips ruff and gitlint"
+  git_seg commit
+  seg_has '[[:space:]](--no-verify|-n)([[:space:]]|$)' && decide deny "git commit --no-verify is blocked: it skips ruff and gitlint"
 fi
 
 # 2. .env reads (the .env.example template is fine)
