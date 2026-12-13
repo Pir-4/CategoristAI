@@ -59,8 +59,10 @@ async def test_register_then_login_yields_a_working_access_token(
     Registration and login must both hand out a pair of tokens, and the
     access token must resolve back to the caller's own profile.
     """
+    # 1. Register.
     user = await register_user()
 
+    # 2. Log in: a fresh pair of tokens comes back.
     logged_in = await _login(client, user.login, DEFAULT_PASSWORD)
     assert logged_in.status_code == 200, logged_in.text
     tokens = logged_in.json()
@@ -69,6 +71,7 @@ async def test_register_then_login_yields_a_working_access_token(
     # A fresh login must not reuse the token issued at registration.
     assert tokens["refresh_token"] != user.refresh_token
 
+    # 3. Use the access token: it resolves to the caller's own profile.
     me = await client.get(
         "/users/me", headers=auth_headers(tokens["access_token"])
     )
@@ -80,13 +83,17 @@ async def test_register_then_login_yields_a_working_access_token(
 async def test_register_rejects_a_duplicate_login(
     client: AsyncClient, register_user
 ):
+    """A login is registered once: the second attempt is a coded 409."""
+    # Given a registered user.
     user = await register_user()
 
+    # When somebody registers the same login again.
     again = await client.post(
         "/auth/register",
         json={"login": user.login, "password": "auto_test_other_password"},
     )
 
+    # Then it is refused as taken.
     assert again.status_code == 409
     assert again.json()["code"] == ErrorCode.LOGIN_ALREADY_TAKEN
 
@@ -107,8 +114,10 @@ async def test_login_failures_are_indistinguishable_by_body_and_timing(
     above a bare lookup miss, so it fails only if the hashing work is
     actually skipped.
     """
+    # Given a registered user.
     user = await register_user()
 
+    # When an unknown login and a wrong password are each timed.
     started = time.perf_counter()
     unknown = await _login(client, auto_test_login(), DEFAULT_PASSWORD)
     unknown_ms = (time.perf_counter() - started) * 1000
@@ -117,6 +126,7 @@ async def test_login_failures_are_indistinguishable_by_body_and_timing(
     wrong_password = await _login(client, user.login, "auto_test_wrong")
     wrong_password_ms = (time.perf_counter() - started) * 1000
 
+    # Then the two answers are identical, and neither skips the hashing work.
     assert unknown.status_code == wrong_password.status_code == 401
     assert unknown.json()["code"] == ErrorCode.INVALID_CREDENTIALS
     assert _envelope(unknown) == _envelope(wrong_password)
@@ -142,17 +152,21 @@ async def test_refresh_rotates_the_token_and_retires_the_presented_one(
     If the old token keeps working, a stolen refresh token stays valid for
     its whole lifetime no matter how often the real client refreshes.
     """
+    # 1. Register.
     user = await register_user()
 
+    # 2. Refresh: a new token replaces the presented one.
     rotated = await _refresh(client, user.refresh_token)
     assert rotated.status_code == 200, rotated.text
     new_token = rotated.json()["refresh_token"]
     assert new_token != user.refresh_token
 
+    # 3. Present the old token again: it is dead.
     reused = await _refresh(client, user.refresh_token)
     assert reused.status_code == 401
     assert reused.json()["code"] == ErrorCode.REFRESH_TOKEN_INVALID
 
+    # 4. Refresh with the new token: it works.
     # The replacement is usable, so the rejection above is about the old
     # token and not about refresh being broken altogether.
     assert (await _refresh(client, new_token)).status_code == 200
@@ -172,14 +186,17 @@ async def test_refresh_rejects_unknown_and_expired_tokens_with_distinct_codes(
         "expired": ErrorCode.TOKEN_EXPIRED,
     }[case]
 
+    # Given a token that was never issued, or one that has expired.
     if case == "unknown":
         token = "auto_test_never_issued_token"
     else:
         token = (await register_user()).refresh_token
         await _expire_refresh_token(session, token)
 
+    # When it is presented to /auth/refresh.
     response = await _refresh(client, token)
 
+    # Then both are 401, each with its own code.
     assert response.status_code == 401
     assert response.json()["code"] == expected
     assert response.headers["WWW-Authenticate"] == "Bearer"
@@ -193,8 +210,11 @@ async def test_refresh_rejects_unknown_and_expired_tokens_with_distinct_codes(
 async def test_logout_revokes_the_callers_refresh_token(
     client: AsyncClient, register_user
 ):
+    """Logout revokes the caller's refresh token: it no longer refreshes."""
+    # Given a logged-in user.
     user = await register_user()
 
+    # When they log out with their refresh token.
     response = await client.post(
         "/auth/logout",
         json={"refresh_token": user.refresh_token},
@@ -202,6 +222,7 @@ async def test_logout_revokes_the_callers_refresh_token(
     )
     assert response.status_code == 200, response.text
 
+    # Then the token no longer refreshes.
     after = await _refresh(client, user.refresh_token)
     assert after.status_code == 401
     assert after.json()["code"] == ErrorCode.REFRESH_TOKEN_INVALID
@@ -215,15 +236,18 @@ async def test_logout_revokes_an_expired_token(
     The expiry check belongs on /auth/refresh. Refusing to delete an expired
     token here strands the row in the table with no way to clean it up.
     """
+    # Given a user whose refresh token has expired.
     user = await register_user()
     await _expire_refresh_token(session, user.refresh_token)
 
+    # When they log out with it.
     response = await client.post(
         "/auth/logout",
         json={"refresh_token": user.refresh_token},
         headers=user.headers,
     )
 
+    # Then the logout still succeeds.
     assert response.status_code == 200, response.text
 
 
@@ -235,19 +259,23 @@ async def test_logout_cannot_revoke_another_users_token(
     Presenting someone else's token must be rejected *and* leave that token
     usable - otherwise any authenticated caller can end anyone's session.
     """
+    # Given a victim and an attacker, both logged in.
     victim = await register_user()
     attacker = await register_user()
 
+    # When the attacker presents the victim's refresh token to logout.
     response = await client.post(
         "/auth/logout",
         json={"refresh_token": victim.refresh_token},
         headers=attacker.headers,
     )
+    # Then it is refused like an unknown token...
     assert response.status_code == 401
     # Same answer as an unknown token: the endpoint must not double as a
     # probe for which tokens exist.
     assert response.json()["code"] == ErrorCode.REFRESH_TOKEN_INVALID
 
+    # And the victim's token still works.
     survived = await _refresh(client, victim.refresh_token)
     assert survived.status_code == 200, survived.text
 
@@ -289,6 +317,7 @@ async def test_bearer_rejections_carry_distinct_codes(
     it lands in the same `except jwt.PyJWTError`, and the two are told apart
     at the unit layer instead.
     """
+    # Given a token broken in the way the case names.
     headers: dict[str, str] = {}
     if case == "wrong_scheme":
         headers = {"Authorization": "Basic auto_test_not_a_bearer"}
@@ -317,8 +346,10 @@ async def test_bearer_rejections_carry_distinct_codes(
     elif case == "user_gone":
         headers = auth_headers(create_access_token({"sub": str(uuid4())}))
 
+    # When it is presented to an authenticated endpoint.
     response = await client.get("/users/me", headers=headers)
 
+    # Then the answer is a 401 envelope with the case's code.
     assert response.status_code == expected_status
     body = response.json()
     assert body["code"] == expected_code
@@ -346,8 +377,16 @@ async def test_bearer_rejections_carry_distinct_codes(
 async def test_validation_error_never_echoes_the_password(
     client: AsyncClient, path: str, payload: dict
 ):
+    """A validation error never echoes the password back.
+
+    Pydantic puts the rejected input in its report, and for these bodies the
+    rejected input is the secret. The report must still name the field.
+    """
+    # Given a body the validator rejects, with a password in it.
+    # When it is sent.
     response = await client.post(path, json=payload)
 
+    # Then the error is reported without the password.
     assert response.status_code == 422
     assert response.json()["code"] == ErrorCode.REQUEST_VALIDATION_FAILED
     # A short non-hex secret: it cannot collide with the hex request_id.

@@ -37,7 +37,7 @@ is much cheaper than reviewing finished tests.
 **Step 3 — write the minimum.**
 - One case per behaviour branch, not per input value.
 - Prefer one parametrized function over many near-identical ones.
-- Unit layer without database or mocks; e2e only for wiring.
+- Unit layer without database or mocks; integration only for wiring.
 - Isolation by transaction rollback. **Never write a delete, truncate, or
   drop_all into a test.**
 - Name each case after the behaviour and outcome it protects.

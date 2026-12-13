@@ -53,8 +53,10 @@ async def test_a_taken_account_name_is_rejected_on_create_and_rename(
     one - so the IntegrityError from (user_id, name) has to come back as a 409
     with a code, never as a 500 with a stacktrace.
     """
+    # Given an account whose name is taken.
     taken = await account_factory()
 
+    # When another account claims the name, on either write path.
     if operation == "create":
         response = await auth_client.post(
             "/accounts", json=account_payload(taken["name"])
@@ -65,6 +67,7 @@ async def test_a_taken_account_name_is_rejected_on_create_and_rename(
             f"/accounts/{other['id']}", json={"name": taken["name"]}
         )
 
+    # Then the database's refusal comes back as a coded 409.
     assert response.status_code == 409, response.text
     assert response.json()["code"] == ErrorCode.ACCOUNT_NAME_ALREADY_TAKEN
     assert "Traceback" not in response.json()["message"]
@@ -89,6 +92,11 @@ async def test_patching_an_account_that_is_not_yours_is_not_found(
     target: str,
     body: dict,
 ):
+    """Another user's account answers exactly like a missing one: a 404.
+
+    A 403 would confirm the id exists and make accounts enumerable.
+    """
+    # Given an account that belongs to another user.
     other: RegisteredUser = await register_user()
     created = await auth_client.post(
         "/accounts",
@@ -98,8 +106,10 @@ async def test_patching_an_account_that_is_not_yours_is_not_found(
     assert created.status_code == 200, created.text
     account_id = created.json()["id"] if target == "foreign" else UNKNOWN_ID
 
+    # When the caller patches it, or an id that exists nowhere.
     response = await auth_client.patch(f"/accounts/{account_id}", json=body)
 
+    # Then both are not found, with the same code.
     assert response.status_code == 404, f"{label}: {response.text}"
     assert response.json()["code"] == ErrorCode.ACCOUNT_NOT_FOUND
 
@@ -116,10 +126,13 @@ async def test_an_empty_account_patch_returns_the_account_unchanged(
     Dropping `exclude_none` would push `name=None` into a NOT NULL column, so
     the whole response body is compared, not just the status.
     """
+    # Given an account.
     account = await account_factory()
 
+    # When a patch with nothing to apply arrives.
     response = await auth_client.patch(f"/accounts/{account['id']}", json=body)
 
+    # Then the account comes back exactly as it was.
     assert response.status_code == 200, f"{label}: {response.text}"
     assert response.json() == account
 
@@ -127,6 +140,9 @@ async def test_an_empty_account_patch_returns_the_account_unchanged(
 async def test_listing_accounts_returns_only_the_callers_own(
     auth_client: AsyncClient, account_factory, register_user
 ):
+    """The list is scoped to its caller: another user's account never
+    shows up in it."""
+    # Given an account of mine and one of another user's.
     mine = await account_factory()
     other: RegisteredUser = await register_user()
     theirs = await auth_client.post(
@@ -136,8 +152,10 @@ async def test_listing_accounts_returns_only_the_callers_own(
     )
     assert theirs.status_code == 200, theirs.text
 
+    # When I list accounts.
     response = await auth_client.get("/accounts")
 
+    # Then mine is there and theirs is not.
     assert response.status_code == 200, response.text
     listed = {account["id"] for account in response.json()}
     assert mine["id"] in listed
