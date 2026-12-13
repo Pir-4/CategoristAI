@@ -27,13 +27,18 @@ What it keeps, per the test-architecture spec:
     personal<->joint, personal<->each vault, vault->personal->joint;
   * one same-second group of 3-5 rows, the negative-balance row, the
     Savings block (first in the personal export), one identical-row group
-    in a vault, a `Sept` date and the first deposit of each vault.
+    in a vault, a row per vault whose shifted date falls in September
+    (the export spells it `Sept`), and the first deposit of each vault.
 How it anonymises:
   * amounts are invented, keeping sign and written form (decimal comma,
     whole number, pound sign, thousands separator); every row of a link,
     and every row of an identical group, gets the same invented amount;
-  * dates move back by a whole number of leap cycles (8 years), keeping
-    same-second ties, times of day, Feb 29 and `Sept`;
+  * dates move back by a secret number of days and times of day move by a
+    secret number of seconds (wrapping within the day). Both live in
+    `golden_offset.toml` in the private input directory, created there
+    from `secrets` on the first run and never printed, so the shift cannot
+    be undone from the repository. Every date moves by the same days, so
+    links (same day on both statements) and same-second ties survive;
   * people become "Alex Example", "Sam Example", ...; merchants become
     "Example ..." names; Revolut's generic labels ("GBP Savings",
     "GBP General", "Pocket Withdrawal", "Exchanged to EUR") stay, because
@@ -47,14 +52,17 @@ import argparse
 import csv
 import hashlib
 import io
+import os
 import random
 import re
+import secrets
 import sys
+import tomllib
 import traceback
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -62,9 +70,8 @@ REPO = Path(__file__).resolve().parents[1]
 GOLDEN_DIR = REPO / "tests" / "test_data" / "golden"
 DEFAULT_OUTPUT = GOLDEN_DIR / "household"
 
-# Back by two leap cycles: a whole number of years keeps the month (so a
-# `Sept` stays a `Sept`) and the day, and a multiple of four keeps Feb 29.
-YEARS_BACK = 8
+# The secret shift lives beside the private exports, never in the repo.
+OFFSET_FILE = "golden_offset.toml"
 
 PERSONAL, JOINT = "personal", "joint"
 SAVINGS_VAULT, GENERAL_VAULT = "savings_vault", "general_vault"
@@ -319,15 +326,75 @@ def saving_date(row: dict[str, str]) -> date:
     ).date()
 
 
+@dataclass(frozen=True)
+class Shift:
+    """Back by `days`, and the time of day on by `seconds`, modulo a day.
+
+    Wrapping the time within its day keeps every calendar date moved by
+    exactly `days`: two rows on the same day - the two ends of a transfer -
+    stay on the same day, whichever statement they are in.
+    """
+
+    days: int
+    seconds: int
+
+    def stamp(self, value: datetime) -> datetime:
+        clock = (value.hour * 3600 + value.minute * 60 + value.second) % 86400
+        clock = (clock + self.seconds) % 86400
+        day = value.date() - timedelta(days=self.days)
+        return datetime.combine(day, datetime.min.time()) + timedelta(
+            seconds=clock
+        )
+
+    def day(self, value: date) -> date:
+        return value - timedelta(days=self.days)
+
+
+SHIFT = Shift(0, 0)
+"""Replaced by the secret shift in `main` before anything is selected."""
+
+
+def load_shift(input_dir: Path) -> Shift:
+    """The secret shift, created on the first run. Never printed."""
+    path = input_dir / OFFSET_FILE
+    if not path.is_file():
+        days = seconds = 0
+        # Not round, so no calendar pattern hints at it.
+        while days % 7 == 0 or days % 10 == 0:
+            days = 1000 + secrets.randbelow(3000)
+        while seconds % 60 == 0:
+            seconds = secrets.randbelow(86400)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as file:
+            file.write(
+                "# Secret date shift of the golden household. Never commit,\n"
+                "# never share: it turns golden dates back into real ones.\n"
+                f"days = {days}\nseconds = {seconds}\n"
+            )
+    values = tomllib.loads(path.read_text())
+    return Shift(days=int(values["days"]), seconds=int(values["seconds"]))
+
+
+def shifted_at(row: dict[str, str]) -> datetime:
+    return SHIFT.stamp(booked_at(row))
+
+
 def shift_account_date(value: str) -> str:
     if not value:
         return value
-    return f"{int(value[:4]) - YEARS_BACK:04d}{value[4:]}"
+    stamp = _timestamp(value)
+    assert stamp is not None
+    moved = SHIFT.stamp(stamp)
+    hour = (
+        f"{moved.hour:02d}" if re.search(r" \d\d:", value) else str(moved.hour)
+    )
+    return f"{moved:%Y-%m-%d} {hour}:{moved:%M:%S}"
 
 
 def shift_saving_date(value: str) -> str:
-    day, month, year = value.rsplit(" ", 2)
-    return f"{day} {month} {int(year) - YEARS_BACK}"
+    moved = SHIFT.day(saving_date({"Date": value}))
+    month = "Sept" if moved.month == 9 else f"{moved:%b}"
+    return f"{moved.day} {month} {moved.year}"
 
 
 def write_money(value: Decimal, like: str, general: bool) -> str:
@@ -617,7 +684,9 @@ def select(selection: Selection) -> dict[str, list[tuple[Row, ...]]]:
 
     # A `Sept` and the first deposit of each vault (it opens the balance).
     for vault in (GENERAL_VAULT, SAVINGS_VAULT):
-        sept = [r for r in rows[vault] if "Sept" in r.data["Date"]]
+        sept = [
+            r for r in rows[vault] if SHIFT.day(saving_date(r.data)).month == 9
+        ]
         if sept:
             selection.pick(sept[0])
         deposits = [
@@ -692,7 +761,7 @@ def assign_amounts(selection: Selection) -> dict[tuple[int, int], Decimal]:
 def chain_order(rows: list[Row]) -> list[Row]:
     """The order the bank booked an account statement's rows in: booking
     time, ties as the file writes them - the order its Balance follows."""
-    return sorted(rows, key=lambda r: (booked_at(r.data), r.index))
+    return sorted(rows, key=lambda r: (shifted_at(r.data), r.index))
 
 
 def chronological(rows: list[Row]) -> list[Row]:
@@ -1188,12 +1257,19 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         output = output_dir(args.output)
+        global SHIFT
+        SHIFT = load_shift(Path(args.input))
         sources = read_sources(Path(args.input))
         selection = Selection(sources)
         links = select(selection)
         names = Names(selection, links)
         build(selection, names)
         check_no_leak(selection, names)
+        for vault in (SAVINGS_VAULT, GENERAL_VAULT):
+            if not any(
+                "Sept" in r.out["Date"] for r in selection.selected(vault)
+            ):
+                raise Refused(f"no `Sept` date survives in {vault}")
 
         currency = next(
             r["Currency"]
