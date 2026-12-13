@@ -10,7 +10,9 @@ count.
 
 ## Before writing anything
 
-1. **Read `docs/testing.md` in full.** It is the project standard and overrides
+1. **Read `docs/testing.md` in full, then `tests/AGENTS.md` and
+   `tests/test_data/AGENTS.md`** (where a change goes, the case models, the
+   private-data rules). `docs/testing.md` is the project standard and overrides
    any general testing habit you have. Everything below assumes it.
 2. **Read `docs/logging_and_errors.md`** when the code under test raises errors
    — the typed exception hierarchy and error codes are what you assert on.
@@ -24,8 +26,9 @@ count.
 ## Method
 
 **Step 1 — find the real behaviours.**
-Derive test data from reality. If real data exists (`tests/test_data/private/`,
-a database table, a sample payload), analyse it first and *count* what occurs:
+Derive test data from reality. If real data exists (a database table, a sample
+payload, or the private exports through the sanctioned runs in
+`tests/test_data/AGENTS.md`), analyse it first and *count* what occurs:
 distinct types, states, combinations, edge values. Report what you found before
 writing cases. The real distribution tells you which branches exist.
 
