@@ -4,7 +4,7 @@
 # enforced in auto mode; a hook decision is):
 #   1. git:  deny force-push, push to main, --no-verify on push/commit.
 #            A plain commit/push passes without a prompt: the agent runs it
-#            only on the user's explicit request (CLAUDE.md), and that request
+#            only on the user's explicit request (AGENTS.md), and that request
 #            is the approval.
 #   2. .env: deny shell commands that read .env (or .env.<x>), except the
 #            .env.example template.

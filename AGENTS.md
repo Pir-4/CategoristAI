@@ -52,6 +52,12 @@ CategoristAI is an intelligent backend for financial transaction categorization 
 *minimum* number of tests that still catches a regression — and a suite is only
 finished once you have broken the code on purpose and confirmed the right test
 fails. Tests isolate by transaction rollback and never delete data.
+Three layers: `tests/unit` (pure, no DB), `tests/integration` (real app + real
+Postgres, no mocks) and e2e (Phase 5 compose smoke test, not yet present).
+Statement-level behaviour is tested on the anonymised golden statements in
+`tests/test_data/golden/`, which tests read and never modify; anything derived
+from the owner's private exports follows the anonymisation rules in §5 of
+`docs/testing.md` and is reviewed by the owner before commit.
 
 ### Logging & Error Handling — MANDATORY reference
 **Read `docs/logging_and_errors.md` BEFORE writing or modifying any logging,
