@@ -70,8 +70,15 @@ Says nothing about the money; a reverted Transaction can be categorised.
 _Avoid_: state (for this meaning), pending (as a value of it)
 
 **Internal Transfer**:
-A movement between two Accounts the same user owns. It appears once on each Account and
-counts towards both Balances, but is never spending or income.
+A movement between two Accounts the same user tracks, whoever legally owns them: a joint
+account shared with a spouse is one of the user's Accounts. It appears once on each Account
+and counts towards both Balances, but is never spending or income. Money sent to a person,
+even a family member, is not internal unless it lands in a tracked Account.
+
+**Alias**:
+A name under which other statements refer to an Account, such as the label a transfer
+into it carries, or the person a joint account's export names as the sender. It is how
+the other end of an Internal Transfer is recognised.
 
 ### Ingestion
 
