@@ -12,9 +12,12 @@ Privacy, because the statements are real:
   * the files are read by this test at runtime and by nothing else;
   * logging is switched off while they are parsed - the parser logs whole
     rows at debug level, and pytest prints captured logs on a failure;
-  * every assertion message names row numbers and totals, never a
-    description or a counterparty, and no Transaction is ever compared
-    directly, because its repr carries the merchant.
+  * no plain `assert` touches the data. Pytest explains a failed assert by
+    printing the repr of every sub-expression - `len(outcome.failed)` prints
+    the list, `found.difference` prints the Divergence and its Transaction -
+    and those reprs carry raw rows and merchants. Every check is an explicit
+    `pytest.fail` whose message is built from row numbers, column names and
+    totals only. This was learnt by leaking a real row; keep it that way.
 
 Pure, like the rest of `tests/unit/`: the statement goes through the same
 CSV splitter and parser an upload does, and then through the calculator,
@@ -28,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core import BankState, Currency, Institution
+from app.core import BankState, Currency, Institution, setup_logging
 from app.models import Account
 from app.services.balance_calculator import (
     compute_balance,
@@ -55,7 +58,14 @@ ABSENT = (
 
 @pytest.fixture
 def silenced_logs() -> Iterator[None]:
-    """No log line about a real row may reach pytest's failure report."""
+    """No log line about a real row may reach pytest's failure report.
+
+    `setup_logging` first: it routes structlog through stdlib logging, which
+    is what `logging.disable` silences. Unconfigured, structlog prints
+    straight to stdout and the switch below would do nothing - so this must
+    not depend on some other module having configured it already.
+    """
+    setup_logging()
     logging.disable(logging.CRITICAL)
     try:
         yield
@@ -100,16 +110,15 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
     parser.prepare(parsed.header)
     outcome = parser.parse(parsed.rows)
 
-    # The length, not the list: pytest would print the list's repr, and each
-    # issue carries the raw bank row.
-    # Column names only - never the values in them.
-    assert len(outcome.failed) == 0, (
-        f"{len(outcome.failed)} rows failed to parse, first: "
-        + ", ".join(
-            f"row {issue.row_number} ({issue.code}, {issue.field_name})"
-            for issue in outcome.failed[:10]
+    if outcome.failed:
+        # Column names only - never the values in them.
+        pytest.fail(
+            f"{len(outcome.failed)} rows failed to parse, first: "
+            + ", ".join(
+                f"row {issue.row_number} ({issue.code}, {issue.field_name})"
+                for issue in outcome.failed[:10]
+            )
         )
-    )
     return sorted(
         outcome.parsed,
         key=lambda item: (
@@ -140,10 +149,13 @@ def test_the_real_statement_closes_and_its_defect_is_caught(
     # 132.93 away from it, which is what counting reverted rows produced.
     booked = compute_balance(transactions).booked
     reported = last_reported_balance(transactions)
-    assert reported is not None, "the statement printed no balance at all"
-    assert booked == reported, (
-        f"booked {booked} vs the bank's {reported}, off by {booked - reported}"
-    )
+    if reported is None:
+        pytest.fail("the statement printed no balance at all")
+    if booked != reported:
+        pytest.fail(
+            f"booked {booked} vs the bank's {reported}, "
+            f"off by {booked - reported}"
+        )
     # ...and it agrees row by row, not only in total. Without this, the
     # divergence asserted below could be an older break and not the defect.
     clean = find_first_divergence(transactions)
@@ -178,9 +190,10 @@ def test_the_real_statement_closes_and_its_defect_is_caught(
         ),
         None,
     )
-    assert expected_at is not None, (
-        f"no settled row with a figure follows {row(first_reverted)}"
-    )
+    if expected_at is None:
+        pytest.fail(
+            f"no settled row with a figure follows {row(first_reverted)}"
+        )
     # Every reverted row before the one named is folded into the gap.
     expected_gap = sum(
         (effect(transactions[i]) for i in reverted if i < expected_at),
@@ -191,14 +204,15 @@ def test_the_real_statement_closes_and_its_defect_is_caught(
         transactions[i].bank_state = BankState.SETTLED
     found = find_first_divergence(transactions)
 
-    assert found is not None, "counting reverted rows went unnoticed"
+    if found is None:
+        pytest.fail("counting reverted rows went unnoticed")
     found_at = next(
         i for i, t in enumerate(transactions) if t is found.transaction
     )
-    assert found_at == expected_at, (
-        f"reported at {row(found_at)}, expected {row(expected_at)} - "
-        f"the first settled row after the reverted {row(first_reverted)}"
-    )
-    assert found.difference == expected_gap, (
-        f"off by {found.difference}, expected {expected_gap}"
-    )
+    if found_at != expected_at:
+        pytest.fail(
+            f"reported at {row(found_at)}, expected {row(expected_at)} - "
+            f"the first settled row after the reverted {row(first_reverted)}"
+        )
+    if found.difference != expected_gap:
+        pytest.fail(f"off by {found.difference}, expected {expected_gap}")
