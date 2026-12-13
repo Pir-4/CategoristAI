@@ -125,8 +125,8 @@ def account_row(
     *,
     type_: str = "Card Payment",
     product: str = TARGET_PRODUCT,
-    started: str = "2025-03-31 19:50:16",
-    completed: str = "2025-04-01 18:08:55",
+    started: str = "2025-06-14 08:23:41",
+    completed: str = "2025-06-15 07:02:19",
     description: str = "Coffee Shop",
     amount: str = "-12.50",
     fee: str = "0.00",
@@ -206,8 +206,8 @@ _CLASSIFICATION: list[RevolutCase] = [
             amount=Decimal("-12.50"),
             fee=Decimal("0.00"),
             merchant="Coffee Shop",
-            start_date=datetime(2025, 3, 31, 19, 50, 16),
-            completed_date=datetime(2025, 4, 1, 18, 8, 55),
+            start_date=datetime(2025, 6, 14, 8, 23, 41),
+            completed_date=datetime(2025, 6, 15, 7, 2, 19),
             bank_state=BankState.SETTLED,
             # The bank printed a figure beside it, so it is kept as the
             # reference a later disagreement is traced against.
@@ -418,7 +418,7 @@ _BANK_STATE: list[RevolutCase] = [
     RevolutCase(
         id="reverted_row_falls_back_to_start_date",
         row=account_row(
-            started="2025-04-01 10:13:08",
+            started="2025-06-16 21:37:52",
             completed="",
             description="Streaming Service",
             amount="-1.01",
@@ -427,7 +427,7 @@ _BANK_STATE: list[RevolutCase] = [
         ),
         expect=Parsed(
             TransactionType.EXPENSE,
-            completed_date=datetime(2025, 4, 1, 10, 13, 8),
+            completed_date=datetime(2025, 6, 16, 21, 37, 52),
             # Reverted money never moved. The row stays in the history so the
             # owner can see the payment was cancelled; it is in no balance.
             bank_state=BankState.REVERTED,
