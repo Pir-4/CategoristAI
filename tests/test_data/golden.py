@@ -42,6 +42,7 @@ Read, never written, by the tests. A new case is a new directory.
     expense = 2
 """
 
+import codecs
 import tomllib
 from dataclasses import dataclass
 from datetime import date
@@ -163,6 +164,20 @@ def account_tables(case: str) -> dict[str, dict[str, Any]]:
     return _expected(case)["accounts"]
 
 
+def _bank_bytes(path: Path) -> bytes:
+    """The file's bytes, refused unless shaped like a bank export.
+
+    A golden file saved by an editor with LF endings or a BOM would still
+    parse, so nothing downstream would notice the export shape had been lost.
+    """
+    content = path.read_bytes()
+    if content.startswith(codecs.BOM_UTF8) or content.count(
+        b"\n"
+    ) != content.count(b"\r\n"):
+        raise ValueError(f"{path} is not CRLF without a BOM, as banks export")
+    return content
+
+
 def load_case(case: str) -> list[GoldenFile]:
     """Every file of one golden directory, ready to be read."""
     directory = GOLDEN_DIR / case
@@ -175,7 +190,7 @@ def load_case(case: str) -> list[GoldenFile]:
         GoldenFile(
             case=case,
             name=name,
-            content=(directory / name).read_bytes(),
+            content=_bank_bytes(directory / name),
             account_key=spec["account"],
             account=accounts[spec["account"]],
             accounts=everyone,

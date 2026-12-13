@@ -91,7 +91,7 @@ class AccountUpdate(BaseModel):
     institution_acc_name: str | None = None
     # The whole list: `[]` clears it, leaving it out keeps it.
     aliases: list[Alias] | None = Field(
-        default=None, description=ALIASES_DESCRIPTION
+        default=None, title="Aliases", description=ALIASES_DESCRIPTION
     )
     is_active: bool | None = None
     # currency and product are not editable: both are what already-imported

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import structlog
 
-from app.core import ErrorCode, elapsed_ms
+from app.core import elapsed_ms
 from app.models import Account, Transaction
 from app.schemas.upload import UploadIssue
 from app.services.balance_calculator import chain_key
@@ -54,6 +54,10 @@ class Statement:
     total_rows: int
     """Every data row in the file, whatever became of it."""
 
+    has_internal_errors: bool
+    """Some row failed on a bug of ours rather than on bad data - the rule is
+    `ParseOutcome.has_internal_errors`, carried over, not restated."""
+
     @property
     def chain(self) -> list[ParsedTransaction]:
         """The parsed rows in the order the bank booked them (`chain_key`).
@@ -68,12 +72,6 @@ class Statement:
     def transactions(self) -> list[Transaction]:
         """The chain's Transactions - what the balance calculator takes."""
         return [item.transaction for item in self.chain]
-
-    @property
-    def has_internal_errors(self) -> bool:
-        return any(
-            issue.code == ErrorCode.ROW_INTERNAL_ERROR for issue in self.failed
-        )
 
 
 def read_statement(
@@ -121,6 +119,7 @@ def read_statement(
         foreign_product=outcome.foreign_product,
         failed=outcome.failed,
         total_rows=len(parsed_csv.rows),
+        has_internal_errors=outcome.has_internal_errors,
     )
     log_event = logger.warning if statement.failed else logger.info
     log_event(

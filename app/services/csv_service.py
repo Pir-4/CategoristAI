@@ -28,16 +28,11 @@ async def read_upload(file: UploadFile) -> bytes:
     return contents
 
 
-async def read_csv(file: UploadFile) -> ParsedCsv:
-    """Read the upload into rows that still know their position in the file."""
-    return split_csv(await read_upload(file), filename=file.filename)
-
-
 def split_csv(contents: bytes, filename: str | None) -> ParsedCsv:
     """Decode a statement and split it into numbered rows.
 
-    Pure, and separate from `read_csv` so a statement on disk can go through
-    exactly the path an upload does without being dressed up as one.
+    Pure, and separate from `read_upload` so a statement on disk can go
+    through exactly the path an upload does without being dressed up as one.
     `filename` is only carried into errors and the log line.
     """
     if not contents:
