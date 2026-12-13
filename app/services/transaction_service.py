@@ -20,8 +20,8 @@ from app.models import Account, Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
 from app.services.category_service import get_category_by_id
-from app.services.csv_service import identity_key
 from app.services.institution_parser import ParsedTransaction
+from app.services.statement_reader import identity_key
 
 
 def full_identity_key(transaction: Transaction) -> tuple:
@@ -225,7 +225,7 @@ async def save_transactions(
         existing = by_identity.get(key)
         if existing is not None:
             # Occurrence numbering makes this impossible; if it fires, the
-            # numbering in parse_transactions is broken, not the user's file.
+            # numbering in read_statement is broken, not the user's file.
             raise DuplicateIdentityInBatchError(
                 row_a=existing.row.number, row_b=item.row.number
             )

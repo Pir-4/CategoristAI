@@ -265,3 +265,97 @@ DIVERGENCE_CASES: list[DivergenceCase] = [
         difference=-REVERTED_TOTAL,
     ),
 ]
+
+
+def link(
+    name: str,
+    *,
+    completed: str = "2026-03-04 06:00:00",
+    started: str = "2026-03-01 09:00:00",
+    position: int | None = None,
+    occurrence: int = 0,
+) -> Transaction:
+    """One link of a chain, with only the fields that decide its place."""
+    transaction = tr("-1.00", completed=completed, merchant=name)
+    transaction.start_date = datetime.fromisoformat(started)
+    transaction.statement_position = position
+    transaction.occurrence = occurrence
+    return transaction
+
+
+@dataclass(frozen=True)
+class ChainOrderCase:
+    """Links handed over in the wrong order, and the order the chain has.
+
+    The input is always the order a broken key would keep: the sort is
+    stable, so a key that ties two links leaves them as given, and the case
+    goes red rather than passing by luck.
+    """
+
+    id: str
+    links: list[Transaction]
+    chain: list[str]
+    """Merchant names, in the order the bank wrote them."""
+
+
+CHAIN_ORDER_CASES: list[ChainOrderCase] = [
+    ChainOrderCase(
+        # The running balance follows booking, not the file or the start.
+        id="earlier_booking_comes_first",
+        links=[
+            link(
+                "booked_second",
+                completed="2026-03-05 10:00:00",
+                started="2026-03-01 10:00:00",
+                position=1,
+            ),
+            link(
+                "booked_first",
+                completed="2026-03-02 08:00:00",
+                started="2026-03-02 08:00:00",
+                position=2,
+            ),
+        ],
+        chain=["booked_first", "booked_second"],
+    ),
+    ChainOrderCase(
+        # The joint statement's shape: booked in the same second, the second
+        # one started earlier. Breaking the tie by start date swapped them
+        # once, and the divergence report named a row with nothing wrong.
+        id="same_second_tie_follows_the_statement_not_the_start",
+        links=[
+            link("written_second", started="2026-03-01 09:00:00", position=3),
+            link("written_first", started="2026-03-02 12:00:00", position=2),
+        ],
+        chain=["written_first", "written_second"],
+    ),
+    ChainOrderCase(
+        # The Opening Balance has no file to have a position in, and it
+        # anchors the chain.
+        id="row_without_position_comes_first_in_a_tie",
+        links=[
+            link("from_file", started="2026-03-01 08:00:00", position=1),
+            link("opening", started="2026-03-04 06:00:00", position=None),
+        ],
+        chain=["opening", "from_file"],
+    ),
+    ChainOrderCase(
+        # Rows imported before positions were kept.
+        id="without_positions_a_tie_falls_back_to_start",
+        links=[
+            link("started_second", started="2026-03-02 09:00:00"),
+            link("started_first", started="2026-03-01 09:00:00"),
+        ],
+        chain=["started_first", "started_second"],
+    ),
+    ChainOrderCase(
+        # Identical in everything else, so only the counter says which came
+        # first.
+        id="identical_rows_without_positions_follow_occurrence",
+        links=[
+            link("second_copy", occurrence=1),
+            link("first_copy", occurrence=0),
+        ],
+        chain=["first_copy", "second_copy"],
+    ),
+]

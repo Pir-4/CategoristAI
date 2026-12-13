@@ -9,6 +9,7 @@ from decimal import Decimal
 import pytest
 
 from app.services.balance_calculator import (
+    chain_key,
     compute_balance,
     difference,
     find_first_divergence,
@@ -16,8 +17,10 @@ from app.services.balance_calculator import (
 )
 from tests.test_data.balance_cases import (
     BALANCE_CASES,
+    CHAIN_ORDER_CASES,
     DIVERGENCE_CASES,
     BalanceCase,
+    ChainOrderCase,
     DivergenceCase,
     tr,
 )
@@ -54,6 +57,15 @@ def test_divergence(case: DivergenceCase):
     # just the fact that something is off somewhere.
     assert found.transaction is case.transactions[case.diverges_at]
     assert found.difference == case.difference
+
+
+@pytest.mark.parametrize(
+    "case", CHAIN_ORDER_CASES, ids=[case.id for case in CHAIN_ORDER_CASES]
+)
+def test_chain_order(case: ChainOrderCase):
+    chain = sorted(case.links, key=chain_key)
+
+    assert [link.merchant for link in chain] == case.chain
 
 
 def test_last_reported_balance_is_the_end_of_the_chain():
