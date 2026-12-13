@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.core import BankState, SkipReason, TransactionType
 from app.core.exceptions import (
     DescriptionRuleMissingError,
-    MissingColumnError,
     SavingAmountMissingError,
     StatementCurrencyMismatchError,
     UnexpectedRowModelError,
@@ -130,26 +129,28 @@ class RevolutParser(InstitutionParserBase):
             known_formats=[m.__name__ for m in self.ROW_MODELS],
         )
 
-    def parse_row(self, row: CsvRow) -> Transaction:
-        transaction = self.map_to_transaction(self.row_model(**row.data))
-        transaction.raw_data = dict(row.data)
-        return transaction
+    def parse_row(self, typed: RevolutRow) -> Transaction:
+        return self.map_to_transaction(typed)
 
-    def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:
-        if self.row_model is not RevolutAccountRow:
+    def check_to_skip_tr(
+        self, row: CsvRow, typed: RevolutRow
+    ) -> SkipReason | None:
+        if not isinstance(typed, RevolutAccountRow):
             # A savings export is one vault's own file: it has neither a
             # Product column to filter on nor a State column to read.
             return None
 
-        # Product first, and before anything else that could fail. A row of
-        # another product is none of this account's business, so its state,
-        # its type and its currency are all irrelevant - reporting it as an
-        # unknown state would blame the user for a row we are dropping anyway.
-        if row.data.get("Product") != self.account.product:
+        # Product first among the decisions. A row of another product is none
+        # of this account's business, so its state, its type and its currency
+        # are all irrelevant - reporting it as an unknown state would blame
+        # the user for a row we are dropping anyway. (A foreign row that fails
+        # *validation* is still reported: the typed row is built before this
+        # runs - see `InstitutionParserBase.parse` for why.)
+        if typed.product != self.account.product:
             return SkipReason.FOREIGN_PRODUCT
 
-        currency = row.data.get("Currency")
-        if currency is not None and currency != self.account.currency:
+        currency = typed.currency
+        if currency != self.account.currency:
             # File level: an account holds one currency, so a surviving row
             # in another one means this file belongs to a different account.
             # Importing the rest would build a chain out of two currencies.
@@ -167,20 +168,17 @@ class RevolutParser(InstitutionParserBase):
             logger.warning("csv.file.rejected", **error.log_fields())
             raise error
 
-        state = row.data.get("State")
+        state = typed.state
         if not state or state in COMPLETED_STATES:
             return None
 
         if state == "PENDING":
-            tr_type = row.data.get("Type")
-            if tr_type is None:
-                raise MissingColumnError(column="Type")
-            if tr_type in PENDING_ALLOWED_TYPES:
+            if typed.transaction_type in PENDING_ALLOWED_TYPES:
                 return None
-            if tr_type == "Card Refund":
+            if typed.transaction_type == "Card Refund":
                 return SkipReason.PENDING_REFUND
 
-        raise UnknownRowStateError(state=state, row_type=row.data.get("Type"))
+        raise UnknownRowStateError(state=state, row_type=typed.transaction_type)
 
     def map_to_transaction(self, tr: RevolutRow) -> Transaction:
         if isinstance(tr, RevolutAccountRow):

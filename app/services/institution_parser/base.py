@@ -73,17 +73,27 @@ class InstitutionParserBase(ABC):
         for row in rows:
             log = logger.bind(row_number=row.number, line_number=row.line)
             try:
-                reason = self.check_to_skip_tr(row)
+                # Typed first, so every decision below reads validated fields
+                # and `row.data` is left as nothing but the archive of what
+                # the bank sent. The price: a row that fails validation fails
+                # even if it would have been skipped - which only a malformed
+                # export can cause, and that is worth hearing about anyway.
+                typed = self.validate_row(row)
+
+                reason = self.check_to_skip_tr(row, typed)
                 if reason is not None:
                     log.debug(
                         "csv.row.skipped", reason=str(reason), row=row.data
                     )
-                    outcome.skipped.append(
-                        _issue(row, reason, f"Row skipped: {reason}")
-                    )
+                    issue = _issue(row, reason, f"Row skipped: {reason}")
+                    if reason is SkipReason.FOREIGN_PRODUCT:
+                        outcome.foreign_product.append(issue)
+                    else:
+                        outcome.skipped.append(issue)
                     continue
 
-                transaction = self.parse_row(row)
+                transaction = self.parse_row(typed)
+                transaction.raw_data = dict(row.data)
                 outcome.parsed.append(ParsedTransaction(row, transaction))
                 log.debug(
                     "csv.row.parsed",
@@ -151,8 +161,22 @@ class InstitutionParserBase(ABC):
     def detect_format(self, header: list[str]) -> Any:
         """Pick the row model for this file or raise UnknownCsvFormatError."""
 
-    @abstractmethod
-    def parse_row(self, row: CsvRow) -> Transaction: ...
+    def validate_row(self, row: CsvRow) -> Any:
+        """Turn the raw row into the typed model chosen by `prepare`.
+
+        Raises pydantic's ValidationError, which `parse` reports as bad data.
+        """
+        return self.row_model(**row.data)
 
     @abstractmethod
-    def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None: ...
+    def parse_row(self, typed: Any) -> Transaction:
+        """Map a validated row to an unsaved Transaction. `raw_data` is
+        filled in by the caller, the one place that still holds the raw row."""
+
+    @abstractmethod
+    def check_to_skip_tr(self, row: CsvRow, typed: Any) -> SkipReason | None:
+        """Decide from the typed row whether to leave it out.
+
+        `row` is passed for its position only - an error that rejects the
+        whole file still has to say which row it was.
+        """

@@ -3,6 +3,7 @@ into unsaved model objects, which needs neither."""
 
 import pytest
 
+from app.core import SkipReason
 from app.core.exceptions import AppError, UnknownCsvFormatError
 from app.models import Account
 from app.services.institution_parser.revolut import RevolutParser
@@ -79,8 +80,17 @@ def _assert_case(case: RevolutCase, header: list[str]) -> None:
     elif case.outcome == "skipped":
         assert not outcome.failed, outcome.failed
         assert not outcome.parsed
-        assert len(outcome.skipped) == 1
-        assert outcome.skipped[0].code == case.code
+        # A row of another Product is counted apart from the other skips;
+        # the reason code says which pile it is in, and which pile is right.
+        skips = outcome.skipped + outcome.foreign_product
+        assert len(skips) == 1
+        assert skips[0].code == case.code
+        expected_pile = (
+            outcome.foreign_product
+            if case.code is SkipReason.FOREIGN_PRODUCT
+            else outcome.skipped
+        )
+        assert expected_pile == skips
 
     else:
         assert not outcome.parsed
@@ -146,7 +156,7 @@ def test_parser_bug_becomes_internal_error_without_aborting():
     that row, keep its traceback, and leave the other rows importable."""
 
     class BuggyParser(RevolutParser):
-        def check_to_skip_tr(self, row):
+        def check_to_skip_tr(self, row, typed):
             return row.data["NoSuchColumn"]  # deliberate KeyError
 
     accounts = _accounts()

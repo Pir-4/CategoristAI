@@ -27,6 +27,16 @@ class UploadCounters(BaseModel):
     saved: int = 0
     duplicates: int = 0
     skipped: int = 0
+    """Rows of this account that were deliberately left out, such as a
+    pending refund. Their reasons are listed in `UploadResult.skipped`."""
+
+    foreign_product: int = 0
+    """Rows that belong to another Product of the same export - a savings
+    block inside a current-account statement. Counted on their own rather
+    than as skips: they are not this account's rows at all, and a real
+    export carries them by the dozen, so listing each one would only bury
+    the skips that need the owner's attention."""
+
     failed: int = 0
 
 

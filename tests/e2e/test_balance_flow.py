@@ -65,35 +65,72 @@ async def _balance(auth_client: AsyncClient, account_id: str, **params) -> dict:
     return response.json()
 
 
-async def test_a_draft_stays_out_of_the_balance_until_it_is_confirmed(
+async def test_the_weekly_cycle_records_what_the_owner_corrected(
     auth_client: AsyncClient, account_factory
 ):
-    """The whole weekly ritual, and the reason a draft exists at all.
+    """Upload, review, correct, confirm, read back - in that order, on one
+    Account, because each step on its own proves nothing about the next.
 
-    An upload's rows exist and are counted in the figure shown for review,
-    but the account is not worth them until the owner has looked and said so.
+    The point is the seam between them: a correction made in the Draft has to
+    be what the Reconciliation records, not the figures the upload started
+    with. A draft exists at all so that the owner can look, fix and only then
+    say "this is what the account is worth".
     """
     account = await account_factory()
-    body = await _upload(auth_client, account["id"])
 
-    # The draft reports what the account *would* be worth, and agrees with
-    # the bank: the reverted row is in neither figure, the pending one only
-    # in the available figure, and the foreign-product row is not imported.
+    # 1. Upload. The draft reports what the account *would* be worth, and
+    # agrees with the bank: the reverted row is in neither figure, the
+    # pending one only in the available figure, and the foreign-product row
+    # is counted on its own and not imported.
+    body = await _upload(auth_client, account["id"])
     assert body["batch_status"] == "draft"
     assert body["counters"]["saved"] == STATEMENT_IMPORTED_ROWS
-    assert body["counters"]["skipped"] == STATEMENT_FOREIGN_ROWS
+    assert body["counters"]["foreign_product"] == STATEMENT_FOREIGN_ROWS
+    assert body["counters"]["skipped"] == 0
     assert Decimal(body["balance"]["booked"]) == STATEMENT_BOOKED
     assert Decimal(body["balance"]["available"]) == STATEMENT_AVAILABLE
     assert Decimal(body["balance"]["reported_booked"]) == STATEMENT_BOOKED
     assert Decimal(body["balance"]["booked_difference"]) == 0
     assert body["balance"]["divergence"] is None
 
-    # ...and none of it counts yet.
+    # 2. Review: none of it counts yet.
     before = await _balance(auth_client, account["id"])
     assert Decimal(before["booked"]) == 0
     assert Decimal(before["available"]) == 0
     assert before["reconciled_through"] is None
 
+    # 3. Correct a row. It has to be the *money*: an edit that cannot move
+    # the balance could never be what makes the figures agree.
+    row = next(
+        t
+        for t in body["transactions"]
+        if t["bank_state"] == "settled" and t["merchant"] == "Coffee Shop"
+    )
+    correction = Decimal("-30.00")
+    moved = correction - Decimal(row["amount"])
+    edited = await auth_client.patch(
+        f"/transactions/{row['id']}",
+        json={"merchant": "auto_test_corrected", "amount": str(correction)},
+    )
+    assert edited.status_code == 200, edited.text
+
+    # 4. The figures move on the next read - and the bank, which never saw
+    # the correction, now disagrees at exactly the row that was edited.
+    reread = await auth_client.get(f"/uploads/{body['batch_id']}")
+    assert reread.status_code == 200, reread.text
+    assert reread.json()["status"] == "draft"
+    draft = reread.json()["balance"]
+    assert Decimal(draft["booked"]) == STATEMENT_BOOKED + moved
+    assert Decimal(draft["available"]) == STATEMENT_AVAILABLE + moved
+    assert Decimal(draft["reported_booked"]) == STATEMENT_BOOKED
+    assert Decimal(draft["booked_difference"]) == moved
+    assert draft["divergence"]["transaction_id"] == row["id"]
+
+    # 5. Confirm with the figure from the banking app. It disagrees with the
+    # corrected draft, and the confirmation succeeds anyway: blocking it
+    # would strand the account on a discrepancy the owner cannot explain,
+    # with disabling the check as the only way out. The difference is kept
+    # as evidence instead.
     confirmed = await auth_client.post(
         f"/uploads/{body['batch_id']}/confirm",
         json={"available_balance": str(STATEMENT_AVAILABLE)},
@@ -101,34 +138,37 @@ async def test_a_draft_stays_out_of_the_balance_until_it_is_confirmed(
     assert confirmed.status_code == 200, confirmed.text
     record = confirmed.json()
 
-    # All four figures are kept, so a later disagreement says which side was
-    # wrong - and the day it reconciles to is not the day it was confirmed.
-    assert Decimal(record["computed_booked"]) == STATEMENT_BOOKED
+    # What the ticket exists for: the record carries the figures *after* the
+    # correction. All four are kept, so a later disagreement says which side
+    # was wrong.
+    assert Decimal(record["computed_booked"]) == STATEMENT_BOOKED + moved
     assert Decimal(record["reported_booked"]) == STATEMENT_BOOKED
-    assert Decimal(record["computed_available"]) == STATEMENT_AVAILABLE
+    assert Decimal(record["booked_difference"]) == moved
+    assert Decimal(record["computed_available"]) == STATEMENT_AVAILABLE + moved
     assert Decimal(record["reported_available"]) == STATEMENT_AVAILABLE
-    assert Decimal(record["booked_difference"]) == 0
-    assert Decimal(record["available_difference"]) == 0
+    assert Decimal(record["available_difference"]) == moved
     # Reconciled to the last *booked* day, not to the pending row's day: the
     # bank printed no balance beside a pending payment, so nothing about it
-    # has been checked.
+    # has been checked. Nor is it the day it was confirmed.
     assert record["reconciled_through"].startswith(
         str(STATEMENT_BOOKED_THROUGH)
     )
 
+    # The rows are history now, corrected figures and all...
     after = await _balance(auth_client, account["id"])
-    assert Decimal(after["booked"]) == STATEMENT_BOOKED
-    assert Decimal(after["available"]) == STATEMENT_AVAILABLE
+    assert Decimal(after["booked"]) == STATEMENT_BOOKED + moved
+    assert Decimal(after["available"]) == STATEMENT_AVAILABLE + moved
     assert after["reconciled_through"] == str(STATEMENT_BOOKED_THROUGH)
     # ...while the figures themselves are current to the pending row.
     assert after["computed_through"] == str(STATEMENT_LAST_DAY)
     assert after["currency"] == account["currency"]
 
+    # 6. Read it back from the history: the same record, unchanged.
     history = await auth_client.get(
         f"/accounts/{account['id']}/reconciliations"
     )
     assert history.status_code == 200, history.text
-    assert [r["id"] for r in history.json()] == [record["id"]]
+    assert history.json() == [record]
 
 
 async def test_a_second_upload_is_refused_while_a_draft_is_open(
@@ -169,67 +209,6 @@ async def test_discarding_a_draft_leaves_no_rows_behind(
     # Nothing is in the way any more.
     again = await _upload(auth_client, account["id"])
     assert again["counters"]["saved"] == STATEMENT_IMPORTED_ROWS
-
-
-async def test_correcting_a_draft_row_moves_the_figures_it_reports(
-    auth_client: AsyncClient, account_factory
-):
-    """Compare, fix, compare again - the reason a draft is editable at all.
-
-    The owner reads a figure that disagrees with their banking app, corrects
-    the row the parser got wrong, and the next read shows the new figure. The
-    correction has to be to the *money*: an edit that cannot move the balance
-    could never make the two agree.
-    """
-    account = await account_factory()
-    body = await _upload(auth_client, account["id"])
-    row = next(
-        t
-        for t in body["transactions"]
-        if t["bank_state"] == "settled" and t["merchant"] == "Coffee Shop"
-    )
-    correction = Decimal("-30.00")
-    moved = correction - Decimal(row["amount"])
-
-    edited = await auth_client.patch(
-        f"/transactions/{row['id']}",
-        json={"merchant": "auto_test_corrected", "amount": str(correction)},
-    )
-    assert edited.status_code == 200, edited.text
-
-    reread = await auth_client.get(f"/uploads/{body['batch_id']}")
-    assert reread.status_code == 200, reread.text
-    balance = reread.json()["balance"]
-    assert reread.json()["status"] == "draft"
-    assert Decimal(balance["booked"]) == STATEMENT_BOOKED + moved
-    assert Decimal(balance["available"]) == STATEMENT_AVAILABLE + moved
-    # And the bank now disagrees, which is the whole point of the loop: the
-    # owner can see the edit took the chain away from the statement.
-    assert Decimal(balance["reported_booked"]) == STATEMENT_BOOKED
-    assert Decimal(balance["booked_difference"]) == moved
-
-
-async def test_confirming_with_a_difference_records_it_instead_of_refusing(
-    auth_client: AsyncClient, account_factory
-):
-    """An account is never stranded on a discrepancy the owner cannot explain.
-
-    Blocking this would leave disabling the check as the only way out, so the
-    confirmation succeeds and the difference becomes evidence.
-    """
-    account = await account_factory()
-    body = await _upload(auth_client, account["id"])
-    claimed = STATEMENT_AVAILABLE + Decimal("3.00")
-
-    confirmed = await auth_client.post(
-        f"/uploads/{body['batch_id']}/confirm",
-        json={"available_balance": str(claimed)},
-    )
-
-    assert confirmed.status_code == 200, confirmed.text
-    record = confirmed.json()
-    assert Decimal(record["reported_available"]) == claimed
-    assert Decimal(record["available_difference"]) == Decimal("-3.00")
 
 
 async def test_an_opening_balance_anchors_the_account_and_shows_in_history(

@@ -66,6 +66,7 @@ logger.info(
     total_rows=total_rows,
     parsed=len(outcome.parsed),
     skipped=len(outcome.skipped),
+    foreign_product=len(outcome.foreign_product),
     failed=len(outcome.failed),
     duration_ms=elapsed_ms(started),
 )
@@ -380,10 +381,13 @@ error. Separate the three outcomes — they are genuinely different:
 ```python
 class UploadCounters(BaseModel):
     total_rows: int; parsed: int; saved: int
-    duplicates: int; skipped: int; failed: int
+    duplicates: int; skipped: int; foreign_product: int; failed: int
 ```
 
 - `skipped` — expected, deliberate (a pending refund). Not a problem.
+- `foreign_product` — rows of another Product in the same export (the savings
+  block of a current-account statement). Not this account's rows at all, so
+  counted on their own and not listed: a real export carries dozens.
 - `failed` — something went wrong with that row. Needs attention.
 - `duplicates` — already imported. Normal on re-upload.
 

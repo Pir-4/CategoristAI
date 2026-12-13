@@ -513,10 +513,15 @@ def cases_to_csv(cases: list[RevolutCase], header: list[str]) -> bytes:
 
 
 def counts(cases: list[RevolutCase]) -> dict[str, int]:
-    """Expected parsed/skipped/failed totals for a list of cases."""
-    result = {"parsed": 0, "skipped": 0, "failed": 0}
+    """Expected parsed/skipped/foreign_product/failed totals for a list of
+    cases. A row of another Product has a counter of its own, not a share of
+    `skipped`: it is not a row of this account at all."""
+    result = {"parsed": 0, "skipped": 0, "foreign_product": 0, "failed": 0}
     for case in cases:
-        result[case.outcome] += 1
+        if case.code is SkipReason.FOREIGN_PRODUCT:
+            result["foreign_product"] += 1
+        else:
+            result[case.outcome] += 1
     return result
 
 
