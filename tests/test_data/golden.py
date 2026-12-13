@@ -18,6 +18,7 @@ Read, never written, by the tests. A new case is a new directory.
     [accounts.<key>]            # one per Account the files are read into
     institution = "revolut"
     institution_acc_name = "..."
+    aliases = ["..."]           # omitted: none (ADR-0004)
     product = "Current"         # or "Savings"
     currency = "GBP"
 
@@ -114,6 +115,7 @@ def _account(spec: dict[str, Any]) -> Account:
         name=f"auto_test_{spec['institution_acc_name']}",
         institution=Institution(spec["institution"]),
         institution_acc_name=spec["institution_acc_name"],
+        aliases=spec.get("aliases", []),
         product=spec["product"],
         currency=Currency(spec["currency"]),
     )
