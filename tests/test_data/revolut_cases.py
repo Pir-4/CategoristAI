@@ -8,7 +8,7 @@ parser actually has to cope with.
 
 Used twice:
   * unit tests parametrize over these lists;
-  * the e2e test writes the same rows to a CSV and uploads it.
+  * the integration test writes the same rows to a CSV and uploads it.
 
 Rows only. Whole statements - a chain, a tie, identical rows - are files in
 `tests/test_data/golden/`, because what a statement test takes is bytes.
@@ -706,8 +706,8 @@ def counts(cases: list[RevolutCase]) -> dict[str, int]:
 
 # A surviving row in another currency. File level, not row level: this row
 # makes the whole upload unimportable, so it raises instead of failing one
-# row, and it is kept out of ACCOUNT_CASES - it would abort the upload the e2e
-# test builds from them.
+# row, and it is kept out of ACCOUNT_CASES - it would abort the upload the
+# integration test builds from them.
 FOREIGN_CURRENCY_CASE = RevolutCase(
     id="foreign_currency_aborts_the_file",
     row=account_row(description="Cafe Abroad", amount="-9.00", currency="EUR"),

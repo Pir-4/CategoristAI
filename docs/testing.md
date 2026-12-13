@@ -1,7 +1,7 @@
 # Testing
 
 Reference for writing tests in CategoristAI. Established in Phase 2; the CSV
-ingestion suite (`tests/unit/test_revolut_parser.py`, `tests/e2e/`) is the
+ingestion suite (`tests/unit/test_revolut_parser.py`, `tests/integration/`) is the
 worked example, but nothing here is specific to it.
 
 **The governing constraint: the minimum number of tests that still catches a
@@ -139,7 +139,7 @@ past bugs, defensive limits — and mark them as such.
 ### One source of truth
 
 Define cases once, as data, and use them everywhere: as parameters for unit
-tests and as the source for any file or payload an e2e test needs.
+tests and as the source for any file or payload an integration test needs.
 
 ```python
 @dataclass(frozen=True)
@@ -150,7 +150,7 @@ class Case:
     ...                         # expected values / error code
 ```
 
-Expectations live next to their input, so an e2e assertion is derived from the
+Expectations live next to their input, so an integration assertion is derived from the
 same list rather than hand-copied — and the two can never drift.
 
 ### Anonymise
@@ -222,7 +222,7 @@ tests/
     helpers.py          behaviour: functions and types the tests call
     test_data/          data: payloads, cases, expected values
     unit/               pure. No database, no network, no mocks
-    e2e/                the real app, the real database
+    integration/        the real app, the real database
 ```
 
 ### Never import from `conftest.py`
@@ -267,7 +267,7 @@ into the fixture file.
 1. Analyse real data; list the distinct behaviours it contains.
 2. Add one case per behaviour, one per past bug, one per defensive guard.
 3. Merge them into as few parametrized functions as stay readable.
-4. Unit layer first, without database or mocks; add e2e only for wiring.
+4. Unit layer first, without database or mocks; add integration only for wiring.
 5. Isolate with transaction rollback; never write a delete.
 6. Anonymise anything derived from real data.
 7. Name each case after the behaviour it protects.

@@ -88,7 +88,7 @@ Step 5.
 Static reading cannot tell you whether a branch is dead or whether a field
 blows up on serialisation. Run the flow.
 
-1. Drive the target through a real execution — an existing test, an e2e path, or
+1. Drive the target through a real execution — an existing test, an integration path, or
    a throwaway script. Put throwaway scripts in the scratchpad directory, never
    in the repo.
 2. Capture the events with `structlog.testing.capture_logs`, or run the flow and

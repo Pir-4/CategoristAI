@@ -179,14 +179,17 @@ async def test_a_second_upload_is_refused_while_a_draft_is_open(
     auth_client: AsyncClient, account_factory
 ):
     """Otherwise "the balance after this import" stops being one number."""
+    # Given an account with a draft open.
     account = await account_factory()
     first = await _upload(auth_client, account["id"])
 
+    # When a second statement is uploaded to it.
     second = await auth_client.post(
         f"/uploads?account_id={account['id']}",
         files=_upload_file(_statement()),
     )
 
+    # Then it is refused, naming the draft in the way.
     assert second.status_code == 409, second.text
     body = second.json()
     assert body["code"] == ErrorCode.DRAFT_ALREADY_OPEN
@@ -198,11 +201,14 @@ async def test_discarding_a_draft_leaves_no_rows_behind(
     auth_client: AsyncClient, account_factory
 ):
     """A bad file leaves no trace, and the account is uploadable again."""
+    # Given an account with a draft open.
     account = await account_factory()
     first = await _upload(auth_client, account["id"])
 
+    # When the draft is discarded.
     discarded = await auth_client.delete(f"/uploads/{first['batch_id']}")
 
+    # Then its rows are gone from the account...
     assert discarded.status_code == 200, discarded.text
     assert discarded.json()["transactions_removed"] == STATEMENT_IMPORTED_ROWS
 
@@ -210,7 +216,7 @@ async def test_discarding_a_draft_leaves_no_rows_behind(
     assert listed.status_code == 200, listed.text
     assert not [t for t in listed.json() if t["account_id"] == account["id"]]
 
-    # Nothing is in the way any more.
+    # And nothing is in the way any more.
     again = await _upload(auth_client, account["id"])
     assert again["counters"]["saved"] == STATEMENT_IMPORTED_ROWS
 
@@ -219,13 +225,17 @@ async def test_an_opening_balance_anchors_the_account_and_shows_in_history(
     auth_client: AsyncClient, account_factory
 ):
     """An account adopted mid-life starts from the money it already held."""
+    # Given an account created with an opening balance.
     account = await account_factory(
         opening_balance="250.00", opening_balance_date="2026-01-01"
     )
 
+    # When its balance and its history are read.
     balance = await _balance(auth_client, account["id"])
+    # Then the balance starts from that amount...
     assert Decimal(balance["booked"]) == Decimal("250.00")
 
+    # And the history shows it as one Opening Balance row.
     listed = await auth_client.get("/transactions")
     assert listed.status_code == 200, listed.text
     opening = [t for t in listed.json() if t["account_id"] == account["id"]]
@@ -241,8 +251,10 @@ async def test_an_opening_amount_without_its_date_is_refused(
 ):
     """Half an anchor anchors nothing, and defaulting the other half would
     invent an opening balance the owner never stated."""
+    # When an account is created with an opening amount but no date.
     body = await account_factory(opening_balance="250.00", expect_status=422)
 
+    # Then the account is refused as incomplete.
     assert body["code"] == ErrorCode.OPENING_BALANCE_INCOMPLETE
 
 
@@ -250,18 +262,21 @@ async def test_a_total_across_currencies_is_refused_not_converted(
     auth_client: AsyncClient, account_factory
 ):
     """Never show a number that adds pounds to euros."""
+    # Given a pound account and a euro account.
     pounds = await account_factory(currency="GBP")
     euros = await account_factory(currency="EUR")
 
+    # When their balances are asked for together.
     together = await auth_client.get(
         "/balances",
         params=[("account_id", pounds["id"]), ("account_id", euros["id"])],
     )
 
+    # Then the total is refused, not converted.
     assert together.status_code == 422, together.text
     assert together.json()["code"] == ErrorCode.BALANCE_CURRENCY_MISMATCH
 
-    # Two accounts in one currency do add up.
+    # And two accounts in one currency do add up.
     also_pounds = await account_factory(
         currency="GBP",
         opening_balance="40.00",
@@ -284,15 +299,18 @@ async def test_naming_the_same_account_twice_does_not_double_it(
 ):
     """The one thing this endpoint must never do is show a wrong number, and
     a repeated id is the cheapest way to get one."""
+    # Given an account holding 40.00.
     account = await account_factory(
         opening_balance="40.00", opening_balance_date="2026-01-01"
     )
 
+    # When its id is named twice in one total.
     total = await auth_client.get(
         "/balances",
         params=[("account_id", account["id"]), ("account_id", account["id"])],
     )
 
+    # Then it is counted once.
     assert total.status_code == 200, total.text
     assert Decimal(total.json()["booked"]) == Decimal("40.00")
     assert len(total.json()["accounts"]) == 1
@@ -306,15 +324,18 @@ async def test_a_corrupted_chain_names_the_row_it_broke_at(
     "Off by 5.00" sends the owner through two thousand rows; "row 3 of your
     file" sends them to the cause.
     """
+    # Given a statement whose Balance column breaks at row 3.
     account = await account_factory()
     csv_bytes = CORRUPTED.content
     expected = CORRUPTED.reading.divergence
     assert expected is not None
 
+    # When it is uploaded.
     response = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
+    # Then the draft names that row, its line and the gap.
     assert response.status_code == 200, response.text
     balance = response.json()["balance"]
     divergence = balance["divergence"]
@@ -338,13 +359,16 @@ async def test_rows_booked_at_the_same_moment_keep_the_banks_order(
     divergence report sent the owner to a row with nothing wrong with it.
     The bank's order is the file's order, so that is what breaks the tie.
     """
+    # Given a statement with two rows booked in the same second.
     account = await account_factory()
     csv_bytes = TIED_BOOKING.content
 
+    # When it is uploaded.
     response = await auth_client.post(
         f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
     )
 
+    # Then the chain closes: the bank's order was kept.
     assert response.status_code == 200, response.text
     balance = response.json()["balance"]
     assert balance["divergence"] is None
@@ -360,6 +384,7 @@ async def test_editing_a_confirmed_row_does_not_rewrite_past_reconciliations(
     transaction must leave it exactly as it was - even though the account's
     balance moves.
     """
+    # Given a confirmed upload and its Reconciliation.
     account = await account_factory()
     body = await _upload(auth_client, account["id"])
     confirmed = await auth_client.post(
@@ -369,6 +394,7 @@ async def test_editing_a_confirmed_row_does_not_rewrite_past_reconciliations(
     assert confirmed.status_code == 200, confirmed.text
     recorded = confirmed.json()
 
+    # When one of its rows is edited afterwards.
     row = next(
         t for t in body["transactions"] if t["merchant"] == "Coffee Shop"
     )
@@ -377,11 +403,11 @@ async def test_editing_a_confirmed_row_does_not_rewrite_past_reconciliations(
     )
     assert edited.status_code == 200, edited.text
 
-    # The balance moves...
+    # Then the balance moves...
     moved = await _balance(auth_client, account["id"])
     assert Decimal(moved["booked"]) != STATEMENT_BOOKED
 
-    # ...and the record of what was agreed with the bank does not.
+    # And the record of what was agreed with the bank does not.
     history = await auth_client.get(
         f"/accounts/{account['id']}/reconciliations"
     )
@@ -394,6 +420,7 @@ async def test_two_savings_vaults_are_distinct_accounts(
 ):
     """An Account is one Product, so the bank's two vaults are two Accounts
     that the system can tell apart - and each carries its own balance."""
+    # Given two vaults with the same name and product.
     first = await account_factory(
         institution_acc_name="GBP Savings", product="Savings"
     )
@@ -401,10 +428,12 @@ async def test_two_savings_vaults_are_distinct_accounts(
         institution_acc_name="GBP Savings", product="Savings"
     )
 
+    # When accounts are listed.
     listed = await auth_client.get("/accounts")
     assert listed.status_code == 200, listed.text
     mine = {a["id"]: a for a in listed.json()}
 
+    # Then they are two distinct Savings accounts.
     assert first["id"] != second["id"]
     assert mine[first["id"]]["product"] == "Savings"
     assert mine[second["id"]]["product"] == "Savings"
@@ -443,6 +472,8 @@ async def test_an_unknown_currency_or_product_is_refused(
 ):
     """A typo must be refused at account creation, not discovered later as an
     import that silently took nothing in."""
+    # Given an account payload with one bad field.
+    # When it is sent.
     body = await auth_client.post(
         "/accounts",
         json={
@@ -455,5 +486,6 @@ async def test_an_unknown_currency_or_product_is_refused(
         },
     )
 
+    # Then it is refused with that field's code.
     assert body.status_code == 422, f"{label}: {body.text}"
     assert body.json()["code"] == code
