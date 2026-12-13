@@ -12,41 +12,45 @@ from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
     FOREIGN_CURRENCY_CASE,
-    OWN_ACCOUNT_NAMES,
+    OTHER_ACCOUNTS,
     SAVING_CASES,
     SAVING_HEADER,
     TARGET_CURRENCY,
     TARGET_PRODUCT,
     UNKNOWN_HEADER,
+    UPLOAD_ACCOUNT,
     Failed,
     Parsed,
     RevolutCase,
     Skipped,
+    TrackedAccount,
     account_row,
 )
 
 
-def _account(institution_acc_name: str) -> Account:
+def _account(tracked: TrackedAccount) -> Account:
     """A real, unsaved Account. Needs no database, so a stub would only be a
     second thing to keep in step with the model."""
     return Account(
-        institution_acc_name=institution_acc_name,
+        institution_acc_name=tracked.institution_acc_name,
+        aliases=list(tracked.aliases),
         product=TARGET_PRODUCT,
         currency=TARGET_CURRENCY,
     )
 
 
-def _accounts() -> list[Account]:
-    return [_account(name) for name in OWN_ACCOUNT_NAMES]
-
-
-def _parser() -> RevolutParser:
-    accounts = _accounts()
-    return RevolutParser(accounts[0], accounts)
+def _parser(
+    other_accounts: tuple[TrackedAccount, ...] = OTHER_ACCOUNTS,
+) -> RevolutParser:
+    """A parser for the upload account, given all of the user's Accounts -
+    the upload account among them, as the upload flow passes them."""
+    account = _account(UPLOAD_ACCOUNT)
+    others = [_account(tracked) for tracked in other_accounts]
+    return RevolutParser(account, [account, *others])
 
 
 def _parse_one(case: RevolutCase, header: list[str]):
-    parser = _parser()
+    parser = _parser(case.other_accounts)
     parser.prepare(header)
     return parser.parse([CsvRow(number=1, line=2, data=case.row)])
 
@@ -149,8 +153,8 @@ def test_parser_bug_becomes_internal_error_without_aborting():
         def check_to_skip_tr(self, row):
             return row.data["NoSuchColumn"]  # deliberate KeyError
 
-    accounts = _accounts()
-    parser = BuggyParser(accounts[0], accounts)
+    account = _account(UPLOAD_ACCOUNT)
+    parser = BuggyParser(account, [account])
     parser.prepare(ACCOUNT_HEADER)
     good_row = account_row()
 

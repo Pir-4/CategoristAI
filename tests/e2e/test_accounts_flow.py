@@ -29,6 +29,7 @@ ALL_FIELDS_NULL = {
     "name": None,
     "institution": None,
     "institution_acc_name": None,
+    "aliases": None,
     "is_active": None,
 }
 

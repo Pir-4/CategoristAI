@@ -106,6 +106,7 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
         name="auto_test_real",
         institution=Institution.REVOLUT,
         institution_acc_name="auto_test_real",
+        aliases=[],
         product=PERSONAL_PRODUCT,
         currency=Currency(currency),
     )

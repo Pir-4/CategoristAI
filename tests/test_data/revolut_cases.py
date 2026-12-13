@@ -44,9 +44,28 @@ ACCOUNT_HEADER = [
 
 SAVING_HEADER = ["Date", "Description", "Money out", "Money in", "Balance"]
 
-# Account names the parser is given; a description containing one of these
-# makes a Transfer internal rather than external.
-OWN_ACCOUNT_NAMES = ["GBP Savings", "GBP General"]
+
+@dataclass(frozen=True)
+class TrackedAccount:
+    """One of the user's Accounts, as far as classification cares: the name
+    the bank gives it and the names other statements use for it."""
+
+    institution_acc_name: str
+    aliases: tuple[str, ...] = ()
+
+
+# The Account a case's row is uploaded to. Its own alias appears in other
+# statements, never meaningfully in its own.
+UPLOAD_ACCOUNT = TrackedAccount("auto_test_current", aliases=("Alex Example",))
+
+# The user's other Accounts. A Transfer whose description contains one of
+# their names or aliases is internal rather than external.
+_JOINT = TrackedAccount("auto_test_joint", aliases=("Joint Example",))
+OTHER_ACCOUNTS = (
+    TrackedAccount("GBP Savings"),
+    TrackedAccount("GBP General"),
+    _JOINT,
+)
 
 # What the account being uploaded to is. Rows of any other Product are
 # dropped; a row in any other Currency aborts the file.
@@ -119,6 +138,7 @@ class RevolutCase:
     id: str
     row: dict[str, str]
     expect: Expectation
+    other_accounts: tuple[TrackedAccount, ...] = OTHER_ACCOUNTS
 
 
 def account_row(
@@ -193,8 +213,14 @@ _FOREIGN_PRODUCT: list[RevolutCase] = [
     ),
 ]
 
+# The personal export's name for the joint account (ADR-0004).
+_TO_JOINT_LABEL = account_row(
+    type_="Transfer", description="Transfer to Joint Example", amount="-200.00"
+)
+
 # Classification: each Revolut type and sign lands on the right transaction
 # type, and the merchant is cut out of the description.
+
 _CLASSIFICATION: list[RevolutCase] = [
     RevolutCase(
         # The default row, checked field by field: the plain mapping every
@@ -241,6 +267,41 @@ _CLASSIFICATION: list[RevolutCase] = [
         expect=Parsed(
             TransactionType.INTERNAL_TRANSFER,
             merchant="pocket GBP Savings from GBP",
+        ),
+    ),
+    RevolutCase(
+        id="transfer_naming_an_alias_is_internal",
+        row=_TO_JOINT_LABEL,
+        expect=Parsed(
+            TransactionType.INTERNAL_TRANSFER, merchant="Joint Example"
+        ),
+    ),
+    RevolutCase(
+        # The same row: the label is only internal because an Account says
+        # it is its own. A forgotten alias degrades to external (ADR-0004).
+        id="transfer_naming_an_unclaimed_label_is_external",
+        row=_TO_JOINT_LABEL,
+        expect=Parsed(
+            TransactionType.EXTERNAL_TRANSFER, merchant="Joint Example"
+        ),
+        other_accounts=(
+            TrackedAccount("GBP Savings"),
+            TrackedAccount("GBP General"),
+            TrackedAccount(_JOINT.institution_acc_name),
+        ),
+    ),
+    RevolutCase(
+        # Money cannot move from an account to itself: the upload account's
+        # own alias in its own row is a person (e.g. its owner's card at
+        # another bank), not a tracked account.
+        id="transfer_naming_the_upload_accounts_own_alias_is_external",
+        row=account_row(
+            type_="Transfer",
+            description="To Alex Example",
+            amount="-80.00",
+        ),
+        expect=Parsed(
+            TransactionType.EXTERNAL_TRANSFER, merchant="Alex Example"
         ),
     ),
     RevolutCase(

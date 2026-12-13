@@ -71,6 +71,8 @@ async def create_account(
         name=data.name,
         institution=str(data.institution),
         institution_acc_name=data.institution_acc_name,
+        # A count, not the names: an alias is often a person's name.
+        alias_count=len(data.aliases),
         currency=str(data.currency),
         product=str(data.product),
         has_opening_balance=data.opening_balance is not None,
@@ -116,6 +118,7 @@ async def create_account(
         name=data.name,
         institution=data.institution,
         institution_acc_name=data.institution_acc_name,
+        aliases=data.aliases,
         currency=data.currency,
         product=data.product,
     )
