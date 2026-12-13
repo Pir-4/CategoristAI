@@ -156,7 +156,7 @@ def test_parser_bug_becomes_internal_error_without_aborting():
     that row, keep its traceback, and leave the other rows importable."""
 
     class BuggyParser(RevolutParser):
-        def check_to_skip_tr(self, row, typed):
+        def check_to_skip_tr(self, row):
             return row.data["NoSuchColumn"]  # deliberate KeyError
 
     accounts = _accounts()

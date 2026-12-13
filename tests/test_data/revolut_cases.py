@@ -431,6 +431,25 @@ ACCOUNT_CASES: list[RevolutCase] = [
         bank_state=BankState.SETTLED,
         reported_balance=Decimal("100.00"),
     ),
+    RevolutCase(
+        # Regression: validating the whole row before deciding its Product
+        # failed hundreds of rows of the owner's real savings block, whose
+        # fields do not all fit the current-account row. A row that is not
+        # this account's is dropped on its Product alone, whatever the rest.
+        id="a_foreign_product_row_is_skipped_even_if_the_rest_is_unreadable",
+        row=_account_row(
+            "Transfer",
+            "not-a-date",
+            "",
+            "To pocket GBP Savings from GBP",
+            "not-an-amount",
+            fee="",
+            product=FOREIGN_PRODUCT,
+            balance="",
+        ),
+        outcome="skipped",
+        code=SkipReason.FOREIGN_PRODUCT,
+    ),
 ]
 
 

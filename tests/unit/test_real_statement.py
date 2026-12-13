@@ -63,7 +63,7 @@ def silenced_logs() -> Iterator[None]:
         logging.disable(logging.NOTSET)
 
 
-def _personal_chain(path: Path) -> list[ParsedTransaction]:
+def _personal_chain(index: int) -> list[ParsedTransaction]:
     """The statement's personal rows, parsed, in the order the bank booked
     them - the order the app reads a chain in (`CHAIN_ORDER`).
 
@@ -71,7 +71,10 @@ def _personal_chain(path: Path) -> list[ParsedTransaction]:
     file order; the database breaks the same tie by `occurrence`, which is
     numbered in file order too.
     """
-    parsed = split_csv(path.read_bytes(), filename=None)
+    # Hidden from the traceback: pytest prints every frame's arguments and
+    # this one's locals hold the file's path and rows.
+    __tracebackhide__ = True
+    parsed = split_csv(STATEMENTS[index].read_bytes(), filename=None)
     if not RevolutAccountRow.matches(parsed.header):
         pytest.skip("a savings export: the bank prints no chain to check")
 
@@ -99,8 +102,13 @@ def _personal_chain(path: Path) -> list[ParsedTransaction]:
 
     # The length, not the list: pytest would print the list's repr, and each
     # issue carries the raw bank row.
-    assert len(outcome.failed) == 0, "rows failed to parse: " + ", ".join(
-        f"row {issue.row_number} ({issue.code})" for issue in outcome.failed
+    # Column names only - never the values in them.
+    assert len(outcome.failed) == 0, (
+        f"{len(outcome.failed)} rows failed to parse, first: "
+        + ", ".join(
+            f"row {issue.row_number} ({issue.code}, {issue.field_name})"
+            for issue in outcome.failed[:10]
+        )
     )
     return sorted(
         outcome.parsed,
@@ -112,15 +120,17 @@ def _personal_chain(path: Path) -> list[ParsedTransaction]:
 
 
 @pytest.mark.parametrize(
-    "path",
-    STATEMENTS or [pytest.param(None, marks=pytest.mark.skip(reason=ABSENT))],
-    # Positional ids, not file names: the names are the owner's business.
+    "index",
+    # An index, not the path: pytest prints a failing test's arguments, and
+    # the file names are the owner's business.
+    list(range(len(STATEMENTS)))
+    or [pytest.param(None, marks=pytest.mark.skip(reason=ABSENT))],
     ids=[f"statement_{n}" for n in range(1, len(STATEMENTS) + 1)] or ["none"],
 )
 def test_the_real_statement_closes_and_its_defect_is_caught(
-    path: Path, silenced_logs: None
+    index: int, silenced_logs: None
 ):
-    chain = _personal_chain(path)
+    chain = _personal_chain(index)
     transactions = [item.transaction for item in chain]
 
     def row(index: int) -> str:

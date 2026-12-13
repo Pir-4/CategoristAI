@@ -47,6 +47,25 @@ class RevolutRow(BaseModel):
         return aliases.issubset(set(header))
 
 
+class RevolutRowRouting(BaseModel):
+    """The four columns that decide whether a row is imported at all.
+
+    Validated on their own, before the rest of the row. A row of another
+    product is dropped on its Product alone - the owner's real export carries
+    hundreds of savings rows whose other fields do not fit the current-account
+    row - so the decision cannot wait for a full validation it would fail.
+    Typed all the same, so the decision reads fields rather than raw strings
+    out of `row.data`.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    transaction_type: str = Field(alias="Type")
+    product: str = Field(alias="Product")
+    currency: str = Field(alias="Currency")
+    state: str = Field(alias="State")
+
+
 class RevolutAccountRow(RevolutRow):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -129,23 +148,22 @@ class RevolutParser(InstitutionParserBase):
             known_formats=[m.__name__ for m in self.ROW_MODELS],
         )
 
-    def parse_row(self, typed: RevolutRow) -> Transaction:
-        return self.map_to_transaction(typed)
+    def parse_row(self, row: CsvRow) -> Transaction:
+        return self.map_to_transaction(self.row_model(**row.data))
 
-    def check_to_skip_tr(
-        self, row: CsvRow, typed: RevolutRow
-    ) -> SkipReason | None:
-        if not isinstance(typed, RevolutAccountRow):
+    def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:
+        if self.row_model is not RevolutAccountRow:
             # A savings export is one vault's own file: it has neither a
             # Product column to filter on nor a State column to read.
             return None
 
-        # Product first among the decisions. A row of another product is none
-        # of this account's business, so its state, its type and its currency
-        # are all irrelevant - reporting it as an unknown state would blame
-        # the user for a row we are dropping anyway. (A foreign row that fails
-        # *validation* is still reported: the typed row is built before this
-        # runs - see `InstitutionParserBase.parse` for why.)
+        typed = RevolutRowRouting.model_validate(dict(row.data))
+
+        # Product first, and before anything else that could fail. A row of
+        # another product is none of this account's business, so its state,
+        # its type, its currency and the shape of its other fields are all
+        # irrelevant - reporting any of them would blame the user for a row
+        # we are dropping anyway.
         if typed.product != self.account.product:
             return SkipReason.FOREIGN_PRODUCT
 
