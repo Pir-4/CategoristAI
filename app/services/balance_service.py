@@ -21,10 +21,7 @@ from app.core.exceptions import (
     BalanceCurrencyMismatchError,
 )
 from app.models import Account, Reconciliation, Transaction, UploadBatch, User
-from app.services.balance_calculator import (
-    BalanceFigures,
-    compute_balance,
-)
+from app.services.balance_calculator import BalanceFigures, read_chain
 
 logger = structlog.get_logger(__name__)
 
@@ -40,28 +37,6 @@ class AccountBalance:
     """How far this account's history has been checked against the bank. The
     honest limit on how far any statistic built on it can be trusted."""
 
-
-CHAIN_ORDER = (
-    Transaction.completed_date,
-    Transaction.statement_position.asc().nulls_first(),
-    Transaction.start_date,
-    Transaction.occurrence,
-)
-"""The order a balance chain is written in.
-
-By when the bank booked the row, which is what its own running figure is
-ordered by. A tie - two rows booked in the same second - is broken by the
-row's position in its statement, because the file is the only record of the
-order the bank wrote them in. Breaking it by start date instead once swapped
-such a pair, and the divergence report named a row with nothing wrong with it.
-
-Rows with no position come first in a tie: the Opening Balance anchors the
-chain, and a row imported before positions were kept has nothing better to
-offer than the start date and occurrence that follow.
-
-`balance_calculator.chain_key` is this same order in Python - what a
-statement read without a database is sorted by. Change one, change the other.
-"""
 
 IS_CONFIRMED = or_(
     Transaction.batch_id.is_(None),
@@ -83,14 +58,14 @@ def _owned_transactions(user: User, account_id: UUID):
         .outerjoin(UploadBatch, Transaction.batch_id == UploadBatch.id)
         .where(Account.user_id == user.id)
         .where(Transaction.account_id == account_id)
-        .order_by(*CHAIN_ORDER)
     )
 
 
 async def confirmed_transactions(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Transaction]:
-    """The account's confirmed history, in chain order. Draft rows excluded."""
+    """The account's confirmed history, in no particular order. Draft rows
+    excluded; `read_chain` puts them in Balance Chain order."""
     result = await session.execute(
         _owned_transactions(user, account_id).where(IS_CONFIRMED)
     )
@@ -100,7 +75,7 @@ async def confirmed_transactions(
 async def transactions_including_batch(
     session: AsyncSession, user: User, account_id: UUID, batch_id: UUID
 ) -> list[Transaction]:
-    """The confirmed history plus one batch's rows, in chain order.
+    """The confirmed history plus one batch's rows, in no particular order.
 
     This is what a Draft's figures are computed from: the point of a draft is
     to show the owner what the account *would* be worth, which is only
@@ -170,7 +145,7 @@ async def get_account_balance(
     account = await _require_account(session, user, account_id)
 
     transactions = await confirmed_transactions(session, user, account_id)
-    figures = compute_balance(transactions, as_of=as_of)
+    figures = read_chain(transactions, as_of=as_of).figures
     reconciliation = await latest_reconciliation(session, account_id)
     reconciled_through = (
         reconciliation.reconciled_through.date()

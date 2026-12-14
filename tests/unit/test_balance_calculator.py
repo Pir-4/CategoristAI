@@ -4,17 +4,10 @@ Every case is defined once in `tests/test_data/balance_cases.py` and read
 here; the names are the specification of what the calculator guarantees.
 """
 
-from decimal import Decimal
-
 import pytest
 
-from app.services.balance_calculator import (
-    chain_key,
-    compute_balance,
-    difference,
-    find_first_divergence,
-    last_reported_balance,
-)
+from app.core import BankState
+from app.services.balance_calculator import read_chain
 from tests.test_data.balance_cases import (
     BALANCE_CASES,
     CHAIN_ORDER_CASES,
@@ -30,7 +23,7 @@ from tests.test_data.balance_cases import (
     "case", BALANCE_CASES, ids=[case.id for case in BALANCE_CASES]
 )
 def test_balance(case: BalanceCase):
-    figures = compute_balance(case.transactions, as_of=case.as_of)
+    figures = read_chain(case.transactions, as_of=case.as_of).figures
 
     assert figures.booked == case.booked
     assert figures.available == case.available
@@ -44,7 +37,7 @@ def test_balance(case: BalanceCase):
     "case", DIVERGENCE_CASES, ids=[case.id for case in DIVERGENCE_CASES]
 )
 def test_divergence(case: DivergenceCase):
-    found = find_first_divergence(case.transactions)
+    found = read_chain(case.transactions).divergence
 
     if case.diverges_at is None:
         assert found is None, (
@@ -63,28 +56,33 @@ def test_divergence(case: DivergenceCase):
     "case", CHAIN_ORDER_CASES, ids=[case.id for case in CHAIN_ORDER_CASES]
 )
 def test_chain_order(case: ChainOrderCase):
-    chain = sorted(case.links, key=chain_key)
+    chain = read_chain(case.links).chain
 
     assert [link.merchant for link in chain] == case.chain
 
 
-def test_last_reported_balance_is_the_end_of_the_chain():
+def test_the_reported_balance_is_the_end_of_the_chain():
     """A statement is a sequence: its final figure is what it asserts.
 
     Not the largest, and not the latest date - the chain's last link.
     """
-    transactions = [
-        tr("100.00", reported="100.00"),
-        tr("-10.00", reported="90.00"),
-        tr("-1.75", reported=None),  # pending: no figure to end on
-    ]
+    reading = read_chain(
+        [
+            tr("100.00", reported="100.00"),
+            tr("-10.00", reported="90.00"),
+            # Pending: the bank prints no figure beside it to end on.
+            tr("-1.75", state=BankState.PENDING, reported=None),
+        ]
+    )
 
-    assert last_reported_balance(transactions) == 90
-    assert last_reported_balance([tr("-1.75", reported=None)]) is None
+    assert reading.reported_booked == 90
+    assert reading.booked_difference == 0
 
 
-def test_difference_is_none_without_a_reference():
+def test_without_a_reported_balance_there_is_no_difference():
     """The savings format supplies no figure, so there is nothing to compare
     against - which is not the same as agreeing."""
-    assert difference(Decimal("10"), None) is None
-    assert difference(Decimal("10"), Decimal("4")) == 6
+    reading = read_chain([tr("-1.75", reported=None)])
+
+    assert reading.reported_booked is None
+    assert reading.booked_difference is None

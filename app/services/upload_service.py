@@ -12,7 +12,7 @@ and nothing checked them.
 """
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -40,14 +40,7 @@ from app.models import (
 )
 from app.schemas.upload import UploadCounters, UploadIssue
 from app.services.account_service import get_account_by_id, get_accounts
-from app.services.balance_calculator import (
-    BalanceFigures,
-    Divergence,
-    compute_balance,
-    difference,
-    find_first_divergence,
-    last_reported_balance,
-)
+from app.services.balance_calculator import ChainReading, read_chain
 from app.services.balance_service import transactions_including_batch
 from app.services.csv_service import read_upload
 from app.services.institution_parser import CsvRow
@@ -68,16 +61,8 @@ class BatchView:
 
     batch: UploadBatch
     account: Account
-    figures: BalanceFigures
-    reported_booked: Decimal | None
-    """The last Reported Balance the bank gave for this account, batch rows
-    included. None when the file supplied none - the savings format."""
-
-    booked_difference: Decimal | None
-    """computed booked - reported_booked. None when there is no reference."""
-
-    divergence: Divergence | None
-    """The first row where the two running figures part company."""
+    reading: ChainReading
+    """The account's Balance Chain with this batch's rows in it."""
 
     row_locations: dict[UUID, CsvRow] = field(default_factory=dict)
     """Where a freshly imported transaction sat in the uploaded file. Only
@@ -151,24 +136,14 @@ async def build_view(
     account: Account,
     row_locations: dict[UUID, CsvRow] | None = None,
 ) -> BatchView:
-    """Compute what this batch would make the account worth, and check it.
-
-    Both answers come from the same ordered list, which is why an edit to a
-    draft row shows up in the figures and in the divergence on the next read
-    without anything being rebuilt.
-    """
+    """Read the Balance Chain this batch would give the account."""
     transactions = await transactions_including_batch(
         session, user, account.id, batch.id
     )
-    figures = compute_balance(transactions)
-    reported_booked = last_reported_balance(transactions)
     return BatchView(
         batch=batch,
         account=account,
-        figures=figures,
-        reported_booked=reported_booked,
-        booked_difference=difference(figures.booked, reported_booked),
-        divergence=find_first_divergence(transactions),
+        reading=read_chain(transactions),
         row_locations=row_locations or {},
     )
 
@@ -242,6 +217,7 @@ async def create_draft(
         if item.transaction.id is not None
     }
     view = await build_view(session, user, batch, account, row_locations)
+    reading = view.reading
 
     counters = UploadCounters(
         total_rows=statement.total_rows,
@@ -259,19 +235,19 @@ async def create_draft(
         batch_id=str(batch.id),
         **counters.model_dump(),
         has_internal_errors=statement.has_internal_errors,
-        booked=str(view.figures.booked),
-        available=str(view.figures.available),
+        booked=str(reading.figures.booked),
+        available=str(reading.figures.available),
         reported_booked=(
-            str(view.reported_booked)
-            if view.reported_booked is not None
+            str(reading.reported_booked)
+            if reading.reported_booked is not None
             else None
         ),
         booked_difference=(
-            str(view.booked_difference)
-            if view.booked_difference is not None
+            str(reading.booked_difference)
+            if reading.booked_difference is not None
             else None
         ),
-        diverged=view.divergence is not None,
+        diverged=reading.divergence is not None,
         duration_ms=elapsed_ms(started),
     )
     return UploadDraft(
@@ -297,9 +273,9 @@ async def read_batch(
         "batch.read",
         batch_id=str(batch_id),
         status=str(batch.status),
-        booked=str(view.figures.booked),
-        available=str(view.figures.available),
-        diverged=view.divergence is not None,
+        booked=str(view.reading.figures.booked),
+        available=str(view.reading.figures.available),
+        diverged=view.reading.divergence is not None,
         duration_ms=elapsed_ms(started),
     )
     return view
@@ -350,28 +326,10 @@ async def confirm_draft(
     account = await _require_account(session, user, batch.account_id)
 
     view = await build_view(session, user, batch, account)
-    figures = view.figures
     reconciliation = Reconciliation(
         account_id=account.id,
         batch_id=batch.id,
-        computed_booked=figures.booked,
-        reported_booked=view.reported_booked,
-        computed_available=figures.available,
-        reported_available=reported_available,
-        booked_difference=view.booked_difference,
-        available_difference=figures.available - reported_available,
-        # How far the history is actually checked against the bank. That is
-        # the end of the *booked* chain, not of the figures: a pending card
-        # payment moves the available figure but the bank has printed no
-        # balance beside it, so nothing about it has been verified.
-        #
-        # Not the day it was confirmed either: a statement downloaded on
-        # Sunday ends on Friday, and both dates are kept.
-        reconciled_through=(
-            datetime.combine(figures.booked_through, datetime.min.time())
-            if figures.booked_through is not None
-            else None
-        ),
+        **asdict(view.reading.reconcile(reported_available)),
     )
     batch.status = BatchStatus.CONFIRMED
     batch.confirmed_at = datetime.now(UTC)

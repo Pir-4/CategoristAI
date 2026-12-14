@@ -1,19 +1,25 @@
 """Balance arithmetic. Pure: no session, no queries, no clock.
 
-This is the one new seam of the balance feature, and every rule about what
-counts as money lives here rather than in SQL. The reason is testability, not
-taste: "a reverted transaction is in neither figure", "pending is in the
-available figure only", "the fee is subtracted" are the rules that are
-actually worth protecting, and in this shape they are protected without a
-database. At personal-finance volume - on the order of two thousand rows per
-account per year - the cost of loading the rows to add them up in Python is
-irrelevant, and periodic checkpoints are the agreed escape hatch if it ever
-stops being irrelevant.
+`read_chain` is the interface: Transactions in, in any order, one reading of
+the Balance Chain out. Every rule about what counts as money, and the order
+the chain is written in, lives behind it rather than in SQL or in a caller.
+
+The reason is testability, not taste: "a reverted transaction is in neither
+figure", "pending is in the available figure only", "the fee is subtracted"
+are the rules worth protecting, and in this shape they are protected without
+a database. At personal-finance volume - on the order of two thousand rows
+per account per year - loading the rows to add them up in Python costs
+nothing, and periodic checkpoints are the agreed escape hatch if it ever
+does.
 
 The Opening Balance is not a parameter here. It is a Transaction of its own
 type, so passing it separately *as well* would mean the same figure arriving
 by two routes with nothing keeping them in step. An account with no opening
 transaction simply starts at zero.
+
+The calculator sorts for itself, so the chain order has exactly one copy and
+a caller cannot hand it a chain in the wrong order. No query orders rows for
+it: a second copy in SQL is a second place for the order to go wrong.
 """
 
 from collections.abc import Iterable, Sequence
@@ -76,7 +82,117 @@ class Divergence:
     """computed - reported. The sign says which way we are wrong."""
 
 
-def effect(transaction: Transaction) -> Decimal:
+@dataclass(frozen=True, slots=True)
+class ReconciliationFigures:
+    """What a Reconciliation records, worked out from one reading.
+
+    Field for field the columns of `Reconciliation`, so the record is built
+    from this without anybody re-deriving a difference on the way.
+    """
+
+    computed_booked: Decimal
+    reported_booked: Decimal | None
+    computed_available: Decimal
+    reported_available: Decimal
+    booked_difference: Decimal | None
+    available_difference: Decimal
+    reconciled_through: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class ChainReading:
+    """One Balance Chain, read: what it adds up to and whether the bank agrees.
+
+    Every field comes from the same ordered chain, which is why an edit to a
+    row shows up in the figures and in the divergence on the next read
+    without anything being rebuilt.
+    """
+
+    chain: tuple[Transaction, ...]
+    """The Transactions in Balance Chain order - every one handed in that
+    completed by `as_of`, including the reverted rows that count in no
+    figure: they are still part of what the bank listed."""
+
+    figures: BalanceFigures
+
+    reported_booked: Decimal | None
+    """The last Reported Balance in the chain. None when the bank printed
+    none - the savings format."""
+
+    booked_difference: Decimal | None
+    """computed booked - reported_booked. None when there is no reference,
+    which is not the same as agreeing."""
+
+    divergence: Divergence | None
+    """The first row where the two running figures part company."""
+
+    def reconcile(self, reported_available: Decimal) -> ReconciliationFigures:
+        """The record of confirming this chain against the banking app.
+
+        `reported_available` is the figure the owner read in their app - the
+        reference a statement cannot give, because it does not know about a
+        card payment the bank has not booked yet.
+        """
+        booked_through = self.figures.booked_through
+        return ReconciliationFigures(
+            computed_booked=self.figures.booked,
+            reported_booked=self.reported_booked,
+            computed_available=self.figures.available,
+            reported_available=reported_available,
+            booked_difference=self.booked_difference,
+            available_difference=self.figures.available - reported_available,
+            # How far the history is actually checked against the bank: the
+            # end of the *booked* chain, not of the figures. A pending card
+            # payment moves the available figure, but the bank has printed no
+            # balance beside it, so nothing about it has been verified.
+            #
+            # Not the day it was confirmed either: a statement downloaded on
+            # Sunday ends on Friday, and both dates are kept.
+            reconciled_through=(
+                datetime.combine(booked_through, datetime.min.time())
+                if booked_through is not None
+                else None
+            ),
+        )
+
+
+def read_chain(
+    transactions: Iterable[Transaction],
+    as_of: date | None = None,
+) -> ChainReading:
+    """Read an account's Balance Chain, optionally as it stood on a day.
+
+    The order the Transactions arrive in does not matter: they are put in
+    Balance Chain order here, which is the only place that order is written.
+
+    `as_of` is end-of-day: everything completed on that date is in,
+    everything after it is out - of the figures, the divergence and the last
+    Reported Balance alike, so all three describe the same chain. Day
+    granularity rather than finer is deliberate: the savings export carries
+    no time of day, so an hour-level answer would be fiction. An account with
+    nothing in it reads as zero, not as an error.
+    """
+    chain = tuple(
+        transaction
+        for transaction in sorted(transactions, key=_chain_key)
+        if as_of is None or transaction.completed_date.date() <= as_of
+    )
+    figures = _figures(chain, as_of)
+    reported_booked = _last_reported_balance(chain)
+    return ChainReading(
+        chain=chain,
+        figures=figures,
+        reported_booked=reported_booked,
+        booked_difference=(
+            None
+            if reported_booked is None
+            else figures.booked - reported_booked
+        ),
+        divergence=_first_divergence(chain),
+    )
+
+
+def _effect(transaction: Transaction) -> Decimal:
     """How much this row moved the account.
 
     The fee is a separate subtraction, not folded into the amount: the
@@ -86,7 +202,7 @@ def effect(transaction: Transaction) -> Decimal:
     return transaction.amount - transaction.fee
 
 
-def moved_money(transaction: Transaction) -> bool:
+def _moved_money(transaction: Transaction) -> bool:
     """Whether this row belongs in any balance at all.
 
     Derived from the state sets rather than spelled out as "not reverted", so
@@ -98,22 +214,22 @@ def moved_money(transaction: Transaction) -> bool:
     return transaction.bank_state in AVAILABLE_STATES
 
 
-def chain_key(
+def _chain_key(
     transaction: Transaction,
 ) -> tuple[datetime, bool, int, datetime, int]:
-    """The order a balance chain is written in, as a sort key.
+    """The order a Balance Chain is written in, as a sort key.
 
     By when the bank booked the row, which is what its own running figure is
     ordered by. A tie - rows booked in the same second - is broken by the
     row's position in its statement, because the file is the only record of
-    the order the bank wrote them in; then by start date, then by occurrence.
+    the order the bank wrote them in. Breaking it by start date instead once
+    swapped such a pair, and the divergence report named a row with nothing
+    wrong with it. Then by start date, then by occurrence, for rows imported
+    before positions were kept.
 
     A row with no position comes first in a tie: the Opening Balance anchors
     the chain. The `bool` before the position is what puts it there, since
     None does not compare with an int.
-
-    The SQL `CHAIN_ORDER` in `balance_service` is this same order, written
-    for the database. Change one, change the other.
     """
     position = transaction.statement_position
     return (
@@ -125,30 +241,21 @@ def chain_key(
     )
 
 
-def compute_balance(
-    transactions: Iterable[Transaction],
-    as_of: date | None = None,
+def _figures(
+    chain: Sequence[Transaction], as_of: date | None
 ) -> BalanceFigures:
-    """Add up what an account is worth, optionally as it stood on a day.
-
-    `as_of` is end-of-day: everything completed on that date is in, everything
-    after it is out. Day granularity rather than finer is deliberate - the
-    savings export carries no time of day, so an hour-level answer would be
-    fiction. An account with nothing in it answers zero, not an error.
-    """
+    """Add up what the chain is worth, in both senses."""
     booked = ZERO
     available = ZERO
     latest: date | None = None
     latest_booked: date | None = None
 
-    for transaction in transactions:
-        completed = transaction.completed_date.date()
-        if as_of is not None and completed > as_of:
-            continue
-        if not moved_money(transaction):
+    for transaction in chain:
+        if not _moved_money(transaction):
             continue
 
-        amount = effect(transaction)
+        completed = transaction.completed_date.date()
+        amount = _effect(transaction)
         if transaction.bank_state in BOOKED_STATES:
             booked += amount
             if latest_booked is None or completed > latest_booked:
@@ -167,22 +274,14 @@ def compute_balance(
     )
 
 
-def find_first_divergence(
-    transactions: Sequence[Transaction],
-) -> Divergence | None:
-    """Walk the bank's own balance chain and find where we stop agreeing.
+def _first_divergence(chain: Sequence[Transaction]) -> Divergence | None:
+    """Walk the bank's own running figure and find where we stop agreeing.
 
     This is the payoff of keeping the Reported Balance per row. The bank
     prints a running figure beside every settled row, so re-running our own
     arithmetic alongside it turns "the total is off by 132.93" into "it went
     wrong at this row" - which is the difference between fixing the cause and
     reading a statement of two thousand rows by hand.
-
-    `transactions` must be ordered the way the bank wrote the chain, which is
-    by when it booked each row - `completed_date`, not file position. The two
-    coincide inside one product's block of a statement, and `completed_date`
-    is the one that still holds across several uploads, which file position
-    cannot: it only exists inside the file it came from.
 
     The running figure starts at zero and picks up whatever precedes the
     statement from the transactions themselves - an Opening Balance is a
@@ -192,17 +291,15 @@ def find_first_divergence(
     Rows the bank gives no figure for - pending, reverted, and the whole
     savings format - are passed over rather than treated as a disagreement:
     there is nothing to disagree with.
-
-    Returns None when every row the bank gave a figure for agrees.
     """
     running = ZERO
-    for transaction in transactions:
+    for transaction in chain:
         if transaction.bank_state not in BOOKED_STATES:
             # Not in the bank's booked chain, so it neither moves the running
             # figure nor has anything to be compared against.
             continue
 
-        running += effect(transaction)
+        running += _effect(transaction)
         reported = transaction.reported_balance
         if reported is None:
             continue
@@ -218,21 +315,13 @@ def find_first_divergence(
     return None
 
 
-def last_reported_balance(
-    transactions: Sequence[Transaction],
-) -> Decimal | None:
-    """The figure the bank last printed for this account.
+def _last_reported_balance(chain: Sequence[Transaction]) -> Decimal | None:
+    """The figure the bank last printed: the last link that carries one.
 
-    The last link of the chain, in the order the caller passed - which is the
-    order the bank booked the rows in. Not the largest value: a balance goes
-    up and down, so "the biggest one" means nothing.
+    Not the largest value - a balance goes up and down, so "the biggest one"
+    means nothing - and not the latest date, but the chain's last link.
     """
-    for transaction in reversed(transactions):
+    for transaction in reversed(chain):
         if transaction.reported_balance is not None:
             return transaction.reported_balance
     return None
-
-
-def difference(computed: Decimal, reported: Decimal | None) -> Decimal | None:
-    """computed - reported, or None when there is nothing to compare to."""
-    return None if reported is None else computed - reported

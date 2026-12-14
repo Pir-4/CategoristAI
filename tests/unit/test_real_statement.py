@@ -32,15 +32,9 @@ from pathlib import Path
 import pytest
 
 from app.core import BankState, Currency, Institution, setup_logging
-from app.models import Account
-from app.services.balance_calculator import (
-    compute_balance,
-    effect,
-    find_first_divergence,
-    last_reported_balance,
-)
+from app.models import Account, Transaction
+from app.services.balance_calculator import read_chain
 from app.services.csv_service import split_csv
-from app.services.institution_parser import ParsedTransaction
 from app.services.institution_parser.revolut import RevolutAccountRow
 from app.services.statement_reader import read_statement
 
@@ -74,7 +68,7 @@ def silenced_logs() -> Iterator[None]:
         logging.disable(logging.NOTSET)
 
 
-def _personal_chain(index: int) -> list[ParsedTransaction]:
+def _personal_chain(index: int) -> list[Transaction]:
     """The statement's personal rows in chain order, read through
     `read_statement` - the function an upload reads a file through, so the
     order checked here is the order the app computes the balance in.
@@ -121,7 +115,7 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
                 for issue in statement.failed[:10]
             )
         )
-    return statement.chain
+    return list(read_chain(statement.transactions).chain)
 
 
 @pytest.mark.parametrize(
@@ -135,16 +129,16 @@ def _personal_chain(index: int) -> list[ParsedTransaction]:
 def test_the_real_statement_closes_and_its_defect_is_caught(
     index: int, silenced_logs: None
 ):
-    chain = _personal_chain(index)
-    transactions = [item.transaction for item in chain]
+    transactions = _personal_chain(index)
 
     def row(index: int) -> str:
-        return f"row {chain[index].row.number}"
+        return f"row {transactions[index].statement_position}"
 
     # Promise 1: the Booked Balance is the bank's own last figure - not
     # 132.93 away from it, which is what counting reverted rows produced.
-    booked = compute_balance(transactions).booked
-    reported = last_reported_balance(transactions)
+    reading = read_chain(transactions)
+    booked = reading.figures.booked
+    reported = reading.reported_booked
     if reported is None:
         pytest.fail("the statement printed no balance at all")
     if booked != reported:
@@ -154,7 +148,7 @@ def test_the_real_statement_closes_and_its_defect_is_caught(
         )
     # ...and it agrees row by row, not only in total. Without this, the
     # divergence asserted below could be an older break and not the defect.
-    clean = find_first_divergence(transactions)
+    clean = reading.divergence
     if clean is not None:
         at = next(
             i for i, t in enumerate(transactions) if t is clean.transaction
@@ -192,13 +186,17 @@ def test_the_real_statement_closes_and_its_defect_is_caught(
         )
     # Every reverted row before the one named is folded into the gap.
     expected_gap = sum(
-        (effect(transactions[i]) for i in reverted if i < expected_at),
+        (
+            transactions[i].amount - transactions[i].fee
+            for i in reverted
+            if i < expected_at
+        ),
         Decimal("0"),
     )
 
     for i in reverted:
         transactions[i].bank_state = BankState.SETTLED
-    found = find_first_divergence(transactions)
+    found = read_chain(transactions).divergence
 
     if found is None:
         pytest.fail("counting reverted rows went unnoticed")

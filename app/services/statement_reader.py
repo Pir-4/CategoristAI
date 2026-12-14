@@ -1,12 +1,13 @@
-"""One statement, read into the chain the bank wrote.
+"""One statement, read into the Transactions the bank listed.
 
 This is the seam statement-level behaviour is tested at: bytes in, a
 Statement out, no UploadFile, no session. The upload flow reads through the
 same function, so a unit test on a statement exercises the path production
 runs rather than a copy of it.
 
-The balance arithmetic stays in `balance_calculator`. A caller hands it
-`statement.transactions`, which are already in chain order.
+The balance arithmetic stays in `balance_calculator`: a caller hands
+`statement.transactions` to `read_chain`, which puts them in Balance Chain
+order itself.
 """
 
 import time
@@ -18,7 +19,6 @@ import structlog
 from app.core import elapsed_ms
 from app.models import Account, Transaction
 from app.schemas.upload import UploadIssue
-from app.services.balance_calculator import chain_key
 from app.services.csv_service import split_csv
 from app.services.institution_parser import ParsedTransaction, get_parser
 
@@ -59,19 +59,9 @@ class Statement:
     `ParseOutcome.has_internal_errors`, carried over, not restated."""
 
     @property
-    def chain(self) -> list[ParsedTransaction]:
-        """The parsed rows in the order the bank booked them (`chain_key`).
-
-        Not the file order: a row started early and completed late sits
-        early in the file but late in the chain, and the bank's running
-        balance follows the chain.
-        """
-        return sorted(self.parsed, key=lambda item: chain_key(item.transaction))
-
-    @property
     def transactions(self) -> list[Transaction]:
-        """The chain's Transactions - what the balance calculator takes."""
-        return [item.transaction for item in self.chain]
+        """The parsed rows' Transactions, in file order."""
+        return [item.transaction for item in self.parsed]
 
 
 def read_statement(
