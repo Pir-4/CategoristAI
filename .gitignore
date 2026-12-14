@@ -204,6 +204,10 @@ cython_debug/
 # Ruff stuff:
 .ruff_cache/
 
+# import-linter (make architecture)
+.import_linter_cache/
+.grimp_cache/
+
 # PyPI configuration file
 .pypirc
 

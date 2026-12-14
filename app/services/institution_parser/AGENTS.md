@@ -1,0 +1,41 @@
+# app/services/institution_parser — reading one bank's export
+
+Turns the rows of a statement into unsaved Transactions. Pure: no session, no
+web framework (`make architecture`). Its interface is
+`parse_statement(parsed_csv, account) -> ParseOutcome`, plus `products_for`
+for validating an Account's Product at creation.
+
+## How it is built
+
+- `base.py` — `StatementFormat`, the seam: one export layout answers
+  `matches(header)`, `skip_reason(row)` and `to_transaction(row)`.
+  `parse_rows` owns the loop, the row bookkeeping (`raw_data`,
+  `statement_position`) and the three-tier `except` — the reference
+  implementation for any loop over user data.
+- `factory.py` — picks the institution's format from the header, once per
+  file; an unknown header fails the file once, not every row.
+- `revolut.py` — two formats (account export, savings-vault export), their
+  row models and Revolut's `PRODUCTS`, spelled exactly as the export spells
+  them.
+
+## Adding a bank or a format
+
+1. A row model (pydantic, field aliases = the file's column names) and a
+   `StatementFormat` subclass in the institution's own module.
+2. Register its `PRODUCTS` and `FORMATS` in `factory.py`.
+3. Row cases in a table like `tests/test_data/revolut_cases.py`, and a golden
+   statement for anything only a whole file shows (`tests/test_data/AGENTS.md`).
+
+## Rules
+
+- A format **reads** a row; it does not decide what the row means across
+  Accounts. Every transfer leaves here as `EXTERNAL_TRANSFER`; the statement
+  reader promotes it to internal (ADR-0004), once for every bank.
+- Decide before validating: `skip_reason` drops another Product's rows before
+  the rest of the row is validated, so the owner is never blamed for rows we
+  were not going to import.
+- A row that is wrong raises a typed `RowError` (collected, the import goes
+  on); a file that is wrong raises an `UploadError` (the upload stops); an
+  unknown value raises rather than defaulting — never return it as a skip.
+- Money is never guessed: an ambiguous amount (`1,234`) fails validation with
+  the row named.

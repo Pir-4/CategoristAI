@@ -23,6 +23,12 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
+      - id: import-contracts
+        name: lint-imports (architecture contracts)
+        entry: uv run --frozen lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
