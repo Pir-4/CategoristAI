@@ -176,10 +176,6 @@ class DuplicateIdentityInBatchError(InvariantError):
     message = "Two rows in one batch resolve to the same transaction identity"
 
 
-class UnexpectedRowModelError(InvariantError):
-    message = "Parsed row model has no mapping to a Transaction"
-
-
 # --------------------------------------------------------------------------
 # Authentication / authorisation
 # --------------------------------------------------------------------------
@@ -356,6 +352,19 @@ class DuplicateTransactionError(AppError):
     code = ErrorCode.DUPLICATE_TRANSACTION
     http_status = 409
     message = "A transaction with these details already exists"
+
+
+# --------------------------------------------------------------------------
+# Categories
+# --------------------------------------------------------------------------
+
+
+class CategoryNotFoundError(AppError):
+    """No such category for this user. See AccountNotFound."""
+
+    code = ErrorCode.CATEGORY_NOT_FOUND
+    http_status = 404
+    message = "Category not found"
 
 
 # --------------------------------------------------------------------------

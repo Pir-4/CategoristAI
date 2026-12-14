@@ -46,8 +46,8 @@ engine = create_async_engine(str(settings.data_base.sql_url))
 async def session():
     async with engine.connect() as connection:
         transaction = await connection.begin()
-        # create_savepoint: the app calls commit() inside save_transactions;
-        # without this it would commit our outer transaction for real.
+        # create_savepoint: the app calls commit() itself; without this it
+        # would commit our outer transaction for real.
         db_session = AsyncSession(
             bind=connection,
             join_transaction_mode="create_savepoint",

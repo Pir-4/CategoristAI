@@ -56,6 +56,9 @@ class ErrorCode(StrEnum):
     TRANSACTION_NOT_FOUND = auto()
     TRANSACTION_CATEGORY_NOT_FOUND = auto()
 
+    # --- categories ---
+    CATEGORY_NOT_FOUND = auto()
+
     # --- authentication / authorisation ---
     INVALID_CREDENTIALS = auto()
     INVALID_TOKEN = auto()

@@ -53,6 +53,17 @@ a calculation: recorded as it arrived, never recomputed, and used as the referen
 derived Balance is checked against.
 _Avoid_: running balance, cached balance
 
+**Balance Chain**:
+An Account's Transactions in the order the bank booked them — the order its Reported
+Balance follows from one row to the next. Not the order a statement file lists them in:
+a row started early and completed late sits early in the file but late in the chain.
+_Avoid_: history (for this meaning), ledger order
+
+**Divergence**:
+The first row of a Balance Chain at which the derived Balance and the Reported Balance
+stop agreeing. It names the row to go and look at, rather than only the size of the gap.
+_Avoid_: mismatch, error row
+
 ### Transactions
 
 **Transaction**:

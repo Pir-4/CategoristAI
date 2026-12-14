@@ -1,0 +1,25 @@
+# app/api — HTTP routing
+
+The top layer under `app.main`. It turns HTTP into one service call and the
+result into a response schema; it holds no business rule.
+
+## Rules
+
+- **A handler is thin**: bind the path ids to the log context
+  (`structlog.contextvars.bind_contextvars(account_id=...)`), call one service
+  function, return a schema. Anything that decides something belongs in
+  `app/services`.
+- **No queries here.** A router never imports `sqlalchemy` (`make
+  architecture`): reading a row by id goes through `app/services/ownership.py`,
+  which scopes it to the caller.
+- Auth is `Depends(get_current_user)` (`dependencies.py`); admin-only routes
+  use `Depends(check_admin_permission)`. The session is `Depends(get_session)`.
+- Errors are raised by the services as typed `AppError`s; `errors.py` turns
+  them into the one response envelope and logs them. A handler neither
+  catches them nor builds an error response itself.
+- A handler's function name is its OpenAPI operation id, and paths, query
+  names and status codes are the API contract: changing any of them breaks
+  clients. Call services through their module (`account_service.create_account`)
+  so a handler and the service it calls can share a name.
+- `middleware.py` binds `request_id`, `path` and `method` to every log line of
+  the request and logs `http.request.finished` with its duration.

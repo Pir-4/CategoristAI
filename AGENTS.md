@@ -41,6 +41,13 @@ CategoristAI is an intelligent backend for financial transaction categorization 
    - `app/schemas/`: Pydantic data validation models.
    - `app/services/`: Business logic (parsing, calculations).
    - `app/ai/`: Agent definitions, prompts, and RAG logic.
+
+   Imports point one way: `api → services → schemas | models → core`.
+   `make architecture` enforces it with the import contracts in
+   `pyproject.toml`; a broken contract is fixed in the import, and changing a
+   contract is an architecture decision for the owner. **Before changing code
+   in a package, read its `AGENTS.md`** — each one holds that package's rules
+   and its entry points.
 2. **Dependency Injection:** Use FastAPI's `Depends` for DB sessions and services to ensure testability.
 3. **Idempotency:** Ensure data ingestion (CSV uploads) and RAG syncing are idempotent to avoid duplicates.
 4. **Statelessness:** The backend should remain stateless; all state belongs in PostgreSQL or Qdrant.
@@ -93,9 +100,9 @@ offending input (row/line number) and never leak a stacktrace to the user.
 
 ## Quality Gates & Harness
 The same checks run in three places — keep them in sync when changing one:
-- **`make check`** locally: `lock-check`, `lint` (ruff check + format), `coverage` (pytest, floor `fail_under` in `pyproject.toml`), `typecheck` (ty). `make help` lists all targets.
-- **pre-commit** (`make install-hooks`): ruff via `uv run` (one version, from `uv.lock`), file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
-- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): lint, typecheck (ty), tests against a fresh Postgres after `alembic upgrade head`. All three must pass.
+- **`make check`** locally: `lock-check`, `lint` (ruff check + format), `architecture` (import contracts, `lint-imports`), `typecheck` (ty), `coverage` (pytest, floor `fail_under` in `pyproject.toml`). `make help` lists all targets.
+- **pre-commit** (`make install-hooks`): ruff and import contracts via `uv run` (one version, from `uv.lock`), file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
+- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): lint and import contracts, typecheck (ty), tests against a fresh Postgres after `alembic upgrade head`. All three jobs must pass.
 
 Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
 

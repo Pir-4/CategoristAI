@@ -56,13 +56,7 @@ async def create_user(session: AsyncSession, data: UserCreate) -> User:
         await session.commit()
     except IntegrityError as ex:
         await session.rollback()
-        error = LoginAlreadyTakenError(login=data.login)
-        logger.warning(
-            "user.create.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error from ex
+        raise LoginAlreadyTakenError(login=data.login) from ex
 
     await session.refresh(new_user)
     logger.info(
@@ -89,9 +83,7 @@ async def update_user(
 
     user = await get_user(session, user_id)
     if not user:
-        error = UserNotFoundError(user_id=str(user_id))
-        logger.warning("user.update.rejected", **error.log_fields())
-        raise error
+        raise UserNotFoundError(user_id=str(user_id))
 
     for key, value in payload.items():
         if key == "password":
@@ -109,13 +101,7 @@ async def update_user(
         await session.commit()
     except IntegrityError as ex:
         await session.rollback()
-        error = LoginAlreadyTakenError(login=payload.get("login"))
-        logger.warning(
-            "user.update.rejected",
-            user_id=str(user_id),
-            **error.log_fields(),
-        )
-        raise error from ex
+        raise LoginAlreadyTakenError(login=payload.get("login")) from ex
 
     await session.refresh(user)
     logger.info(

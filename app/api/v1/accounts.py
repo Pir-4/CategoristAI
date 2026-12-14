@@ -15,15 +15,7 @@ from app.schemas import (
     BalanceResponse,
     ReconciliationResponse,
 )
-from app.services.account_service import (
-    create_account as svc_create_account,
-)
-from app.services.account_service import (
-    get_accounts as svc_get_accounts,
-)
-from app.services.account_service import (
-    update_account as svc_update_account,
-)
+from app.services import account_service, ownership
 from app.services.balance_service import (
     get_account_balance,
     reconciliation_history,
@@ -38,9 +30,7 @@ async def create_account(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AccountResponse:
-    new_account = await svc_create_account(
-        session=session, data=account, user=user
-    )
+    new_account = await account_service.create_account(session, user, account)
     return AccountResponse.model_validate(new_account)
 
 
@@ -49,7 +39,7 @@ async def get_accounts(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[AccountResponse]:
-    accounts = await svc_get_accounts(session=session, user=user)
+    accounts = await ownership.owned_accounts(session, user)
     return [AccountResponse.model_validate(a) for a in accounts]
 
 
@@ -61,8 +51,8 @@ async def update_account(
     session: AsyncSession = Depends(get_session),
 ) -> AccountResponse:
     structlog.contextvars.bind_contextvars(account_id=str(account_id))
-    account = await svc_update_account(
-        account_id, data=data, session=session, user=user
+    account = await account_service.update_account(
+        session, user, account_id, data
     )
     return AccountResponse.model_validate(account)
 

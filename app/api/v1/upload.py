@@ -44,7 +44,7 @@ def _divergence(view: BatchView) -> DivergenceReport | None:
     The row number is only known for rows this upload brought in; for an
     older one the archived statement row is what locates it instead.
     """
-    found = view.divergence
+    found = view.reading.divergence
     if found is None:
         return None
 
@@ -65,12 +65,13 @@ def _divergence(view: BatchView) -> DivergenceReport | None:
 
 
 def _balance(view: BatchView) -> DraftBalance:
+    reading = view.reading
     return DraftBalance(
-        booked=view.figures.booked,
-        available=view.figures.available,
-        computed_through=view.figures.computed_through,
-        reported_booked=view.reported_booked,
-        booked_difference=view.booked_difference,
+        booked=reading.figures.booked,
+        available=reading.figures.available,
+        computed_through=reading.figures.computed_through,
+        reported_booked=reading.reported_booked,
+        booked_difference=reading.booked_difference,
         divergence=_divergence(view),
     )
 

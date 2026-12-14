@@ -1,4 +1,4 @@
-.PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck lock-check check golden tickets
+.PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck architecture lock-check check golden tickets
 
 help: ## List the targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -50,10 +50,13 @@ fix: ## ruff check --fix + ruff format
 typecheck: ## ty check
 	@uv run ty check
 
+architecture: ## Import contracts in pyproject.toml ([tool.importlinter])
+	@uv run lint-imports
+
 lock-check: ## Fail if uv.lock is out of date with pyproject.toml
 	@uv lock --check
 
-check: lock-check lint typecheck coverage ## Everything CI checks, locally
+check: lock-check lint architecture typecheck coverage ## Everything CI checks, locally
 
 # --- Test data -------------------------------------------------------------
 

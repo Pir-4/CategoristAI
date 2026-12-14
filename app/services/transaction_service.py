@@ -3,31 +3,27 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ErrorCode, elapsed_ms
 from app.core.exceptions import (
     AppError,
-    DuplicateIdentityInBatchError,
+    CategoryNotFoundError,
     DuplicateTransactionError,
     TransactionCategoryNotFoundError,
-    TransactionNotFoundError,
     TransactionPersistError,
 )
-from app.models import Account, Transaction, UploadBatch, User
+from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
-from app.services.category_service import get_category_by_id
 from app.services.institution_parser import ParsedTransaction
-from app.services.statement_reader import identity_key
-
-
-def full_identity_key(transaction: Transaction) -> tuple:
-    """The identity columns plus occurrence — mirrors the unique constraint."""
-    return (*identity_key(transaction), transaction.occurrence)
-
+from app.services.ownership import (
+    owned_category,
+    owned_transaction,
+    owned_transactions,
+)
+from app.services.transaction_identity import split_duplicates
 
 logger = structlog.get_logger(__name__)
 
@@ -59,69 +55,27 @@ async def get_transactions(
     session: AsyncSession,
     user: User,
 ) -> list[Transaction]:
-    # user_id comes from contextvars (bound by get_current_user).
-    result = await session.execute(
-        select(Transaction)
-        .join(Account, Transaction.account_id == Account.id)
-        .where(Account.user_id == user.id)
-    )
+    result = await session.execute(owned_transactions(user))
     transactions = list(result.scalars().all())
     logger.debug("transactions.listed", count=len(transactions))
     return transactions
 
 
-async def get_transaction_by_id(
-    transaction_id: UUID,
+async def update_transaction(
     session: AsyncSession,
     user: User,
-) -> Transaction | None:
-    """One transaction, scoped to the accounts this user owns.
-
-    The join is the authorisation check: somebody else's transaction and a
-    non-existent one are the same answer, so the id cannot be probed.
-    """
-    result = await session.execute(
-        select(Transaction)
-        .join(Account, Transaction.account_id == Account.id)
-        .where(Account.user_id == user.id)
-        .where(Transaction.id == transaction_id)
-    )
-    transaction = result.scalar_one_or_none()
-    logger.debug(
-        "transaction.get",
-        transaction_id=str(transaction_id),
-        found=transaction is not None,
-    )
-    return transaction
-
-
-async def update_transaction(
     transaction_id: UUID,
     data: TransactionUpdate,
-    session: AsyncSession,
-    user: User,
 ) -> Transaction:
-    """Apply a partial update. Raises TransactionNotFoundError if there is none.
-
-    The not-found branch raises rather than returning None so the outcome is
-    logged here, where the id and the requested fields are - the endpoint only
-    ever sees an absence.
-    """
+    """Apply a partial update. Raises TransactionNotFoundError if the
+    transaction is not one of this user's."""
     started = time.perf_counter()
     payload = data.model_dump(exclude_none=True)
     changed_fields = sorted(payload)
     log = logger.bind(transaction_id=str(transaction_id))
     log.info("transaction.update.started", fields=changed_fields)
 
-    transaction = await get_transaction_by_id(transaction_id, session, user)
-    if not transaction:
-        error = TransactionNotFoundError(transaction_id=str(transaction_id))
-        log.warning(
-            "transaction.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+    transaction = await owned_transaction(session, user, transaction_id)
 
     if not payload:
         # Every field was None, so there is nothing to apply. Skip the commit
@@ -137,16 +91,15 @@ async def update_transaction(
         return transaction
 
     category_id = payload.get("category_id")
-    if category_id is not None and not await get_category_by_id(
-        session, user, category_id
-    ):
-        error = TransactionCategoryNotFoundError(category_id=str(category_id))
-        log.warning(
-            "transaction.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+    if category_id is not None:
+        try:
+            await owned_category(session, user, category_id)
+        except CategoryNotFoundError as ex:
+            # Not a 404: the path named a transaction that exists. What is
+            # wrong is a reference in the body, and the client is told so.
+            raise TransactionCategoryNotFoundError(
+                category_id=str(category_id)
+            ) from ex
 
     for key, value in payload.items():
         setattr(transaction, key, value)
@@ -166,8 +119,7 @@ async def update_transaction(
             )
         elif state == _UNIQUE_VIOLATION:
             # Editing the merchant can collide with the transaction identity
-            # constraint (account_id, start_date, merchant, amount, fee,
-            # occurrence).
+            # constraint (TRANSACTION_IDENTITY).
             conflict = DuplicateTransactionError(fields=changed_fields)
         else:
             # An unknown constraint: we cannot say what the user did
@@ -182,11 +134,6 @@ async def update_transaction(
                 sqlstate=state,
             )
             raise
-        log.warning(
-            "transaction.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **conflict.log_fields(),
-        )
         raise conflict from ex
 
     await session.refresh(transaction)
@@ -205,12 +152,10 @@ async def save_transactions(
     parsed: list[ParsedTransaction],
     batch: UploadBatch,
 ) -> SaveReport:
-    """Persist the parsed rows into a batch, skipping ones already stored.
+    """Add the parsed rows to a batch, skipping ones already stored.
 
-    The duplicate check runs against every row of the account, which includes
-    the rows of an open draft - they are ordinary rows whose batch simply has
-    not been confirmed yet. That is what stops uploading the same file twice
-    from stacking two copies.
+    Flushed, not committed: the batch and its rows are one unit, and the
+    Draft lifecycle that owns the batch decides when that unit is committed.
     """
     started = time.perf_counter()
     logger.debug(
@@ -219,65 +164,32 @@ async def save_transactions(
         batch_id=str(batch.id),
     )
 
-    by_identity: dict[tuple, ParsedTransaction] = {}
-    for item in parsed:
-        key = full_identity_key(item.transaction)
-        existing = by_identity.get(key)
-        if existing is not None:
-            # Occurrence numbering makes this impossible; if it fires, the
-            # numbering in read_statement is broken, not the user's file.
-            raise DuplicateIdentityInBatchError(
-                row_a=existing.row.number, row_b=item.row.number
+    split = await split_duplicates(session, parsed)
+    report = SaveReport(
+        saved=[item.transaction for item in split.new],
+        duplicates=[
+            UploadIssue(
+                row_number=item.row.number,
+                line_number=item.row.line,
+                code=ErrorCode.DUPLICATE_TRANSACTION,
+                message="Transaction already imported",
             )
-        by_identity[key] = item
-
-    identity_columns = (
-        Transaction.account_id,
-        Transaction.start_date,
-        Transaction.merchant,
-        Transaction.amount,
-        Transaction.fee,
-        Transaction.occurrence,
+            for item in split.duplicates
+        ],
     )
-    result = await session.execute(
-        select(*identity_columns).where(
-            tuple_(*identity_columns).in_(by_identity.keys())
-        )
-    )
-    existing_keys = {tuple(row) for row in result.all()}
-    logger.debug(
-        "transactions.dedup.checked",
-        candidates=len(by_identity),
-        existing=len(existing_keys),
-    )
+    for transaction in report.saved:
+        transaction.batch_id = batch.id
 
-    report = SaveReport()
-    new_transactions: list[Transaction] = []
-    for key, item in by_identity.items():
-        if key in existing_keys:
-            report.duplicates.append(
-                UploadIssue(
-                    row_number=item.row.number,
-                    line_number=item.row.line,
-                    code=ErrorCode.DUPLICATE_TRANSACTION,
-                    message="Transaction already imported",
-                )
-            )
-            continue
-        item.transaction.batch_id = batch.id
-        new_transactions.append(item.transaction)
-
-    session.add_all(new_transactions)
+    session.add_all(report.saved)
     try:
-        await session.commit()
+        await session.flush()
     except SQLAlchemyError as ex:
         await session.rollback()
         logger.exception(
-            "transactions.persist_failed", batch_size=len(new_transactions)
+            "transactions.persist_failed", batch_size=len(report.saved)
         )
-        raise TransactionPersistError(batch_size=len(new_transactions)) from ex
+        raise TransactionPersistError(batch_size=len(report.saved)) from ex
 
-    report.saved = new_transactions
     logger.info(
         "transactions.saved",
         saved=len(report.saved),

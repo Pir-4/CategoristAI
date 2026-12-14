@@ -95,9 +95,9 @@ blows up on serialisation. Run the flow.
    read stdout.
 3. Exercise **three** inputs, not one:
    - **the happy path** — the chain must read as a story end to end, e.g.
-     `upload.received → account.get → csv.read.done → parser.selected →
+     `upload.received → account.get → csv.read.done →
      csv.format.detected → csv.parse.done → transactions.saved →
-     upload.completed`. A gap in the chain is a missing log line;
+     upload.drafted`. A gap in the chain is a missing log line;
    - **bad user data** — confirm it produces a `warning` with the error code and
      the row/line number, and that processing continued;
    - **a deliberately introduced bug** in the loop body (a `KeyError` on a
@@ -130,6 +130,10 @@ Each of these was a real bug in this repo (§11).
   Correlate with `*_fp=fingerprint(...)` or an existing `jti`; mask emails and
   account numbers rather than logging them whole (§3).
 - No `raise ValueError(...)` for a domain failure — typed exception with a code.
+- No log line before raising a refusal (a 4xx `AppError`): the handler logs it
+  as `http.app_error`, so a `*.rejected` warning beside it counts one refusal
+  twice. Put what identifies the input in the error's context instead. Auth is
+  the exception — its reason must not reach the client (§5).
 - No `except Exception: errors.append(str(ex))`. That turned a `KeyError:
   'State'` into `{"error": "'State'"}` and cost real debugging time.
 - Never interpolate a model into a message — `BaseModel.__repr__` dumps every

@@ -1,17 +1,40 @@
+"""Which institution reads a statement, and in which of its formats.
+
+`parse_statement` is the whole interface for reading rows: the format is
+detected from the header, once per file, and every row goes through it. A
+caller never holds a half-configured parser.
+"""
+
 import structlog
 
 from app.core.constants import Institution
-from app.core.exceptions import UnsupportedInstitutionError
+from app.core.exceptions import (
+    UnknownCsvFormatError,
+    UnsupportedInstitutionError,
+)
 from app.models import Account
 
-from .base import InstitutionParserBase
-from .revolut import RevolutParser
+from . import revolut
+from .base import StatementFormat, parse_rows
+from .rows import ParsedCsv, ParseOutcome
 
 logger = structlog.get_logger(__name__)
 
-PARSER_MAP = {
-    Institution.REVOLUT: RevolutParser,
+_PRODUCTS: dict[Institution, frozenset[str]] = {
+    Institution.REVOLUT: revolut.PRODUCTS,
 }
+
+_FORMATS: dict[Institution, tuple[type[StatementFormat], ...]] = {
+    Institution.REVOLUT: revolut.FORMATS,
+}
+
+
+def _supported(institution: Institution) -> None:
+    if institution not in _FORMATS:
+        raise UnsupportedInstitutionError(
+            institution=str(institution),
+            supported=[str(name) for name in _FORMATS],
+        )
 
 
 def products_for(institution: Institution) -> frozenset[str]:
@@ -21,35 +44,31 @@ def products_for(institution: Institution) -> frozenset[str]:
     institution's own vocabulary instead of in a global enum that every new
     bank would have to be added to.
     """
-    parser_class = PARSER_MAP.get(institution)
-    if parser_class is None:
-        raise UnsupportedInstitutionError(
-            institution=str(institution),
-            supported=[str(name) for name in PARSER_MAP],
-        )
-    return parser_class.PRODUCTS
+    _supported(institution)
+    return _PRODUCTS[institution]
 
 
-def get_parser(
-    institution: Institution, account: Account, accounts: list[Account]
-) -> InstitutionParserBase:
-    """Pick the parser for this institution, bound to the target account.
+def parse_statement(parsed_csv: ParsedCsv, account: Account) -> ParseOutcome:
+    """Read every row of a statement for `account`.
 
-    ``account`` is what the upload is going into - rows are filtered against
-    its product and checked against its currency. ``accounts`` is every
-    account the user owns, which is what makes a transfer internal.
+    Raises UnsupportedInstitutionError or UnknownCsvFormatError for the file
+    as a whole: an unrecognised header fails once, not once per row.
     """
-    parser_class = PARSER_MAP.get(institution)
-    if parser_class is None:
-        raise UnsupportedInstitutionError(
-            institution=str(institution),
-            supported=[str(name) for name in PARSER_MAP],
+    _supported(account.institution)
+    formats = _FORMATS[account.institution]
+    statement_format = next(
+        (each for each in formats if each.matches(parsed_csv.header)), None
+    )
+    if statement_format is None:
+        raise UnknownCsvFormatError(
+            headers=parsed_csv.header,
+            known_formats=[each.ROW_MODEL.__name__ for each in formats],
         )
     logger.debug(
-        "parser.selected",
-        institution=str(institution),
-        parser=parser_class.__name__,
+        "csv.format.detected",
+        institution=str(account.institution),
+        row_format=statement_format.ROW_MODEL.__name__,
         product=str(account.product),
         currency=str(account.currency),
     )
-    return parser_class(account, accounts)
+    return parse_rows(statement_format(account), parsed_csv.rows)

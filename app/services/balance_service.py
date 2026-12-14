@@ -16,15 +16,10 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BatchStatus, Currency, elapsed_ms
-from app.core.exceptions import (
-    AccountNotFoundError,
-    BalanceCurrencyMismatchError,
-)
-from app.models import Account, Reconciliation, Transaction, UploadBatch, User
-from app.services.balance_calculator import (
-    BalanceFigures,
-    compute_balance,
-)
+from app.core.exceptions import BalanceCurrencyMismatchError
+from app.models import Reconciliation, Transaction, UploadBatch, User
+from app.services.balance_calculator import BalanceFigures, read_chain
+from app.services.ownership import owned_account, owned_transactions
 
 logger = structlog.get_logger(__name__)
 
@@ -41,28 +36,6 @@ class AccountBalance:
     honest limit on how far any statistic built on it can be trusted."""
 
 
-CHAIN_ORDER = (
-    Transaction.completed_date,
-    Transaction.statement_position.asc().nulls_first(),
-    Transaction.start_date,
-    Transaction.occurrence,
-)
-"""The order a balance chain is written in.
-
-By when the bank booked the row, which is what its own running figure is
-ordered by. A tie - two rows booked in the same second - is broken by the
-row's position in its statement, because the file is the only record of the
-order the bank wrote them in. Breaking it by start date instead once swapped
-such a pair, and the divergence report named a row with nothing wrong with it.
-
-Rows with no position come first in a tie: the Opening Balance anchors the
-chain, and a row imported before positions were kept has nothing better to
-offer than the start date and occurrence that follow.
-
-`balance_calculator.chain_key` is this same order in Python - what a
-statement read without a database is sorted by. Change one, change the other.
-"""
-
 IS_CONFIRMED = or_(
     Transaction.batch_id.is_(None),
     UploadBatch.status == BatchStatus.CONFIRMED,
@@ -71,28 +44,26 @@ IS_CONFIRMED = or_(
 entered by hand - or to a batch that has been confirmed."""
 
 
-def _owned_transactions(user: User, account_id: UUID):
-    """Rows of one account, scoped to its owner by the join.
+def _account_rows(user: User, account_id: UUID):
+    """Rows of one account, with their batch joined for `IS_CONFIRMED`.
 
     Somebody else's account and a non-existent one give the same empty
-    answer, so an id cannot be probed through this.
+    answer: the query is scoped by `owned_transactions`.
     """
     return (
-        select(Transaction)
-        .join(Account, Transaction.account_id == Account.id)
+        owned_transactions(user)
         .outerjoin(UploadBatch, Transaction.batch_id == UploadBatch.id)
-        .where(Account.user_id == user.id)
         .where(Transaction.account_id == account_id)
-        .order_by(*CHAIN_ORDER)
     )
 
 
 async def confirmed_transactions(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Transaction]:
-    """The account's confirmed history, in chain order. Draft rows excluded."""
+    """The account's confirmed history, in no particular order. Draft rows
+    excluded; `read_chain` puts them in Balance Chain order."""
     result = await session.execute(
-        _owned_transactions(user, account_id).where(IS_CONFIRMED)
+        _account_rows(user, account_id).where(IS_CONFIRMED)
     )
     return list(result.scalars().all())
 
@@ -100,14 +71,14 @@ async def confirmed_transactions(
 async def transactions_including_batch(
     session: AsyncSession, user: User, account_id: UUID, batch_id: UUID
 ) -> list[Transaction]:
-    """The confirmed history plus one batch's rows, in chain order.
+    """The confirmed history plus one batch's rows, in no particular order.
 
     This is what a Draft's figures are computed from: the point of a draft is
     to show the owner what the account *would* be worth, which is only
     meaningful on top of what it is already worth.
     """
     result = await session.execute(
-        _owned_transactions(user, account_id).where(
+        _account_rows(user, account_id).where(
             or_(IS_CONFIRMED, Transaction.batch_id == batch_id)
         )
     )
@@ -130,7 +101,7 @@ async def reconciliation_history(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Reconciliation]:
     """Most recent first. Raises if the account is not this user's."""
-    await _require_account(session, user, account_id)
+    await owned_account(session, user, account_id)
     result = await session.execute(
         select(Reconciliation)
         .where(Reconciliation.account_id == account_id)
@@ -145,20 +116,6 @@ async def reconciliation_history(
     return records
 
 
-async def _require_account(
-    session: AsyncSession, user: User, account_id: UUID
-) -> Account:
-    result = await session.execute(
-        select(Account).where(
-            Account.user_id == user.id, Account.id == account_id
-        )
-    )
-    account = result.scalar_one_or_none()
-    if account is None:
-        raise AccountNotFoundError(account_id=str(account_id))
-    return account
-
-
 async def get_account_balance(
     session: AsyncSession,
     user: User,
@@ -167,10 +124,10 @@ async def get_account_balance(
 ) -> AccountBalance:
     """What one account is confirmed to be worth, now or on a past day."""
     started = time.perf_counter()
-    account = await _require_account(session, user, account_id)
+    account = await owned_account(session, user, account_id)
 
     transactions = await confirmed_transactions(session, user, account_id)
-    figures = compute_balance(transactions, as_of=as_of)
+    figures = read_chain(transactions, as_of=as_of).figures
     reconciliation = await latest_reconciliation(session, account_id)
     reconciled_through = (
         reconciliation.reconciled_through.date()
@@ -228,16 +185,10 @@ async def get_total_balance(
 
     currencies = {balance.currency for balance in balances}
     if len(currencies) > 1:
-        error = BalanceCurrencyMismatchError(
+        raise BalanceCurrencyMismatchError(
             currencies=sorted(str(currency) for currency in currencies),
             account_ids=[str(account_id) for account_id in unique_ids],
         )
-        logger.warning(
-            "balance.total.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
 
     dates = [
         balance.figures.computed_through

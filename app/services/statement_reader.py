@@ -1,43 +1,28 @@
-"""One statement, read into the chain the bank wrote.
+"""One statement, read into the Transactions the bank listed.
 
 This is the seam statement-level behaviour is tested at: bytes in, a
 Statement out, no UploadFile, no session. The upload flow reads through the
 same function, so a unit test on a statement exercises the path production
 runs rather than a copy of it.
 
-The balance arithmetic stays in `balance_calculator`. A caller hands it
-`statement.transactions`, which are already in chain order.
+The balance arithmetic stays in `balance_calculator`: a caller hands
+`statement.transactions` to `read_chain`, which puts them in Balance Chain
+order itself.
 """
 
 import time
-from collections import defaultdict
 from dataclasses import dataclass
 
 import structlog
 
-from app.core import elapsed_ms
+from app.core import TransactionType, elapsed_ms
 from app.models import Account, Transaction
 from app.schemas.upload import UploadIssue
-from app.services.balance_calculator import chain_key
 from app.services.csv_service import split_csv
-from app.services.institution_parser import ParsedTransaction, get_parser
+from app.services.institution_parser import ParsedTransaction, parse_statement
+from app.services.transaction_identity import number_occurrences
 
 logger = structlog.get_logger(__name__)
-
-
-def identity_key(transaction: Transaction) -> tuple:
-    """The columns that decide whether two rows are the same transaction.
-
-    Mirrors the unique constraint on Transaction; `occurrence` is appended by
-    the caller once it knows how many identical rows came before.
-    """
-    return (
-        transaction.account_id,
-        transaction.start_date,
-        transaction.merchant,
-        transaction.amount,
-        transaction.fee,
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,19 +44,41 @@ class Statement:
     `ParseOutcome.has_internal_errors`, carried over, not restated."""
 
     @property
-    def chain(self) -> list[ParsedTransaction]:
-        """The parsed rows in the order the bank booked them (`chain_key`).
-
-        Not the file order: a row started early and completed late sits
-        early in the file but late in the chain, and the bank's running
-        balance follows the chain.
-        """
-        return sorted(self.parsed, key=lambda item: chain_key(item.transaction))
-
-    @property
     def transactions(self) -> list[Transaction]:
-        """The chain's Transactions - what the balance calculator takes."""
-        return [item.transaction for item in self.chain]
+        """The parsed rows' Transactions, in file order."""
+        return [item.transaction for item in self.parsed]
+
+
+def _mark_internal_transfers(
+    parsed: list[ParsedTransaction], account: Account, accounts: list[Account]
+) -> None:
+    """Make a transfer internal when its other end is a tracked Account.
+
+    ADR-0004: both ends must be Accounts the owner tracks, whoever legally
+    owns them, and the other end is recognised by any name it goes by - its
+    bank name or one of its Aliases - in the merchant. The upload account
+    itself is never the other end: money cannot move from an account to
+    itself, so its own alias in its own row - its owner's name, say - is a
+    person, not a pocket.
+
+    Decided here rather than by each institution's format, because the rule
+    is about the owner's Accounts, not about any bank's export.
+    """
+    names = [
+        name
+        for other in accounts
+        if other is not account
+        for name in (other.institution_acc_name, *other.aliases)
+    ]
+    for item in parsed:
+        transaction = item.transaction
+        if (
+            transaction.transaction_type
+            is not TransactionType.EXTERNAL_TRANSFER
+        ):
+            continue
+        if any(name in transaction.merchant for name in names):
+            transaction.transaction_type = TransactionType.INTERNAL_TRANSFER
 
 
 def read_statement(
@@ -92,26 +99,15 @@ def read_statement(
     started = time.perf_counter()
     parsed_csv = split_csv(content, filename=filename)
 
-    parser = get_parser(account.institution, account, accounts)
-    parser.prepare(parsed_csv.header)
-    outcome = parser.parse(parsed_csv.rows)
+    outcome = parse_statement(parsed_csv, account)
+    _mark_internal_transfers(outcome.parsed, account, accounts)
 
+    for item in outcome.parsed:
+        item.transaction.account_id = account.id
     # Numbered in file order, before anything sorts the rows: file order is
     # stable, so the same file always produces the same occurrence numbers -
     # which is what keeps a re-upload idempotent.
-    seen: dict[tuple, int] = defaultdict(int)
-    for item in outcome.parsed:
-        transaction = item.transaction
-        transaction.account_id = account.id
-        key = identity_key(transaction)
-        transaction.occurrence = seen[key]
-        seen[key] += 1
-        if transaction.occurrence:
-            logger.debug(
-                "csv.row.repeated",
-                row_number=item.row.number,
-                occurrence=transaction.occurrence,
-            )
+    number_occurrences(outcome.parsed)
 
     statement = Statement(
         parsed=outcome.parsed,

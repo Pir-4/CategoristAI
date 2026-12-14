@@ -1,0 +1,129 @@
+"""What a user owns, and nothing else.
+
+Every row a request reaches by id belongs to some user, and a caller may only
+ever see their own. That rule lives here, once: each lookup joins up to the
+owning user and answers "not found" for somebody else's row exactly as it
+does for a row that does not exist, so an id cannot be probed to learn that
+it is real.
+
+A lookup by id either returns the row or raises its typed not-found error.
+There is no None-returning variant: the caller would only turn None into the
+same error, and every copy of that translation is a place to forget it.
+"""
+
+from uuid import UUID
+
+import structlog
+from sqlalchemy import Select, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import (
+    AccountNotFoundError,
+    BatchNotFoundError,
+    CategoryNotFoundError,
+    TransactionNotFoundError,
+)
+from app.models import Account, Category, Transaction, UploadBatch, User
+
+logger = structlog.get_logger(__name__)
+
+
+async def owned_accounts(session: AsyncSession, user: User) -> list[Account]:
+    """Every Account this user owns."""
+    result = await session.execute(
+        select(Account).where(Account.user_id == user.id)
+    )
+    accounts = list(result.scalars().all())
+    logger.debug("accounts.listed", count=len(accounts))
+    return accounts
+
+
+async def owned_account(
+    session: AsyncSession, user: User, account_id: UUID
+) -> Account:
+    """One of this user's Accounts. Raises AccountNotFoundError."""
+    result = await session.execute(
+        select(Account).where(
+            Account.user_id == user.id, Account.id == account_id
+        )
+    )
+    account = result.scalar_one_or_none()
+    logger.debug(
+        "account.get", account_id=str(account_id), found=account is not None
+    )
+    if account is None:
+        raise AccountNotFoundError(account_id=str(account_id))
+    return account
+
+
+async def owned_batch(
+    session: AsyncSession, user: User, batch_id: UUID
+) -> UploadBatch:
+    """One Upload Batch on this user's Accounts. Raises BatchNotFoundError."""
+    result = await session.execute(
+        select(UploadBatch)
+        .join(Account, UploadBatch.account_id == Account.id)
+        .where(Account.user_id == user.id, UploadBatch.id == batch_id)
+    )
+    batch = result.scalar_one_or_none()
+    logger.debug("batch.get", batch_id=str(batch_id), found=batch is not None)
+    if batch is None:
+        raise BatchNotFoundError(batch_id=str(batch_id))
+    return batch
+
+
+def owned_transactions(user: User) -> Select[tuple[Transaction]]:
+    """A query over every Transaction on this user's Accounts.
+
+    Returned unexecuted, for the caller to narrow - to one Account, to its
+    confirmed history - without restating the join that scopes it.
+    """
+    return (
+        select(Transaction)
+        .join(Account, Transaction.account_id == Account.id)
+        .where(Account.user_id == user.id)
+    )
+
+
+async def owned_transaction(
+    session: AsyncSession, user: User, transaction_id: UUID
+) -> Transaction:
+    """One Transaction on this user's Accounts. Raises
+    TransactionNotFoundError."""
+    result = await session.execute(
+        owned_transactions(user).where(Transaction.id == transaction_id)
+    )
+    transaction = result.scalar_one_or_none()
+    logger.debug(
+        "transaction.get",
+        transaction_id=str(transaction_id),
+        found=transaction is not None,
+    )
+    if transaction is None:
+        raise TransactionNotFoundError(transaction_id=str(transaction_id))
+    return transaction
+
+
+async def owned_category(
+    session: AsyncSession, user: User, category_id: UUID
+) -> Category:
+    """One of this user's Categories. Raises CategoryNotFoundError.
+
+    The `user_id` predicate matters more here than anywhere: a foreign key
+    only asserts that a category exists *somewhere*, so without it a caller
+    could attach another user's category to their own transaction.
+    """
+    result = await session.execute(
+        select(Category).where(
+            Category.user_id == user.id, Category.id == category_id
+        )
+    )
+    category = result.scalar_one_or_none()
+    logger.debug(
+        "category.get",
+        category_id=str(category_id),
+        found=category is not None,
+    )
+    if category is None:
+        raise CategoryNotFoundError(category_id=str(category_id))
+    return category

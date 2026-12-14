@@ -29,6 +29,8 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      # Architecture contracts live in pyproject.toml ([tool.importlinter]).
+      - run: uv run lint-imports
 
   typecheck:
     runs-on: ubuntu-latest

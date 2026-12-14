@@ -21,6 +21,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.17",
     "pre-commit>=4.5.1",
     "pytest>=9.0.2",
     "pytest-asyncio>=1.3.0",
@@ -78,3 +79,65 @@ branch = true
 fail_under = 95
 show_missing = true
 skip_covered = true
+
+# Architecture contracts: `make architecture` (also in `make check`, pre-commit
+# and CI). Each contract is a rule written down elsewhere - its `name` says
+# where - turned into a check, so breaking it fails the build instead of
+# relying on a reviewer to notice.
+[tool.importlinter]
+root_packages = ["app", "tests"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: api -> services -> schemas | models -> core (AGENTS.md section 3)"
+type = "layers"
+layers = [
+    "app.main",
+    "app.api",
+    "app.services",
+    "app.schemas | app.models",
+    "app.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Pure modules: no session, no web framework (testable without a database)"
+type = "forbidden"
+source_modules = [
+    "app.services.balance_calculator",
+    "app.services.statement_reader",
+    "app.services.institution_parser",
+]
+forbidden_modules = ["sqlalchemy", "fastapi", "app.core.database"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Owner scoping lives in ownership.py; routers reach no model query directly"
+type = "forbidden"
+source_modules = ["app.api"]
+forbidden_modules = ["sqlalchemy"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Unit tests open no database and no app (tests/AGENTS.md, Invariants)"
+type = "forbidden"
+source_modules = ["tests.unit"]
+forbidden_modules = [
+    "app.main",
+    "app.api.dependencies",
+    "app.core.database",
+    "sqlalchemy",
+    "httpx",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Nothing imports conftest.py (docs/testing.md section 8)"
+type = "forbidden"
+source_modules = [
+    "tests.unit",
+    "tests.integration",
+    "tests.test_data",
+    "tests.helpers",
+]
+forbidden_modules = ["tests.conftest"]
+allow_indirect_imports = true

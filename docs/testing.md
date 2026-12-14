@@ -64,9 +64,10 @@ the integration layer, and one thin smoke test on top.
 mocks. Most business logic can be tested this way if it is separated properly;
 if it cannot, that is usually a design smell worth fixing rather than mocking
 around. Statement-level behaviour belongs here too: `read_statement`
-(`app/services/statement_reader.py`) turns statement bytes into an ordered
-chain without a database, and the upload flow reads files through the same
-function, so a unit test exercises the path production runs
+(`app/services/statement_reader.py`) turns statement bytes into Transactions
+without a database, `read_chain` (`app/services/balance_calculator.py`) puts
+them in Balance Chain order and reads it, and the upload flow goes through
+the same two functions, so a unit test exercises the path production runs
 (`tests/unit/test_golden_statements.py`, `tests/unit/test_statement_reader.py`).
 
 **Integration — the wiring.** The real FastAPI app through the ASGI

@@ -12,7 +12,7 @@ and nothing checked them.
 """
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -26,9 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BatchStatus, elapsed_ms
 from app.core.exceptions import (
-    AccountNotFoundError,
     BatchAlreadyConfirmedError,
-    BatchNotFoundError,
     DraftAlreadyOpenError,
 )
 from app.models import (
@@ -39,18 +37,11 @@ from app.models import (
     User,
 )
 from app.schemas.upload import UploadCounters, UploadIssue
-from app.services.account_service import get_account_by_id, get_accounts
-from app.services.balance_calculator import (
-    BalanceFigures,
-    Divergence,
-    compute_balance,
-    difference,
-    find_first_divergence,
-    last_reported_balance,
-)
+from app.services.balance_calculator import ChainReading, read_chain
 from app.services.balance_service import transactions_including_batch
 from app.services.csv_service import read_upload
 from app.services.institution_parser import CsvRow
+from app.services.ownership import owned_account, owned_accounts, owned_batch
 from app.services.statement_reader import read_statement
 from app.services.transaction_service import SaveReport, save_transactions
 
@@ -68,16 +59,8 @@ class BatchView:
 
     batch: UploadBatch
     account: Account
-    figures: BalanceFigures
-    reported_booked: Decimal | None
-    """The last Reported Balance the bank gave for this account, batch rows
-    included. None when the file supplied none - the savings format."""
-
-    booked_difference: Decimal | None
-    """computed booked - reported_booked. None when there is no reference."""
-
-    divergence: Divergence | None
-    """The first row where the two running figures part company."""
+    reading: ChainReading
+    """The account's Balance Chain with this batch's rows in it."""
 
     row_locations: dict[UUID, CsvRow] = field(default_factory=dict)
     """Where a freshly imported transaction sat in the uploaded file. Only
@@ -101,20 +84,11 @@ class UploadDraft:
     has_internal_errors: bool
 
 
-async def _require_account(
-    session: AsyncSession, user: User, account_id: UUID
-) -> Account:
-    account = await get_account_by_id(
-        session=session, user=user, account_id=account_id
-    )
-    if account is None:
-        raise AccountNotFoundError(account_id=str(account_id))
-    return account
-
-
 async def _open_draft(
     session: AsyncSession, account_id: UUID
 ) -> UploadBatch | None:
+    """The account's unconfirmed batch, if it has one. Only ever called
+    after the account was resolved through `owned_account`."""
     result = await session.execute(
         select(UploadBatch).where(
             UploadBatch.account_id == account_id,
@@ -124,26 +98,6 @@ async def _open_draft(
     return result.scalar_one_or_none()
 
 
-async def get_batch(
-    session: AsyncSession, user: User, batch_id: UUID
-) -> UploadBatch:
-    """One batch, scoped to the accounts this user owns.
-
-    The join is the authorisation check: somebody else's batch and a
-    non-existent one are the same answer, so the id cannot be probed.
-    """
-    result = await session.execute(
-        select(UploadBatch)
-        .join(Account, UploadBatch.account_id == Account.id)
-        .where(Account.user_id == user.id)
-        .where(UploadBatch.id == batch_id)
-    )
-    batch = result.scalar_one_or_none()
-    if batch is None:
-        raise BatchNotFoundError(batch_id=str(batch_id))
-    return batch
-
-
 async def build_view(
     session: AsyncSession,
     user: User,
@@ -151,24 +105,14 @@ async def build_view(
     account: Account,
     row_locations: dict[UUID, CsvRow] | None = None,
 ) -> BatchView:
-    """Compute what this batch would make the account worth, and check it.
-
-    Both answers come from the same ordered list, which is why an edit to a
-    draft row shows up in the figures and in the divergence on the next read
-    without anything being rebuilt.
-    """
+    """Read the Balance Chain this batch would give the account."""
     transactions = await transactions_including_batch(
         session, user, account.id, batch.id
     )
-    figures = compute_balance(transactions)
-    reported_booked = last_reported_balance(transactions)
     return BatchView(
         batch=batch,
         account=account,
-        figures=figures,
-        reported_booked=reported_booked,
-        booked_difference=difference(figures.booked, reported_booked),
-        divergence=find_first_divergence(transactions),
+        reading=read_chain(transactions),
         row_locations=row_locations or {},
     )
 
@@ -181,23 +125,16 @@ async def create_draft(
 ) -> UploadDraft:
     """Parse a statement into a new Draft on this account."""
     started = time.perf_counter()
-    account = await _require_account(session, user, account_id)
+    account = await owned_account(session, user, account_id)
 
     # Friendly refusal first - the database decides, but an IntegrityError
     # cannot say *which* draft is in the way, and that is what the owner
     # needs in order to go and deal with it.
     existing = await _open_draft(session, account_id)
     if existing is not None:
-        error = DraftAlreadyOpenError(batch_id=str(existing.id))
-        logger.warning(
-            "upload.rejected",
-            reason="draft_already_open",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+        raise DraftAlreadyOpenError(batch_id=str(existing.id))
 
-    user_accounts = await get_accounts(session, user)
+    user_accounts = await owned_accounts(session, user)
     statement = read_statement(
         await read_upload(upload_file),
         account,
@@ -217,15 +154,9 @@ async def create_draft(
         await session.rollback()
         # The only constraint on upload_batches is the partial unique index
         # that allows one draft per account: a concurrent upload won the race
-        # between the check above and this insert.
-        error = DraftAlreadyOpenError(account_id=str(account_id))
-        logger.warning(
-            "upload.rejected",
-            reason="draft_already_open_race",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error from ex
+        # between the check above and this insert. Which draft that is cannot
+        # be known from here, so the error names the account instead.
+        raise DraftAlreadyOpenError(account_id=str(account_id)) from ex
 
     # File order, not chain order: the Draft lists its rows and reports its
     # duplicates the way the owner's statement does. The chain order is for
@@ -242,6 +173,12 @@ async def create_draft(
         if item.transaction.id is not None
     }
     view = await build_view(session, user, batch, account, row_locations)
+    reading = view.reading
+    # One commit, last: the batch, its rows and the figures the owner is
+    # shown exist together or not at all. Committing earlier would leave a
+    # Draft behind whenever reading it failed - and an open Draft blocks the
+    # next upload to the account until somebody discards it by hand.
+    await session.commit()
 
     counters = UploadCounters(
         total_rows=statement.total_rows,
@@ -259,19 +196,19 @@ async def create_draft(
         batch_id=str(batch.id),
         **counters.model_dump(),
         has_internal_errors=statement.has_internal_errors,
-        booked=str(view.figures.booked),
-        available=str(view.figures.available),
+        booked=str(reading.figures.booked),
+        available=str(reading.figures.available),
         reported_booked=(
-            str(view.reported_booked)
-            if view.reported_booked is not None
+            str(reading.reported_booked)
+            if reading.reported_booked is not None
             else None
         ),
         booked_difference=(
-            str(view.booked_difference)
-            if view.booked_difference is not None
+            str(reading.booked_difference)
+            if reading.booked_difference is not None
             else None
         ),
-        diverged=view.divergence is not None,
+        diverged=reading.divergence is not None,
         duration_ms=elapsed_ms(started),
     )
     return UploadDraft(
@@ -290,36 +227,25 @@ async def read_batch(
 ) -> BatchView:
     """Re-read a batch's figures - after editing one of its rows, say."""
     started = time.perf_counter()
-    batch = await get_batch(session, user, batch_id)
-    account = await _require_account(session, user, batch.account_id)
+    batch = await owned_batch(session, user, batch_id)
+    account = await owned_account(session, user, batch.account_id)
     view = await build_view(session, user, batch, account)
     logger.info(
         "batch.read",
         batch_id=str(batch_id),
         status=str(batch.status),
-        booked=str(view.figures.booked),
-        available=str(view.figures.available),
-        diverged=view.divergence is not None,
+        booked=str(view.reading.figures.booked),
+        available=str(view.reading.figures.available),
+        diverged=view.reading.divergence is not None,
         duration_ms=elapsed_ms(started),
     )
     return view
 
 
-def _require_draft(batch: UploadBatch, action: str) -> None:
-    """Confirming and discarding both need a batch that is still a draft.
-
-    `action` is carried into the log line because this fires from two
-    different flows and "which one" is the first thing you want to know.
-    """
+def _require_draft(batch: UploadBatch) -> None:
+    """Confirming and discarding both need a batch that is still a draft."""
     if batch.status is not BatchStatus.DRAFT:
-        error = BatchAlreadyConfirmedError(batch_id=str(batch.id))
-        logger.warning(
-            "batch.rejected",
-            action=action,
-            status=str(batch.status),
-            **error.log_fields(),
-        )
-        raise error
+        raise BatchAlreadyConfirmedError(batch_id=str(batch.id))
 
 
 async def confirm_draft(
@@ -345,33 +271,15 @@ async def confirm_draft(
         batch_id=str(batch_id),
         reported_available=str(reported_available),
     )
-    batch = await get_batch(session, user, batch_id)
-    _require_draft(batch, action="confirm")
-    account = await _require_account(session, user, batch.account_id)
+    batch = await owned_batch(session, user, batch_id)
+    _require_draft(batch)
+    account = await owned_account(session, user, batch.account_id)
 
     view = await build_view(session, user, batch, account)
-    figures = view.figures
     reconciliation = Reconciliation(
         account_id=account.id,
         batch_id=batch.id,
-        computed_booked=figures.booked,
-        reported_booked=view.reported_booked,
-        computed_available=figures.available,
-        reported_available=reported_available,
-        booked_difference=view.booked_difference,
-        available_difference=figures.available - reported_available,
-        # How far the history is actually checked against the bank. That is
-        # the end of the *booked* chain, not of the figures: a pending card
-        # payment moves the available figure but the bank has printed no
-        # balance beside it, so nothing about it has been verified.
-        #
-        # Not the day it was confirmed either: a statement downloaded on
-        # Sunday ends on Friday, and both dates are kept.
-        reconciled_through=(
-            datetime.combine(figures.booked_through, datetime.min.time())
-            if figures.booked_through is not None
-            else None
-        ),
+        **asdict(view.reading.reconcile(reported_available)),
     )
     batch.status = BatchStatus.CONFIRMED
     batch.confirmed_at = datetime.now(UTC)
@@ -416,8 +324,8 @@ async def discard_draft(
     """
     started = time.perf_counter()
     logger.info("batch.discard.started", batch_id=str(batch_id))
-    batch = await get_batch(session, user, batch_id)
-    _require_draft(batch, action="discard")
+    batch = await owned_batch(session, user, batch_id)
+    _require_draft(batch)
 
     # DML returns a CursorResult at runtime; AsyncSession.execute is typed
     # as the generic Result, which has no rowcount.
