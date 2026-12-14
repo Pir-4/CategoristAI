@@ -26,9 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BatchStatus, elapsed_ms
 from app.core.exceptions import (
-    AccountNotFoundError,
     BatchAlreadyConfirmedError,
-    BatchNotFoundError,
     DraftAlreadyOpenError,
 )
 from app.models import (
@@ -39,11 +37,11 @@ from app.models import (
     User,
 )
 from app.schemas.upload import UploadCounters, UploadIssue
-from app.services.account_service import get_account_by_id, get_accounts
 from app.services.balance_calculator import ChainReading, read_chain
 from app.services.balance_service import transactions_including_batch
 from app.services.csv_service import read_upload
 from app.services.institution_parser import CsvRow
+from app.services.ownership import owned_account, owned_accounts, owned_batch
 from app.services.statement_reader import read_statement
 from app.services.transaction_service import SaveReport, save_transactions
 
@@ -86,20 +84,11 @@ class UploadDraft:
     has_internal_errors: bool
 
 
-async def _require_account(
-    session: AsyncSession, user: User, account_id: UUID
-) -> Account:
-    account = await get_account_by_id(
-        session=session, user=user, account_id=account_id
-    )
-    if account is None:
-        raise AccountNotFoundError(account_id=str(account_id))
-    return account
-
-
 async def _open_draft(
     session: AsyncSession, account_id: UUID
 ) -> UploadBatch | None:
+    """The account's unconfirmed batch, if it has one. Only ever called
+    after the account was resolved through `owned_account`."""
     result = await session.execute(
         select(UploadBatch).where(
             UploadBatch.account_id == account_id,
@@ -107,26 +96,6 @@ async def _open_draft(
         )
     )
     return result.scalar_one_or_none()
-
-
-async def get_batch(
-    session: AsyncSession, user: User, batch_id: UUID
-) -> UploadBatch:
-    """One batch, scoped to the accounts this user owns.
-
-    The join is the authorisation check: somebody else's batch and a
-    non-existent one are the same answer, so the id cannot be probed.
-    """
-    result = await session.execute(
-        select(UploadBatch)
-        .join(Account, UploadBatch.account_id == Account.id)
-        .where(Account.user_id == user.id)
-        .where(UploadBatch.id == batch_id)
-    )
-    batch = result.scalar_one_or_none()
-    if batch is None:
-        raise BatchNotFoundError(batch_id=str(batch_id))
-    return batch
 
 
 async def build_view(
@@ -156,7 +125,7 @@ async def create_draft(
 ) -> UploadDraft:
     """Parse a statement into a new Draft on this account."""
     started = time.perf_counter()
-    account = await _require_account(session, user, account_id)
+    account = await owned_account(session, user, account_id)
 
     # Friendly refusal first - the database decides, but an IntegrityError
     # cannot say *which* draft is in the way, and that is what the owner
@@ -172,7 +141,7 @@ async def create_draft(
         )
         raise error
 
-    user_accounts = await get_accounts(session, user)
+    user_accounts = await owned_accounts(session, user)
     statement = read_statement(
         await read_upload(upload_file),
         account,
@@ -266,8 +235,8 @@ async def read_batch(
 ) -> BatchView:
     """Re-read a batch's figures - after editing one of its rows, say."""
     started = time.perf_counter()
-    batch = await get_batch(session, user, batch_id)
-    account = await _require_account(session, user, batch.account_id)
+    batch = await owned_batch(session, user, batch_id)
+    account = await owned_account(session, user, batch.account_id)
     view = await build_view(session, user, batch, account)
     logger.info(
         "batch.read",
@@ -321,9 +290,9 @@ async def confirm_draft(
         batch_id=str(batch_id),
         reported_available=str(reported_available),
     )
-    batch = await get_batch(session, user, batch_id)
+    batch = await owned_batch(session, user, batch_id)
     _require_draft(batch, action="confirm")
-    account = await _require_account(session, user, batch.account_id)
+    account = await owned_account(session, user, batch.account_id)
 
     view = await build_view(session, user, batch, account)
     reconciliation = Reconciliation(
@@ -374,7 +343,7 @@ async def discard_draft(
     """
     started = time.perf_counter()
     logger.info("batch.discard.started", batch_id=str(batch_id))
-    batch = await get_batch(session, user, batch_id)
+    batch = await owned_batch(session, user, batch_id)
     _require_draft(batch, action="discard")
 
     # DML returns a CursorResult at runtime; AsyncSession.execute is typed

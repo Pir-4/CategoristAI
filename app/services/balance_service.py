@@ -16,12 +16,10 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BatchStatus, Currency, elapsed_ms
-from app.core.exceptions import (
-    AccountNotFoundError,
-    BalanceCurrencyMismatchError,
-)
-from app.models import Account, Reconciliation, Transaction, UploadBatch, User
+from app.core.exceptions import BalanceCurrencyMismatchError
+from app.models import Reconciliation, Transaction, UploadBatch, User
 from app.services.balance_calculator import BalanceFigures, read_chain
+from app.services.ownership import owned_account, owned_transactions
 
 logger = structlog.get_logger(__name__)
 
@@ -46,17 +44,15 @@ IS_CONFIRMED = or_(
 entered by hand - or to a batch that has been confirmed."""
 
 
-def _owned_transactions(user: User, account_id: UUID):
-    """Rows of one account, scoped to its owner by the join.
+def _account_rows(user: User, account_id: UUID):
+    """Rows of one account, with their batch joined for `IS_CONFIRMED`.
 
     Somebody else's account and a non-existent one give the same empty
-    answer, so an id cannot be probed through this.
+    answer: the query is scoped by `owned_transactions`.
     """
     return (
-        select(Transaction)
-        .join(Account, Transaction.account_id == Account.id)
+        owned_transactions(user)
         .outerjoin(UploadBatch, Transaction.batch_id == UploadBatch.id)
-        .where(Account.user_id == user.id)
         .where(Transaction.account_id == account_id)
     )
 
@@ -67,7 +63,7 @@ async def confirmed_transactions(
     """The account's confirmed history, in no particular order. Draft rows
     excluded; `read_chain` puts them in Balance Chain order."""
     result = await session.execute(
-        _owned_transactions(user, account_id).where(IS_CONFIRMED)
+        _account_rows(user, account_id).where(IS_CONFIRMED)
     )
     return list(result.scalars().all())
 
@@ -82,7 +78,7 @@ async def transactions_including_batch(
     meaningful on top of what it is already worth.
     """
     result = await session.execute(
-        _owned_transactions(user, account_id).where(
+        _account_rows(user, account_id).where(
             or_(IS_CONFIRMED, Transaction.batch_id == batch_id)
         )
     )
@@ -105,7 +101,7 @@ async def reconciliation_history(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Reconciliation]:
     """Most recent first. Raises if the account is not this user's."""
-    await _require_account(session, user, account_id)
+    await owned_account(session, user, account_id)
     result = await session.execute(
         select(Reconciliation)
         .where(Reconciliation.account_id == account_id)
@@ -120,20 +116,6 @@ async def reconciliation_history(
     return records
 
 
-async def _require_account(
-    session: AsyncSession, user: User, account_id: UUID
-) -> Account:
-    result = await session.execute(
-        select(Account).where(
-            Account.user_id == user.id, Account.id == account_id
-        )
-    )
-    account = result.scalar_one_or_none()
-    if account is None:
-        raise AccountNotFoundError(account_id=str(account_id))
-    return account
-
-
 async def get_account_balance(
     session: AsyncSession,
     user: User,
@@ -142,7 +124,7 @@ async def get_account_balance(
 ) -> AccountBalance:
     """What one account is confirmed to be worth, now or on a past day."""
     started = time.perf_counter()
-    account = await _require_account(session, user, account_id)
+    account = await owned_account(session, user, account_id)
 
     transactions = await confirmed_transactions(session, user, account_id)
     figures = read_chain(transactions, as_of=as_of).figures

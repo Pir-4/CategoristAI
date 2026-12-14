@@ -359,6 +359,19 @@ class DuplicateTransactionError(AppError):
 
 
 # --------------------------------------------------------------------------
+# Categories
+# --------------------------------------------------------------------------
+
+
+class CategoryNotFoundError(AppError):
+    """No such category for this user. See AccountNotFound."""
+
+    code = ErrorCode.CATEGORY_NOT_FOUND
+    http_status = 404
+    message = "Category not found"
+
+
+# --------------------------------------------------------------------------
 # Users
 # --------------------------------------------------------------------------
 

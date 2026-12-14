@@ -192,3 +192,48 @@ async def test_upload_rejects_unknown_account(auth_client: AsyncClient):
     # Then the account is not found.
     assert response.status_code == 404
     assert response.json()["code"] == "account_not_found"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("GET", "", None),
+        ("POST", "/confirm", {"available_balance": "0.00"}),
+        ("DELETE", "", None),
+    ],
+    ids=["read", "confirm", "discard"],
+)
+async def test_a_batch_that_is_not_yours_is_not_found(
+    auth_client: AsyncClient,
+    account_factory,
+    register_user,
+    method: str,
+    path: str,
+    body: dict | None,
+):
+    """The authorisation hole: one owner reading, confirming or discarding
+    another owner's Draft by its id.
+
+    Answered as a missing batch, not as a forbidden one, so a batch id
+    cannot be probed to learn that it exists.
+    """
+    # Given a Draft uploaded by one owner.
+    account = await account_factory()
+    uploaded = await auth_client.post(
+        f"/uploads?account_id={account['id']}",
+        files=_upload_file(cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)),
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    batch_id = uploaded.json()["batch_id"]
+
+    # When another owner acts on it by its id.
+    other = await register_user()
+    response = await auth_client.request(
+        method, f"/uploads/{batch_id}{path}", json=body, headers=other.headers
+    )
+
+    # Then the batch is not found, and it is still the first owner's Draft.
+    assert response.status_code == 404, response.text
+    assert response.json()["code"] == "batch_not_found"
+    still_there = await auth_client.get(f"/uploads/{batch_id}")
+    assert still_there.json()["status"] == "draft"

@@ -7,12 +7,7 @@ from app.api.dependencies import get_current_user
 from app.core import AsyncSession, get_session
 from app.models import User
 from app.schemas import TransactionResponse, TransactionUpdate
-from app.services.transaction_service import (
-    get_transactions as svc_get_transactions,
-)
-from app.services.transaction_service import (
-    update_transaction as svc_update_transaction,
-)
+from app.services import transaction_service
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -22,7 +17,7 @@ async def get_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[TransactionResponse]:
-    transactions = await svc_get_transactions(session=session, user=user)
+    transactions = await transaction_service.get_transactions(session, user)
     return [TransactionResponse.model_validate(t) for t in transactions]
 
 
@@ -33,7 +28,7 @@ async def update_transaction(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> TransactionResponse:
-    transaction = await svc_update_transaction(
-        transaction_id, data=data, session=session, user=user
+    transaction = await transaction_service.update_transaction(
+        session, user, transaction_id, data
     )
     return TransactionResponse.model_validate(transaction)

@@ -5,20 +5,19 @@ from decimal import Decimal
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BankState, TransactionType, elapsed_ms
 from app.core.exceptions import (
     AccountNameAlreadyTakenError,
-    AccountNotFoundError,
     IncompleteOpeningBalanceError,
     UnknownAccountProductError,
 )
 from app.models import Account, Transaction, User
 from app.schemas import AccountCreate, AccountUpdate
 from app.services.institution_parser import products_for
+from app.services.ownership import owned_account
 
 logger = structlog.get_logger(__name__)
 
@@ -54,8 +53,8 @@ def build_opening_transaction(
 
 async def create_account(
     session: AsyncSession,
-    data: AccountCreate,
     user: User,
+    data: AccountCreate,
 ) -> Account:
     """Create an account. Name uniqueness is decided by the database.
 
@@ -171,66 +170,19 @@ async def create_account(
     return new_account
 
 
-async def get_accounts(
-    session: AsyncSession,
-    user: User,
-) -> list[Account]:
-    result = await session.execute(
-        select(Account).where(Account.user_id == user.id)
-    )
-    accounts = list(result.scalars().all())
-    logger.debug("accounts.listed", count=len(accounts))
-    return accounts
-
-
-async def get_account_by_id(
-    session: AsyncSession,
-    user: User,
-    account_id: UUID,
-) -> Account | None:
-    """Look up one of this user's accounts. None means "not theirs, or gone".
-
-    Returning None rather than raising keeps the verdict with the caller: the
-    upload flow and the accounts endpoints both want a 404, but they word the
-    surrounding log line differently.
-    """
-    result = await session.execute(
-        select(Account).where(
-            Account.user_id == user.id, Account.id == account_id
-        )
-    )
-    account = result.scalar_one_or_none()
-    logger.debug(
-        "account.get", account_id=str(account_id), found=account is not None
-    )
-    return account
-
-
 async def update_account(
+    session: AsyncSession,
+    user: User,
     account_id: UUID,
     data: AccountUpdate,
-    session: AsyncSession,
-    user: User,
 ) -> Account:
-    """Apply a partial update. Raises AccountNotFoundError if there is none.
-
-    The not-found branch raises instead of returning None so that the outcome
-    is logged where the fields are - the endpoint would only see an absence.
-    """
+    """Apply a partial update. Raises AccountNotFoundError if there is none."""
     started = time.perf_counter()
     payload = data.model_dump(exclude_none=True)
     changed_fields = sorted(payload)
     logger.info("account.update.started", fields=changed_fields)
 
-    account = await get_account_by_id(session, user, account_id)
-    if not account:
-        error = AccountNotFoundError(account_id=str(account_id))
-        logger.warning(
-            "account.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+    account = await owned_account(session, user, account_id)
 
     if not payload:
         # Nothing to apply - skip the commit and the refresh, and do not log

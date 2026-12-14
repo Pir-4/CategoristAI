@@ -10,17 +10,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import ErrorCode, elapsed_ms
 from app.core.exceptions import (
     AppError,
+    CategoryNotFoundError,
     DuplicateIdentityInBatchError,
     DuplicateTransactionError,
     TransactionCategoryNotFoundError,
-    TransactionNotFoundError,
     TransactionPersistError,
 )
-from app.models import Account, Transaction, UploadBatch, User
+from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
-from app.services.category_service import get_category_by_id
 from app.services.institution_parser import ParsedTransaction
+from app.services.ownership import (
+    owned_category,
+    owned_transaction,
+    owned_transactions,
+)
 from app.services.statement_reader import identity_key
 
 
@@ -59,69 +63,27 @@ async def get_transactions(
     session: AsyncSession,
     user: User,
 ) -> list[Transaction]:
-    # user_id comes from contextvars (bound by get_current_user).
-    result = await session.execute(
-        select(Transaction)
-        .join(Account, Transaction.account_id == Account.id)
-        .where(Account.user_id == user.id)
-    )
+    result = await session.execute(owned_transactions(user))
     transactions = list(result.scalars().all())
     logger.debug("transactions.listed", count=len(transactions))
     return transactions
 
 
-async def get_transaction_by_id(
-    transaction_id: UUID,
+async def update_transaction(
     session: AsyncSession,
     user: User,
-) -> Transaction | None:
-    """One transaction, scoped to the accounts this user owns.
-
-    The join is the authorisation check: somebody else's transaction and a
-    non-existent one are the same answer, so the id cannot be probed.
-    """
-    result = await session.execute(
-        select(Transaction)
-        .join(Account, Transaction.account_id == Account.id)
-        .where(Account.user_id == user.id)
-        .where(Transaction.id == transaction_id)
-    )
-    transaction = result.scalar_one_or_none()
-    logger.debug(
-        "transaction.get",
-        transaction_id=str(transaction_id),
-        found=transaction is not None,
-    )
-    return transaction
-
-
-async def update_transaction(
     transaction_id: UUID,
     data: TransactionUpdate,
-    session: AsyncSession,
-    user: User,
 ) -> Transaction:
-    """Apply a partial update. Raises TransactionNotFoundError if there is none.
-
-    The not-found branch raises rather than returning None so the outcome is
-    logged here, where the id and the requested fields are - the endpoint only
-    ever sees an absence.
-    """
+    """Apply a partial update. Raises TransactionNotFoundError if the
+    transaction is not one of this user's."""
     started = time.perf_counter()
     payload = data.model_dump(exclude_none=True)
     changed_fields = sorted(payload)
     log = logger.bind(transaction_id=str(transaction_id))
     log.info("transaction.update.started", fields=changed_fields)
 
-    transaction = await get_transaction_by_id(transaction_id, session, user)
-    if not transaction:
-        error = TransactionNotFoundError(transaction_id=str(transaction_id))
-        log.warning(
-            "transaction.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+    transaction = await owned_transaction(session, user, transaction_id)
 
     if not payload:
         # Every field was None, so there is nothing to apply. Skip the commit
@@ -137,16 +99,21 @@ async def update_transaction(
         return transaction
 
     category_id = payload.get("category_id")
-    if category_id is not None and not await get_category_by_id(
-        session, user, category_id
-    ):
-        error = TransactionCategoryNotFoundError(category_id=str(category_id))
-        log.warning(
-            "transaction.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+    if category_id is not None:
+        try:
+            await owned_category(session, user, category_id)
+        except CategoryNotFoundError as ex:
+            # Not a 404: the path named a transaction that exists. What is
+            # wrong is a reference in the body, and the client is told so.
+            error = TransactionCategoryNotFoundError(
+                category_id=str(category_id)
+            )
+            log.warning(
+                "transaction.update.rejected",
+                duration_ms=elapsed_ms(started),
+                **error.log_fields(),
+            )
+            raise error from ex
 
     for key, value in payload.items():
         setattr(transaction, key, value)

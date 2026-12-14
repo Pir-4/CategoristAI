@@ -29,7 +29,7 @@ async def test_a_category_owned_by_someone_else_cannot_be_attached(
     """The authorisation hole: a foreign category_id must not be attachable.
 
     A foreign key only proves the category exists *somewhere*, so without the
-    `user_id` predicate in `get_category_by_id` this 422 becomes a 200 and one
+    `user_id` predicate in `owned_category` this 422 becomes a 200 and one
     user's transaction ends up filed under another user's category.
 
     The answer must also be identical to the one for a category that exists
