@@ -82,17 +82,11 @@ async def create_account(
     # which bank this is. The parser owns that list.
     known_products = products_for(data.institution)
     if data.product not in known_products:
-        error = UnknownAccountProductError(
+        raise UnknownAccountProductError(
             product=data.product,
             institution=str(data.institution),
             known_products=sorted(known_products),
         )
-        logger.warning(
-            "account.create.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
 
     # Both halves or neither: an amount with no date has nothing to anchor it
     # to, and a date with no amount anchors nothing. Checked here rather than
@@ -101,16 +95,10 @@ async def create_account(
     opening_amount = data.opening_balance
     opening_date = data.opening_balance_date
     if (opening_amount is None) != (opening_date is None):
-        error = IncompleteOpeningBalanceError(
+        raise IncompleteOpeningBalanceError(
             has_amount=opening_amount is not None,
             has_date=opening_date is not None,
         )
-        logger.warning(
-            "account.create.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
 
     new_account = Account(
         user_id=user.id,
@@ -146,13 +134,7 @@ async def create_account(
         await session.rollback()
         # The only constraint reachable here is (user_id, name): the user_id
         # FK is satisfied by the authenticated caller.
-        error = AccountNameAlreadyTakenError(name=data.name)
-        logger.warning(
-            "account.create.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error from ex
+        raise AccountNameAlreadyTakenError(name=data.name) from ex
 
     await session.refresh(new_account)
     logger.info(
@@ -202,13 +184,7 @@ async def update_account(
         await session.commit()
     except IntegrityError as ex:
         await session.rollback()
-        error = AccountNameAlreadyTakenError(name=payload.get("name"))
-        logger.warning(
-            "account.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error from ex
+        raise AccountNameAlreadyTakenError(name=payload.get("name")) from ex
 
     await session.refresh(account)
     logger.info(

@@ -132,14 +132,7 @@ async def create_draft(
     # needs in order to go and deal with it.
     existing = await _open_draft(session, account_id)
     if existing is not None:
-        error = DraftAlreadyOpenError(batch_id=str(existing.id))
-        logger.warning(
-            "upload.rejected",
-            reason="draft_already_open",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
+        raise DraftAlreadyOpenError(batch_id=str(existing.id))
 
     user_accounts = await owned_accounts(session, user)
     statement = read_statement(
@@ -161,15 +154,9 @@ async def create_draft(
         await session.rollback()
         # The only constraint on upload_batches is the partial unique index
         # that allows one draft per account: a concurrent upload won the race
-        # between the check above and this insert.
-        error = DraftAlreadyOpenError(account_id=str(account_id))
-        logger.warning(
-            "upload.rejected",
-            reason="draft_already_open_race",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error from ex
+        # between the check above and this insert. Which draft that is cannot
+        # be known from here, so the error names the account instead.
+        raise DraftAlreadyOpenError(account_id=str(account_id)) from ex
 
     # File order, not chain order: the Draft lists its rows and reports its
     # duplicates the way the owner's statement does. The chain order is for
@@ -187,6 +174,11 @@ async def create_draft(
     }
     view = await build_view(session, user, batch, account, row_locations)
     reading = view.reading
+    # One commit, last: the batch, its rows and the figures the owner is
+    # shown exist together or not at all. Committing earlier would leave a
+    # Draft behind whenever reading it failed - and an open Draft blocks the
+    # next upload to the account until somebody discards it by hand.
+    await session.commit()
 
     counters = UploadCounters(
         total_rows=statement.total_rows,
@@ -250,21 +242,10 @@ async def read_batch(
     return view
 
 
-def _require_draft(batch: UploadBatch, action: str) -> None:
-    """Confirming and discarding both need a batch that is still a draft.
-
-    `action` is carried into the log line because this fires from two
-    different flows and "which one" is the first thing you want to know.
-    """
+def _require_draft(batch: UploadBatch) -> None:
+    """Confirming and discarding both need a batch that is still a draft."""
     if batch.status is not BatchStatus.DRAFT:
-        error = BatchAlreadyConfirmedError(batch_id=str(batch.id))
-        logger.warning(
-            "batch.rejected",
-            action=action,
-            status=str(batch.status),
-            **error.log_fields(),
-        )
-        raise error
+        raise BatchAlreadyConfirmedError(batch_id=str(batch.id))
 
 
 async def confirm_draft(
@@ -291,7 +272,7 @@ async def confirm_draft(
         reported_available=str(reported_available),
     )
     batch = await owned_batch(session, user, batch_id)
-    _require_draft(batch, action="confirm")
+    _require_draft(batch)
     account = await owned_account(session, user, batch.account_id)
 
     view = await build_view(session, user, batch, account)
@@ -344,7 +325,7 @@ async def discard_draft(
     started = time.perf_counter()
     logger.info("batch.discard.started", batch_id=str(batch_id))
     batch = await owned_batch(session, user, batch_id)
-    _require_draft(batch, action="discard")
+    _require_draft(batch)
 
     # DML returns a CursorResult at runtime; AsyncSession.execute is typed
     # as the generic Result, which has no rowcount.

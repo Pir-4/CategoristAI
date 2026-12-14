@@ -1,9 +1,7 @@
 import re
 from datetime import datetime
 from decimal import Decimal
-from typing import ClassVar
 
-import structlog
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core import BankState, SkipReason, TransactionType
@@ -11,18 +9,14 @@ from app.core.exceptions import (
     DescriptionRuleMissingError,
     SavingAmountMissingError,
     StatementCurrencyMismatchError,
-    UnexpectedRowModelError,
-    UnknownCsvFormatError,
     UnknownRowStateError,
     UnknownSavingOperationError,
     UnknownTransactionTypeError,
 )
 from app.models import Transaction
 
-from .base import InstitutionParserBase
+from .base import StatementFormat
 from .rows import CsvRow
-
-logger = structlog.get_logger(__name__)
 
 MERCHANT_MAX_LENGTH = 150
 
@@ -60,13 +54,6 @@ def accept_decimal_comma(value: object) -> object:
     return value
 
 
-class RevolutRow(BaseModel):
-    @classmethod
-    def matches(cls, header: list[str]) -> bool:
-        aliases = {f.alias for f in cls.model_fields.values() if f.alias}
-        return aliases.issubset(set(header))
-
-
 class RevolutRowRouting(BaseModel):
     """The four columns that decide whether a row is imported at all.
 
@@ -86,7 +73,7 @@ class RevolutRowRouting(BaseModel):
     state: str = Field(alias="State")
 
 
-class RevolutAccountRow(RevolutRow):
+class RevolutAccountRow(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     transaction_type: str = Field(alias="Type")
@@ -123,7 +110,7 @@ class RevolutAccountRow(RevolutRow):
         return accept_decimal_comma(v) or None
 
 
-class RevolutSavingRow(RevolutRow):
+class RevolutSavingRow(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     date: datetime = Field(alias="Date")
@@ -153,35 +140,18 @@ class RevolutSavingRow(RevolutRow):
         return re.sub(r"[^\d.]", "", v)
 
 
-class RevolutParser(InstitutionParserBase):
-    # Spelled exactly as the export spells them: the product filter is a
-    # literal comparison against the file's own column.
-    PRODUCTS: ClassVar[frozenset[str]] = frozenset({"Current", "Savings"})
+PRODUCTS: frozenset[str] = frozenset({"Current", "Savings"})
+"""The containers Revolut exports, spelled exactly as the export spells them:
+the product filter is a literal comparison against the file's own column."""
 
-    ROW_MODELS: ClassVar[tuple[type[RevolutRow], ...]] = (
-        RevolutAccountRow,
-        RevolutSavingRow,
-    )
 
-    def detect_format(self, header: list[str]) -> type[RevolutRow]:
-        for model in self.ROW_MODELS:
-            if model.matches(header):
-                logger.debug("csv.format.detected", row_format=model.__name__)
-                return model
-        raise UnknownCsvFormatError(
-            headers=header,
-            known_formats=[m.__name__ for m in self.ROW_MODELS],
-        )
+class RevolutAccountFormat(StatementFormat):
+    """The account export: every Product of the account in one file, with a
+    State and a running Balance per row."""
 
-    def parse_row(self, row: CsvRow) -> Transaction:
-        return self.map_to_transaction(self.row_model(**row.data))
+    ROW_MODEL = RevolutAccountRow
 
-    def check_to_skip_tr(self, row: CsvRow) -> SkipReason | None:
-        if self.row_model is not RevolutAccountRow:
-            # A savings export is one vault's own file: it has neither a
-            # Product column to filter on nor a State column to read.
-            return None
-
+    def skip_reason(self, row: CsvRow) -> SkipReason | None:
         typed = RevolutRowRouting.model_validate(dict(row.data))
 
         # Product first, and before anything else that could fail. A row of
@@ -197,19 +167,14 @@ class RevolutParser(InstitutionParserBase):
             # File level: an account holds one currency, so a surviving row
             # in another one means this file belongs to a different account.
             # Importing the rest would build a chain out of two currencies.
-            error = StatementCurrencyMismatchError(
+            # The row travels in the error's context, so the one log line
+            # the handler writes still says which row it was.
+            raise StatementCurrencyMismatchError(
                 row_number=row.number,
                 line_number=row.line,
                 statement_currency=currency,
                 account_currency=str(self.account.currency),
             )
-            # Logged here, where the row is still in hand. The outer handler
-            # sees only the exception and could not say which row it was.
-            # row_number and line_number ride in on log_fields(): they are
-            # already in the error's context, and passing them again here is
-            # a duplicate keyword, not a belt and braces.
-            logger.warning("csv.file.rejected", **error.log_fields())
-            raise error
 
         state = typed.state
         if not state or state in COMPLETED_STATES:
@@ -223,18 +188,11 @@ class RevolutParser(InstitutionParserBase):
 
         raise UnknownRowStateError(state=state, row_type=typed.transaction_type)
 
-    def map_to_transaction(self, tr: RevolutRow) -> Transaction:
-        if isinstance(tr, RevolutAccountRow):
-            return self.map_account_to_transaction(tr)
-        if isinstance(tr, RevolutSavingRow):
-            return self.map_saving_acc_to_transaction(tr)
-
-        raise UnexpectedRowModelError(model=type(tr).__name__)
-
-    def map_account_to_transaction(self, tr: RevolutAccountRow) -> Transaction:
-        transaction_type = self.get_transaction_type(tr)
-        description = self.edit_description(transaction_type, tr.description)
-        bank_state = self.get_bank_state(tr.state)
+    def to_transaction(self, row: CsvRow) -> Transaction:
+        tr = RevolutAccountRow.model_validate(dict(row.data))
+        transaction_type = _transaction_type(tr)
+        description = _merchant(transaction_type, tr.description)
+        bank_state = _bank_state(tr.state)
         return Transaction(
             start_date=tr.start_date,
             completed_date=tr.completed_date or tr.start_date,
@@ -252,17 +210,26 @@ class RevolutParser(InstitutionParserBase):
             ),
         )
 
-    def map_saving_acc_to_transaction(
-        self, tr: RevolutSavingRow
-    ) -> Transaction:
-        transaction_type = self.get_saving_transaction_type(tr)
-        amount = self.get_amount_saving_transaction(tr)
+
+class RevolutSavingFormat(StatementFormat):
+    """A savings vault's own export: one vault per file, so it has neither a
+    Product column to filter on nor a State column to read."""
+
+    ROW_MODEL = RevolutSavingRow
+
+    def skip_reason(self, row: CsvRow) -> SkipReason | None:
+        return None
+
+    def to_transaction(self, row: CsvRow) -> Transaction:
+        tr = RevolutSavingRow.model_validate(dict(row.data))
+        transaction_type = _saving_transaction_type(tr)
+        amount = _saving_amount(tr)
         return Transaction(
             start_date=tr.date,
             completed_date=tr.date,
             amount=amount,
             # Explicit: the column default only applies at INSERT, so leaving
-            # this None would put the string "None" into the dedup hash.
+            # this None would break the identity of an unsaved row.
             fee=Decimal(0),
             transaction_type=transaction_type,
             merchant=tr.description[:MERCHANT_MAX_LENGTH],
@@ -275,92 +242,90 @@ class RevolutParser(InstitutionParserBase):
             reported_balance=None,
         )
 
-    def get_transaction_type(self, in_tr: RevolutAccountRow) -> TransactionType:
-        if in_tr.transaction_type == "Transfer":
-            # Both ends must be Accounts the user tracks (ADR-0004). The
-            # other end is recognised by any name it goes by; the upload
-            # account itself is never the other end, so its own alias in its
-            # own row - its owner's name, say - stays a transfer to a person.
-            if any(
-                name in in_tr.description
-                for account in self.accounts
-                if account is not self.account
-                for name in (account.institution_acc_name, *account.aliases)
-            ):
-                return TransactionType.INTERNAL_TRANSFER
-            return TransactionType.EXTERNAL_TRANSFER
-        if in_tr.transaction_type == "Charge":
-            return TransactionType.EXPENSE
-        if in_tr.amount > 0:
-            return TransactionType.INCOME
-        if in_tr.amount < 0:
-            return TransactionType.EXPENSE
 
-        raise UnknownTransactionTypeError(
-            raw_type=in_tr.transaction_type, amount=str(in_tr.amount)
+FORMATS: tuple[type[StatementFormat], ...] = (
+    RevolutAccountFormat,
+    RevolutSavingFormat,
+)
+
+
+def _transaction_type(tr: RevolutAccountRow) -> TransactionType:
+    if tr.transaction_type == "Transfer":
+        # External until proven otherwise: whether the other end is one of
+        # the owner's Accounts is decided by the statement reader, which
+        # knows them all (ADR-0004).
+        return TransactionType.EXTERNAL_TRANSFER
+    if tr.transaction_type == "Charge":
+        return TransactionType.EXPENSE
+    if tr.amount > 0:
+        return TransactionType.INCOME
+    if tr.amount < 0:
+        return TransactionType.EXPENSE
+
+    raise UnknownTransactionTypeError(
+        raw_type=tr.transaction_type, amount=str(tr.amount)
+    )
+
+
+def _bank_state(state: str) -> BankState:
+    bank_state = BANK_STATES.get(state)
+    if bank_state is None:
+        # Unreachable via parse_rows(): skip_reason rejects every state that
+        # is not in this map before a row is ever mapped. Kept as a guard
+        # rather than a silent default, so that adding a state to
+        # COMPLETED_STATES and forgetting it here fails loudly.
+        raise UnknownRowStateError(state=state)
+    return bank_state
+
+
+def _saving_transaction_type(tr: RevolutSavingRow) -> TransactionType:
+    if tr.description == "Gross Interest":
+        return TransactionType.INTEREST
+    if tr.description in ("Withdrawal", "Deposit"):
+        return TransactionType.INTERNAL_TRANSFER
+    raise UnknownSavingOperationError(description=tr.description)
+
+
+def _saving_amount(tr: RevolutSavingRow) -> Decimal:
+    if tr.description in ("Gross Interest", "Deposit"):
+        if tr.money_in is None:
+            raise SavingAmountMissingError(
+                description=tr.description, column="Money in"
+            )
+        return tr.money_in
+    if tr.description == "Withdrawal":
+        if tr.money_out is None:
+            raise SavingAmountMissingError(
+                description=tr.description, column="Money out"
+            )
+        return -1 * tr.money_out
+    raise UnknownSavingOperationError(description=tr.description)
+
+
+def _merchant(tr_type: TransactionType, description: str) -> str:
+    """The description with the bank's own prefix cut off."""
+    if tr_type == TransactionType.EXPENSE:
+        return description
+
+    if tr_type == TransactionType.INCOME:
+        return re.sub(
+            r"^Payment\s+(From)\s+",
+            "",
+            description,
+            flags=re.IGNORECASE,
         )
 
-    @staticmethod
-    def get_bank_state(state: str) -> BankState:
-        bank_state = BANK_STATES.get(state)
-        if bank_state is None:
-            # Unreachable via parse(): check_to_skip_tr rejects every state
-            # that is not in this map before a row is ever mapped. Kept as a
-            # guard rather than a silent default, so that adding a state to
-            # COMPLETED_STATES and forgetting it here fails loudly.
-            raise UnknownRowStateError(state=state)
-        return bank_state
-
-    @staticmethod
-    def get_saving_transaction_type(
-        in_tr: RevolutSavingRow,
-    ) -> TransactionType:
-        if in_tr.description == "Gross Interest":
-            return TransactionType.INTEREST
-        if in_tr.description in ("Withdrawal", "Deposit"):
-            return TransactionType.INTERNAL_TRANSFER
-        raise UnknownSavingOperationError(description=in_tr.description)
-
-    @staticmethod
-    def get_amount_saving_transaction(in_tr: RevolutSavingRow) -> Decimal:
-        if in_tr.description in ("Gross Interest", "Deposit"):
-            if in_tr.money_in is None:
-                raise SavingAmountMissingError(
-                    description=in_tr.description, column="Money in"
-                )
-            return in_tr.money_in
-        if in_tr.description == "Withdrawal":
-            if in_tr.money_out is None:
-                raise SavingAmountMissingError(
-                    description=in_tr.description, column="Money out"
-                )
-            return -1 * in_tr.money_out
-        raise UnknownSavingOperationError(description=in_tr.description)
-
-    @staticmethod
-    def edit_description(tr_type: TransactionType, description: str) -> str:
-        if tr_type == TransactionType.EXPENSE:
-            return description
-
-        if tr_type == TransactionType.INCOME:
-            return re.sub(
-                r"^Payment\s+(From)\s+",
-                "",
-                description,
-                flags=re.IGNORECASE,
-            )
-
-        if tr_type in (
-            TransactionType.INTERNAL_TRANSFER,
-            TransactionType.EXTERNAL_TRANSFER,
-        ):
-            return re.sub(
-                r"^(Transfer\s+)?(To|From)\s+",
-                "",
-                description,
-                flags=re.IGNORECASE,
-            )
-
-        raise DescriptionRuleMissingError(
-            transaction_type=str(tr_type), description=description
+    if tr_type in (
+        TransactionType.INTERNAL_TRANSFER,
+        TransactionType.EXTERNAL_TRANSFER,
+    ):
+        return re.sub(
+            r"^(Transfer\s+)?(To|From)\s+",
+            "",
+            description,
+            flags=re.IGNORECASE,
         )
+
+    raise DescriptionRuleMissingError(
+        transaction_type=str(tr_type), description=description
+    )

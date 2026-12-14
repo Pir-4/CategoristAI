@@ -1,11 +1,12 @@
-from .base import InstitutionParserBase
-from .factory import get_parser, products_for
+from .base import StatementFormat, parse_rows
+from .factory import parse_statement, products_for
 from .rows import CsvRow, ParsedCsv, ParsedTransaction, ParseOutcome
 
 __all__ = [
-    "get_parser",
+    "parse_statement",
     "products_for",
-    "InstitutionParserBase",
+    "StatementFormat",
+    "parse_rows",
     "CsvRow",
     "ParsedCsv",
     "ParsedTransaction",

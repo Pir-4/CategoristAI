@@ -1,13 +1,18 @@
-"""Revolut parser behaviour. No database, no mocks — the parser turns rows
-into unsaved model objects, which needs neither."""
+"""Revolut row behaviour. No database, no mocks — a statement turns into
+unsaved model objects, which needs neither.
+
+Every case goes through `read_statement`, the seam an upload reads a file
+through, as a one-row file: whether a transfer is internal is decided there,
+after the row is parsed, so the parser alone cannot answer a case."""
 
 import pytest
 
-from app.core import SkipReason
+from app.core import Institution, SkipReason
 from app.core.exceptions import AppError, UnknownCsvFormatError
 from app.models import Account
-from app.services.institution_parser.revolut import RevolutParser
-from app.services.institution_parser.rows import CsvRow
+from app.services.institution_parser import CsvRow, parse_rows
+from app.services.institution_parser.revolut import RevolutAccountFormat
+from app.services.statement_reader import Statement, read_statement
 from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
@@ -18,6 +23,7 @@ from tests.test_data.revolut_cases import (
     TARGET_CURRENCY,
     TARGET_PRODUCT,
     UNKNOWN_HEADER,
+    UNKNOWN_ROWS,
     UPLOAD_ACCOUNT,
     Failed,
     Parsed,
@@ -25,6 +31,7 @@ from tests.test_data.revolut_cases import (
     Skipped,
     TrackedAccount,
     account_row,
+    to_csv_bytes,
 )
 
 
@@ -32,6 +39,7 @@ def _account(tracked: TrackedAccount) -> Account:
     """A real, unsaved Account. Needs no database, so a stub would only be a
     second thing to keep in step with the model."""
     return Account(
+        institution=Institution.REVOLUT,
         institution_acc_name=tracked.institution_acc_name,
         aliases=list(tracked.aliases),
         product=TARGET_PRODUCT,
@@ -39,20 +47,23 @@ def _account(tracked: TrackedAccount) -> Account:
     )
 
 
-def _parser(
+def _read(
+    header: list[str],
+    rows: list[dict[str, str]],
     other_accounts: tuple[TrackedAccount, ...] = OTHER_ACCOUNTS,
-) -> RevolutParser:
-    """A parser for the upload account, given all of the user's Accounts -
-    the upload account among them, as the upload flow passes them."""
+) -> Statement:
+    """Read rows as one statement into the upload account, given all of the
+    user's Accounts - the upload account among them, as the upload flow
+    passes them."""
     account = _account(UPLOAD_ACCOUNT)
     others = [_account(tracked) for tracked in other_accounts]
-    return RevolutParser(account, [account, *others])
+    return read_statement(
+        to_csv_bytes(header, rows), account, [account, *others]
+    )
 
 
-def _parse_one(case: RevolutCase, header: list[str]):
-    parser = _parser(case.other_accounts)
-    parser.prepare(header)
-    return parser.parse([CsvRow(number=1, line=2, data=case.row)])
+def _parse_one(case: RevolutCase, header: list[str]) -> Statement:
+    return _read(header, [case.row], case.other_accounts)
 
 
 def _assert_case(case: RevolutCase, header: list[str]) -> None:
@@ -116,16 +127,9 @@ def test_foreign_currency_rejects_whole_file():
     together, and the account holds exactly one.
     """
     case = FOREIGN_CURRENCY_CASE
-    parser = _parser()
-    parser.prepare(ACCOUNT_HEADER)
 
     with pytest.raises(AppError) as excinfo:
-        parser.parse(
-            [
-                CsvRow(number=1, line=2, data=account_row()),
-                CsvRow(number=2, line=3, data=case.row),
-            ]
-        )
+        _read(ACCOUNT_HEADER, [account_row(), case.row])
 
     error = excinfo.value
     assert isinstance(case.expect, Failed)
@@ -137,32 +141,28 @@ def test_foreign_currency_rejects_whole_file():
 
 def test_unknown_header_rejects_whole_file():
     """An unrecognised file fails once, not once per row."""
-    parser = _parser()
-
     with pytest.raises(UnknownCsvFormatError) as excinfo:
-        parser.prepare(UNKNOWN_HEADER)
+        _read(UNKNOWN_HEADER, UNKNOWN_ROWS)
 
     assert excinfo.value.context["headers"] == UNKNOWN_HEADER
 
 
-def test_parser_bug_becomes_internal_error_without_aborting():
-    """A crash inside the parser must be reported as an internal error for
+def test_a_format_bug_becomes_internal_error_without_aborting():
+    """A crash inside a format must be reported as an internal error for
     that row, keep its traceback, and leave the other rows importable."""
 
-    class BuggyParser(RevolutParser):
-        def check_to_skip_tr(self, row):
+    class BuggyFormat(RevolutAccountFormat):
+        def skip_reason(self, row):
             return row.data["NoSuchColumn"]  # deliberate KeyError
 
-    account = _account(UPLOAD_ACCOUNT)
-    parser = BuggyParser(account, [account])
-    parser.prepare(ACCOUNT_HEADER)
     good_row = account_row()
 
-    outcome = parser.parse(
+    outcome = parse_rows(
+        BuggyFormat(_account(UPLOAD_ACCOUNT)),
         [
             CsvRow(number=1, line=2, data=good_row),
             CsvRow(number=2, line=3, data=good_row),
-        ]
+        ],
     )
 
     assert len(outcome.failed) == 2

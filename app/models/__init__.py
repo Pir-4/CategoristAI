@@ -1,6 +1,7 @@
 from .base import BaseModel
 from .token import RefreshToken
 from .transaction import (
+    TRANSACTION_IDENTITY,
     Account,
     Category,
     Reconciliation,
@@ -18,4 +19,5 @@ __all__ = [
     "Account",
     "UploadBatch",
     "Reconciliation",
+    "TRANSACTION_IDENTITY",
 ]

@@ -3,7 +3,6 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +10,6 @@ from app.core import ErrorCode, elapsed_ms
 from app.core.exceptions import (
     AppError,
     CategoryNotFoundError,
-    DuplicateIdentityInBatchError,
     DuplicateTransactionError,
     TransactionCategoryNotFoundError,
     TransactionPersistError,
@@ -25,13 +23,7 @@ from app.services.ownership import (
     owned_transaction,
     owned_transactions,
 )
-from app.services.statement_reader import identity_key
-
-
-def full_identity_key(transaction: Transaction) -> tuple:
-    """The identity columns plus occurrence — mirrors the unique constraint."""
-    return (*identity_key(transaction), transaction.occurrence)
-
+from app.services.transaction_identity import split_duplicates
 
 logger = structlog.get_logger(__name__)
 
@@ -105,15 +97,9 @@ async def update_transaction(
         except CategoryNotFoundError as ex:
             # Not a 404: the path named a transaction that exists. What is
             # wrong is a reference in the body, and the client is told so.
-            error = TransactionCategoryNotFoundError(
+            raise TransactionCategoryNotFoundError(
                 category_id=str(category_id)
-            )
-            log.warning(
-                "transaction.update.rejected",
-                duration_ms=elapsed_ms(started),
-                **error.log_fields(),
-            )
-            raise error from ex
+            ) from ex
 
     for key, value in payload.items():
         setattr(transaction, key, value)
@@ -133,8 +119,7 @@ async def update_transaction(
             )
         elif state == _UNIQUE_VIOLATION:
             # Editing the merchant can collide with the transaction identity
-            # constraint (account_id, start_date, merchant, amount, fee,
-            # occurrence).
+            # constraint (TRANSACTION_IDENTITY).
             conflict = DuplicateTransactionError(fields=changed_fields)
         else:
             # An unknown constraint: we cannot say what the user did
@@ -149,11 +134,6 @@ async def update_transaction(
                 sqlstate=state,
             )
             raise
-        log.warning(
-            "transaction.update.rejected",
-            duration_ms=elapsed_ms(started),
-            **conflict.log_fields(),
-        )
         raise conflict from ex
 
     await session.refresh(transaction)
@@ -172,12 +152,10 @@ async def save_transactions(
     parsed: list[ParsedTransaction],
     batch: UploadBatch,
 ) -> SaveReport:
-    """Persist the parsed rows into a batch, skipping ones already stored.
+    """Add the parsed rows to a batch, skipping ones already stored.
 
-    The duplicate check runs against every row of the account, which includes
-    the rows of an open draft - they are ordinary rows whose batch simply has
-    not been confirmed yet. That is what stops uploading the same file twice
-    from stacking two copies.
+    Flushed, not committed: the batch and its rows are one unit, and the
+    Draft lifecycle that owns the batch decides when that unit is committed.
     """
     started = time.perf_counter()
     logger.debug(
@@ -186,65 +164,32 @@ async def save_transactions(
         batch_id=str(batch.id),
     )
 
-    by_identity: dict[tuple, ParsedTransaction] = {}
-    for item in parsed:
-        key = full_identity_key(item.transaction)
-        existing = by_identity.get(key)
-        if existing is not None:
-            # Occurrence numbering makes this impossible; if it fires, the
-            # numbering in read_statement is broken, not the user's file.
-            raise DuplicateIdentityInBatchError(
-                row_a=existing.row.number, row_b=item.row.number
+    split = await split_duplicates(session, parsed)
+    report = SaveReport(
+        saved=[item.transaction for item in split.new],
+        duplicates=[
+            UploadIssue(
+                row_number=item.row.number,
+                line_number=item.row.line,
+                code=ErrorCode.DUPLICATE_TRANSACTION,
+                message="Transaction already imported",
             )
-        by_identity[key] = item
-
-    identity_columns = (
-        Transaction.account_id,
-        Transaction.start_date,
-        Transaction.merchant,
-        Transaction.amount,
-        Transaction.fee,
-        Transaction.occurrence,
+            for item in split.duplicates
+        ],
     )
-    result = await session.execute(
-        select(*identity_columns).where(
-            tuple_(*identity_columns).in_(by_identity.keys())
-        )
-    )
-    existing_keys = {tuple(row) for row in result.all()}
-    logger.debug(
-        "transactions.dedup.checked",
-        candidates=len(by_identity),
-        existing=len(existing_keys),
-    )
+    for transaction in report.saved:
+        transaction.batch_id = batch.id
 
-    report = SaveReport()
-    new_transactions: list[Transaction] = []
-    for key, item in by_identity.items():
-        if key in existing_keys:
-            report.duplicates.append(
-                UploadIssue(
-                    row_number=item.row.number,
-                    line_number=item.row.line,
-                    code=ErrorCode.DUPLICATE_TRANSACTION,
-                    message="Transaction already imported",
-                )
-            )
-            continue
-        item.transaction.batch_id = batch.id
-        new_transactions.append(item.transaction)
-
-    session.add_all(new_transactions)
+    session.add_all(report.saved)
     try:
-        await session.commit()
+        await session.flush()
     except SQLAlchemyError as ex:
         await session.rollback()
         logger.exception(
-            "transactions.persist_failed", batch_size=len(new_transactions)
+            "transactions.persist_failed", batch_size=len(report.saved)
         )
-        raise TransactionPersistError(batch_size=len(new_transactions)) from ex
+        raise TransactionPersistError(batch_size=len(report.saved)) from ex
 
-    report.saved = new_transactions
     logger.info(
         "transactions.saved",
         saved=len(report.saved),

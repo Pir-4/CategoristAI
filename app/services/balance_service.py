@@ -185,16 +185,10 @@ async def get_total_balance(
 
     currencies = {balance.currency for balance in balances}
     if len(currencies) > 1:
-        error = BalanceCurrencyMismatchError(
+        raise BalanceCurrencyMismatchError(
             currencies=sorted(str(currency) for currency in currencies),
             account_ids=[str(account_id) for account_id in unique_ids],
         )
-        logger.warning(
-            "balance.total.rejected",
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
 
     dates = [
         balance.figures.computed_through

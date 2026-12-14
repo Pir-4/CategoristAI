@@ -39,13 +39,12 @@ things that happened:
 ```
 app.startup            upload.received        csv.row.parsed
 app.shutdown           upload.drafted         csv.row.skipped
-http.request.finished  upload.rejected        csv.row.failed
+http.request.finished  account.get            csv.row.failed
 http.app_error         csv.read.done          csv.row.crashed
-parser.selected        csv.parse.done         transactions.saved
-csv.format.detected    csv.file.rejected      balance.computed
+batch.get              csv.parse.done         transactions.saved
+csv.format.detected    batch.read             balance.computed
 batch.confirm.started  batch.confirmed        balance.total.computed
-batch.discard.started  batch.discarded        balance.total.rejected
-batch.read             batch.rejected         reconciliations.listed
+batch.discard.started  batch.discarded        reconciliations.listed
 ```
 
 Group by prefix so `grep "csv.row."` gives you the per-row story and
@@ -318,13 +317,40 @@ The catch-all `Exception` handler returns a fixed generic message and **never**
 the exception text — a database error can carry SQL. The `request_id` is the
 bridge: the user quotes it, you grep the traceback.
 
+### A refusal is logged once, by the handler
+
+A typed refusal — a 4xx `AppError` — is written to the log by the `AppError`
+handler, as `http.app_error` with the error's code and context. The raise site
+does **not** log it as well: `raise` is the whole of it.
+
+```python
+# Wrong: one refusal, two warnings, and a counter that doubles.
+error = AccountNameAlreadyTakenError(name=data.name)
+logger.warning("account.create.rejected", **error.log_fields())
+raise error
+
+# Right: the handler logs it, with everything in the context.
+raise AccountNameAlreadyTakenError(name=data.name) from ex
+```
+
+So whatever identifies the input — the row number, the id, the conflicting
+value — goes into the error's **context**: it is what the handler logs and
+what the client is told. `duration_ms` is on `http.request.finished`, and the
+path and method are bound to every line of the request, so a refusal that
+fires from two endpoints needs no field of its own to say which.
+
+**The exception is authentication.** Its reason — expired, unknown user, bad
+password — must not reach the client (§3), and the context does. So an auth
+refusal logs `auth.*.rejected` with its `reason` at the raise site and raises
+an error whose context says nothing.
+
 ---
 
 ## 6. The three-tier `except`
 
 The most important pattern in the codebase. Use it wherever a loop processes
-user-supplied items (`InstitutionParserBase.parse` is the reference
-implementation).
+user-supplied items (`parse_rows` in `app/services/institution_parser/base.py`
+is the reference implementation).
 
 ```python
 for row in rows:
@@ -454,7 +480,8 @@ writing every line to a Pi's SD card wears it out).
 4. Summary at the end → `info`, or `warning` if anything failed. Include
    counters and `duration_ms`.
 5. Every failure path → a typed exception from `app/core/exceptions.py` with a
-   specific reason in `context`.
+   specific reason in `context`. A refusal is raised, not logged as well:
+   the handler writes it (§5). Only an auth refusal logs at the raise site.
 6. Loop over user data → the three-tier `except` (§6).
 7. Anything identifying the input (row number, filename, id) → in the fields.
 8. Every field re-read against §3: no credential, no token, no hash. A secret is
@@ -464,7 +491,7 @@ writing every line to a Pi's SD card wears it out).
    a story. For ingestion it is:
    ```
    upload.received → account.get → accounts.listed → csv.read.done
-   → parser.selected → csv.format.detected → csv.parse.done
+   → csv.format.detected → csv.parse.done
    → transactions.save.started → transactions.dedup.checked
    → transactions.saved → upload.drafted → http.request.finished
    ```
@@ -475,10 +502,10 @@ writing every line to a Pi's SD card wears it out).
    batch.confirm.started → account.get → batch.confirmed
    batch.discard.started → batch.discarded
    ```
-   The refusals on those paths are `upload.rejected` (a second upload while a
-   draft is open) and `batch.rejected` (confirming or discarding something
-   that is already history); both carry a `reason`/`action` field, because
-   each fires from more than one place.
+   A refusal on those paths is not a line of its own but `http.app_error`
+   (§5): `draft_already_open` for a second upload while a draft is open,
+   `batch_already_confirmed` for confirming or discarding something that is
+   already history.
 
 ---
 
@@ -501,3 +528,4 @@ Each of these was a real bug in this repo.
 | `token[:8] + "..."` to trace a token | JWT prefixes are identical per issuer — leaks material, correlates nothing | `token_fp=fingerprint(token)` |
 | Masking a password as `pa****rd` | Passwords are low-entropy; ends plus length are a hint, not redaction | Do not log it at all |
 | Distinct codes for "no such user" and "wrong password" | Turns the endpoint into an enumeration oracle | One generic 401; keep the reason in the log |
+| `logger.warning("x.rejected", **error.log_fields())` before `raise error` | The handler logs the same refusal again: two warnings for one 4xx | `raise`; the handler logs it once (§5). Auth is the exception |

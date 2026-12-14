@@ -181,6 +181,22 @@ class Reconciliation(BaseModel):
     )
 
 
+TRANSACTION_IDENTITY = (
+    "account_id",
+    "start_date",
+    "merchant",
+    "amount",
+    "fee",
+    "occurrence",
+)
+"""The columns that decide whether two rows are the same Transaction.
+
+Written once: the unique constraint below, the occurrence numbering of a
+statement and the duplicate check of an upload are all built from it, so the
+rule cannot drift between them.
+"""
+
+
 class Transaction(BaseModel):
     """A single imported transaction.
 
@@ -193,16 +209,7 @@ class Transaction(BaseModel):
     """
 
     __tablename__ = "transactions"
-    __table_args__ = (
-        UniqueConstraint(
-            "account_id",
-            "start_date",
-            "merchant",
-            "amount",
-            "fee",
-            "occurrence",
-        ),
-    )
+    __table_args__ = (UniqueConstraint(*TRANSACTION_IDENTITY),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
 

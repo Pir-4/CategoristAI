@@ -35,7 +35,7 @@ from app.core import BankState, Currency, Institution, setup_logging
 from app.models import Account, Transaction
 from app.services.balance_calculator import read_chain
 from app.services.csv_service import split_csv
-from app.services.institution_parser.revolut import RevolutAccountRow
+from app.services.institution_parser.revolut import RevolutAccountFormat
 from app.services.statement_reader import read_statement
 
 PRIVATE_DIR = Path(__file__).resolve().parents[1] / "test_data" / "private"
@@ -82,7 +82,7 @@ def _personal_chain(index: int) -> list[Transaction]:
     __tracebackhide__ = True
     content = STATEMENTS[index].read_bytes()
     csv = split_csv(content, filename=None)
-    if not RevolutAccountRow.matches(csv.header):
+    if not RevolutAccountFormat.matches(csv.header):
         pytest.skip("a savings export: the bank prints no chain to check")
 
     currency = next(

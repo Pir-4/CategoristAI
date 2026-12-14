@@ -176,10 +176,6 @@ class DuplicateIdentityInBatchError(InvariantError):
     message = "Two rows in one batch resolve to the same transaction identity"
 
 
-class UnexpectedRowModelError(InvariantError):
-    message = "Parsed row model has no mapping to a Transaction"
-
-
 # --------------------------------------------------------------------------
 # Authentication / authorisation
 # --------------------------------------------------------------------------
