@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 import structlog
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +27,8 @@ from app.services import reimbursement_service
 from app.services.category_service import usable_category
 from app.services.institution_parser import ParsedTransaction
 from app.services.ownership import (
+    owned_account,
+    owned_category,
     owned_transaction,
     owned_transactions,
 )
@@ -61,10 +64,50 @@ class SaveReport:
 async def get_transactions(
     session: AsyncSession,
     user: User,
+    *,
+    uncategorised: bool = False,
+    account_id: UUID | None = None,
+    category_id: UUID | None = None,
 ) -> list[Transaction]:
-    result = await session.execute(owned_transactions(user))
+    """This user's Transactions, narrowed when asked. An `account_id` or
+    `category_id` that is not the user's raises its typed not-found, as a
+    missing one does, rather than answering with an empty list that would
+    tell the two apart.
+
+    `uncategorised` keeps what still needs filing (spec: Transaction list):
+    a fileable type (`CATEGORISABLE_TYPES`), no Category, and not a transfer
+    of a settled Reimbursement. It is read from those facts, not from the
+    Status column that mirrors them: a write path that forgot to restatus
+    would otherwise hide a Transaction from the owner for good, and rows
+    whose Status was once written by hand would never come back.
+    """
+    query = owned_transactions(user)
+    if account_id is not None:
+        await owned_account(session, user, account_id)
+        query = query.where(Transaction.account_id == account_id)
+    if category_id is not None:
+        await owned_category(session, user, category_id)
+        query = query.where(Transaction.category_id == category_id)
+    if uncategorised:
+        query = query.where(
+            Transaction.transaction_type.in_(CATEGORISABLE_TYPES),
+            Transaction.category_id.is_(None),
+        )
+        settled = await reimbursement_service.settled_ids(session, user)
+        if settled:
+            query = query.where(
+                or_(
+                    Transaction.reimbursement_id.is_(None),
+                    Transaction.reimbursement_id.not_in(settled),
+                )
+            )
+    result = await session.execute(query)
     transactions = list(result.scalars().all())
-    logger.debug("transactions.listed", count=len(transactions))
+    logger.debug(
+        "transactions.listed",
+        count=len(transactions),
+        uncategorised=uncategorised,
+    )
     return transactions
 
 

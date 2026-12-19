@@ -15,6 +15,7 @@ The totals, the remainder and `settled` are never stored.
 """
 
 import time
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -296,6 +297,40 @@ async def list_reimbursements(
         views = [v for v in views if v.settlement.settled is settled]
     logger.debug("reimbursements.listed", count=len(views), settled=settled)
     return views
+
+
+async def settled_ids(session: AsyncSession, user: User) -> set[UUID]:
+    """The ids of this user's settled Reimbursements, for a query over
+    Transactions to leave their transfers out.
+
+    Settled is read by `settle`, from every transfer and purchase of each
+    group, as everywhere else: summing in SQL would be a second definition
+    of it. Two queries for all of the user's groups, which a household
+    counts in dozens.
+    """
+    groups = owned_reimbursements(user).with_only_columns(Reimbursement.id)
+    transfers: defaultdict[UUID, list[Decimal]] = defaultdict(list)
+    purchases: defaultdict[UUID, list[Decimal]] = defaultdict(list)
+    rows = await session.execute(
+        groups.add_columns(Transaction.amount).join(
+            Transaction, Transaction.reimbursement_id == Reimbursement.id
+        )
+    )
+    for reimbursement_id, amount in rows.tuples():
+        transfers[reimbursement_id].append(amount)
+    rows = await session.execute(
+        groups.add_columns(ReimbursedPurchase.amount).join(
+            ReimbursedPurchase,
+            ReimbursedPurchase.reimbursement_id == Reimbursement.id,
+        )
+    )
+    for reimbursement_id, amount in rows.tuples():
+        purchases[reimbursement_id].append(amount)
+    return {
+        reimbursement_id
+        for reimbursement_id, transfer_amounts in transfers.items()
+        if settle(transfer_amounts, purchases[reimbursement_id]).settled
+    }
 
 
 # --------------------------------------------------------------------------

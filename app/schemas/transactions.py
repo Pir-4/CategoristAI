@@ -23,6 +23,7 @@ class TransactionResponse(BaseModel):
     fee: Decimal
     merchant: str | None
     category_id: UUID | None
+    reimbursement_id: UUID | None
     # Two independent facts, returned side by side on purpose: `bank_state`
     # is what the money did, `status` is where we are in categorising it. A
     # reverted transaction can be categorised.

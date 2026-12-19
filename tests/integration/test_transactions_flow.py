@@ -7,11 +7,15 @@ in conftest): no endpoint creates either for a user other than the caller, and
 are pinned by their `code`, never by status alone.
 """
 
+from decimal import Decimal
+
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ErrorCode, TransactionStatus, TransactionType
 from tests.helpers import RegisteredUser
+from tests.test_data.ledger import SEED_AMOUNT
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -362,3 +366,194 @@ async def test_listing_transactions_returns_only_the_callers_own(
     listed = {row["id"] for row in response.json()}
     assert str(mine.id) in listed
     assert str(theirs.id) not in listed
+
+
+# What the uncategorised queue holds (spec: user stories 80-82): money that
+# crosses the edge of the Accounts (FILEABLE), with no Category, and not a
+# transfer whose Reimbursement is settled. `setup` names what is done to the
+# Transaction before the queue is read.
+QUEUE = [
+    # (id, transaction type, setup, queued)
+    *((f"unfiled_{t}", t, None, FILEABLE[t]) for t in TransactionType),
+    ("filed_is_done", TransactionType.EXPENSE, "filed", False),
+    # Before the Status followed the Category, a client could write
+    # CATEGORIZED over an empty Category; the queue reads the Category.
+    (
+        "marked_categorised_by_hand_without_a_category_still_needs_filing",
+        TransactionType.EXPENSE,
+        "marked_by_hand",
+        True,
+    ),
+    (
+        "transfer_of_an_unsettled_reimbursement_stays_in_view",
+        TransactionType.EXTERNAL_TRANSFER,
+        "open_group",
+        True,
+    ),
+    (
+        "transfer_of_a_settled_reimbursement_is_done",
+        TransactionType.EXTERNAL_TRANSFER,
+        "settled_group",
+        False,
+    ),
+]
+
+GROUPED = ("open_group", "settled_group")
+
+
+@pytest.mark.parametrize(
+    ("transaction_type", "setup", "queued"),
+    [pytest.param(*case[1:], id=case[0]) for case in QUEUE],
+)
+async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
+    client: AsyncClient,
+    session: AsyncSession,
+    register_user,
+    category_factory,
+    transaction_factory,
+    transaction_type: TransactionType,
+    setup: str | None,
+    queued: bool,
+):
+    """`?status=uncategorized` lists what is left to file, one Transaction
+    at a time: a fileable type, no Category, not in a settled Reimbursement.
+
+    Each case asks for the queue of the one Account its Transaction is on,
+    as the owner files one statement at a time; a listed row names the
+    Reimbursement it belongs to.
+    """
+    # Given one Transaction, alone on its Account, shaped by `setup`.
+    user: RegisteredUser = await register_user()
+    transaction = await transaction_factory(
+        user.user_id,
+        transaction_type=transaction_type,
+        amount=Decimal("-100.00") if setup in GROUPED else SEED_AMOUNT,
+    )
+    reimbursement_id = None
+    if setup == "filed":
+        category = await category_factory(user.user_id)
+        filed = await client.patch(
+            f"/transactions/{transaction.id}",
+            json={"category_id": str(category.id)},
+            headers=user.headers,
+        )
+        assert filed.status_code == 200, filed.text
+    elif setup == "marked_by_hand":
+        transaction.status = TransactionStatus.CATEGORIZED
+        await session.flush()
+    elif setup in GROUPED:
+        # 60.00 of the 100.00 accounted for, or a 30.00 top-up and 130.00
+        # of purchases. The top-up sits on another Account: settled is read
+        # from the whole group, not from the Account the queue is asked for.
+        category = await category_factory(user.user_id)
+        transfer_ids, purchase = [transaction.id], "60.00"
+        if setup == "settled_group":
+            top_up = await transaction_factory(
+                user.user_id,
+                transaction_type=TransactionType.EXTERNAL_TRANSFER,
+                amount=Decimal("-30.00"),
+            )
+            transfer_ids, purchase = [transaction.id, top_up.id], "130.00"
+        created = await client.post(
+            "/reimbursements",
+            json={"transfer_ids": [str(t) for t in transfer_ids]},
+            headers=user.headers,
+        )
+        assert created.status_code == 200, created.text
+        reimbursement_id = created.json()["id"]
+        bought = await client.post(
+            f"/reimbursements/{reimbursement_id}/purchases",
+            json={"amount": purchase, "category_id": str(category.id)},
+            headers=user.headers,
+        )
+        assert bought.status_code == 200, bought.text
+
+    # When I ask for that Account's uncategorised queue.
+    response = await client.get(
+        "/transactions",
+        params={
+            "status": str(TransactionStatus.UNCATEGORIZED),
+            "account_id": str(transaction.account_id),
+        },
+        headers=user.headers,
+    )
+
+    # Then it holds the Transaction exactly when it still needs filing.
+    assert response.status_code == 200, response.text
+    queue = [(row["id"], row["reimbursement_id"]) for row in response.json()]
+    expected = [(str(transaction.id), reimbursement_id)] if queued else []
+    assert queue == expected
+
+
+async def test_the_list_narrows_to_one_account_or_one_category_of_mine(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """`?account_id=` keeps one Account's Transactions, so a statement is
+    filed one at a time; `?category_id=` keeps what is filed under one
+    Category, for review.
+
+    Another user's Account or Category answers as a missing one, a 404, so
+    the filters cannot be used to probe for other people's ids.
+    """
+    # 1. Given an unfiled and a filed Transaction on one Account, and one
+    #    filed under the same Category on another Account.
+    user: RegisteredUser = await register_user()
+    other: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    unfiled = await transaction_factory(user.user_id)
+    filed_here = await transaction_factory(
+        user.user_id, account_id=unfiled.account_id
+    )
+    filed_elsewhere = await transaction_factory(user.user_id)
+    for transaction in (filed_here, filed_elsewhere):
+        filed = await client.patch(
+            f"/transactions/{transaction.id}",
+            json={"category_id": str(category.id)},
+            headers=user.headers,
+        )
+        assert filed.status_code == 200, filed.text
+
+    # 2. When the list is narrowed to the Account, then it holds that
+    #    Account's two.
+    by_account = await client.get(
+        "/transactions",
+        params={"account_id": str(unfiled.account_id)},
+        headers=user.headers,
+    )
+    assert by_account.status_code == 200, by_account.text
+    assert {row["id"] for row in by_account.json()} == {
+        str(unfiled.id),
+        str(filed_here.id),
+    }
+
+    # 3. When it is narrowed to the Category, then it holds the two filed
+    #    under it, from both Accounts.
+    by_category = await client.get(
+        "/transactions",
+        params={"category_id": str(category.id)},
+        headers=user.headers,
+    )
+    assert by_category.status_code == 200, by_category.text
+    assert {row["id"] for row in by_category.json()} == {
+        str(filed_here.id),
+        str(filed_elsewhere.id),
+    }
+
+    # 4. When it is narrowed to another user's Account or Category, then
+    #    each is not found, as a missing one is.
+    theirs = await transaction_factory(other.user_id)
+    their_category = await category_factory(other.user_id)
+    foreign_account = await client.get(
+        "/transactions",
+        params={"account_id": str(theirs.account_id)},
+        headers=user.headers,
+    )
+    foreign_category = await client.get(
+        "/transactions",
+        params={"category_id": str(their_category.id)},
+        headers=user.headers,
+    )
+    assert foreign_account.status_code == 404, foreign_account.text
+    assert foreign_account.json()["code"] == ErrorCode.ACCOUNT_NOT_FOUND
+    assert foreign_category.status_code == 404, foreign_category.text
+    assert foreign_category.json()["code"] == ErrorCode.CATEGORY_NOT_FOUND
