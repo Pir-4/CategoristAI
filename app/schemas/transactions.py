@@ -1,6 +1,5 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,6 +9,7 @@ from app.core import (
     TransactionStatus,
     TransactionType,
 )
+from app.schemas.partial_update import PartialUpdate
 
 
 class TransactionResponse(BaseModel):
@@ -34,7 +34,7 @@ class TransactionResponse(BaseModel):
     created_at: datetime
 
 
-class TransactionUpdate(BaseModel):
+class TransactionUpdate(PartialUpdate):
     """What the owner may correct on a transaction, draft or confirmed.
 
     A partial update: a field left out stays as it is. `null` means
@@ -73,13 +73,4 @@ class TransactionUpdate(BaseModel):
     amount: Decimal | None = None
     fee: Decimal | None = None
 
-    def changes(self) -> dict[str, Any]:
-        """The fields to write: those sent, minus a `null` on a field that
-        cannot hold one. Decided by what was sent (`model_fields_set`), not
-        by `exclude_none`, which cannot tell "clear it" from "leave it"."""
-        sent = self.model_dump(exclude_unset=True)
-        return {
-            key: value
-            for key, value in sent.items()
-            if value is not None or key == "category_id"
-        }
+    clearable = frozenset({"category_id"})

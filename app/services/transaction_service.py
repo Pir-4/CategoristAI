@@ -180,11 +180,12 @@ async def update_transaction(
         await _check_assignable(session, user, transaction, category_id)
 
     if transaction.reimbursement_id is not None:
-        # Before anything is written: refused if the new amount would leave
-        # the purchases above the transfers; otherwise every transfer of the
-        # group, this one included, gets its Status from the group as the
-        # edit leaves it. Run for any edit, not only an amount, so a
-        # `category_id: null` cannot knock a settled transfer's Status off.
+        # Before anything is written: refused if the new amount is not
+        # outgoing, or would leave the purchases above the transfers;
+        # otherwise every transfer of the group, this one included, gets
+        # its Status from the group as the edit leaves it. Run for any
+        # edit, not only an amount, so a `category_id: null` cannot knock a
+        # settled transfer's Status off.
         await reimbursement_service.check_transfer_edit(
             session,
             user,

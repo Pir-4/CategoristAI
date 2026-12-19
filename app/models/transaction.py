@@ -318,6 +318,10 @@ class Reimbursement(BaseModel):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str | None] = mapped_column(String(200))
+    """The owner's own words for what the group paid back ("Weekend away"),
+    for telling one Reimbursement from another. Free text, optional, and
+    read by nothing but the owner."""
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -346,11 +350,26 @@ class ReimbursedPurchase(BaseModel):
         ForeignKey("reimbursements.id"), index=True
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    """What the purchase cost, as a positive amount in its Reimbursement's
+    currency, at the amount actually paid back. Positive by the check
+    above, unlike a Transaction's signed amount: it is a cost, and the
+    purchases of a group are summed against its transfers to settle it."""
+
     category_id: Mapped[UUID] = mapped_column(ForeignKey("categories.id"))
+    """The Category the purchase counts in. Required: filing the money is
+    why a purchase is listed, while the transfers that paid for it carry
+    no Category of their own (ADR-0005)."""
+
     # Module-qualified: the column named `date` would shadow the type.
     date: Mapped[dt.date] = mapped_column(Date)
     """The day the purchase counts on in its Category. A calendar day the
     owner picks, not a moment, so no time and no zone."""
 
     merchant: Mapped[str | None] = mapped_column(String(150))
+    """Where it was bought, if the owner says. Optional, unlike a
+    Transaction's, which the bank always prints; the same width, so the two
+    read alike side by side in a Category."""
+
     description: Mapped[str | None] = mapped_column(String(200))
+    """What was bought, in the owner's words. Optional: the Category and the
+    amount are what count."""

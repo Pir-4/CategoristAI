@@ -27,7 +27,8 @@ class SettlementCase:
 
 
 # What a group of amounts reads as, and whether a change that leads to it is
-# allowed. The five shapes the spec names (Testing Decisions, seam C).
+# allowed. The five shapes the spec names (Testing Decisions, seam C), and
+# one regression.
 SETTLEMENT_CASES: list[SettlementCase] = [
     SettlementCase(
         # The case that prompted the design: the first transfer fell short and
@@ -72,5 +73,16 @@ SETTLEMENT_CASES: list[SettlementCase] = [
         remainder=Decimal("-10.00"),
         settled=False,
         refusal=Refusal.PURCHASES_EXCEED_TRANSFERS,
+    ),
+    SettlementCase(
+        # Regression: a transfer edited to +100.00 beside one of -100.00
+        # left nothing paid back and nothing bought, and that read as
+        # settled, filing both transfers with no purchase behind them. The
+        # service now refuses the edit; this keeps the word honest too.
+        id="a_group_that_paid_nothing_back_is_not_settled",
+        transfers=["-100.00", "100.00"],
+        purchases=[],
+        remainder=Decimal("0.00"),
+        settled=False,
     ),
 ]

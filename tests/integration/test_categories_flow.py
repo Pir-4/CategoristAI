@@ -10,7 +10,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core import ErrorCode
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import RegisteredUser, auto_test_name, error_envelope
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -95,10 +95,16 @@ async def test_another_users_category_is_invisible(
     )
 
     # Then the foreign one is a 404 indistinguishable from the missing one,
+    # but for the id each names,
+    missing = error_envelope(missing_get)
+    assert missing_get.status_code == 404, missing_get.text
+    assert missing["code"] == ErrorCode.CATEGORY_NOT_FOUND
     for response in (foreign_get, foreign_patch):
         assert response.status_code == 404, response.text
-        assert response.json()["code"] == ErrorCode.CATEGORY_NOT_FOUND
-        assert response.json()["message"] == missing_get.json()["message"]
+        assert error_envelope(response) == {
+            **missing,
+            "details": {"category_id": theirs["id"]},
+        }
     # and my list does not hold it.
     assert listed.status_code == 200, listed.text
     assert theirs["id"] not in {row["id"] for row in listed.json()}

@@ -192,16 +192,14 @@ async def owned_purchase(
     ReimbursedPurchaseNotFoundError, also for a purchase of the user's own
     other Reimbursement: the path names both."""
     result = await session.execute(
-        select(ReimbursedPurchase)
+        owned_reimbursements(user)
+        .where(Reimbursement.id == reimbursement_id)
         .join(
-            Reimbursement,
+            ReimbursedPurchase,
             ReimbursedPurchase.reimbursement_id == Reimbursement.id,
         )
-        .where(
-            Reimbursement.user_id == user.id,
-            Reimbursement.id == reimbursement_id,
-            ReimbursedPurchase.id == purchase_id,
-        )
+        .where(ReimbursedPurchase.id == purchase_id)
+        .with_only_columns(ReimbursedPurchase)
     )
     purchase = result.scalar_one_or_none()
     logger.debug(

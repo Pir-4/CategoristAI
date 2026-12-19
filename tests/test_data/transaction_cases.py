@@ -1,0 +1,82 @@
+"""Transaction list cases - which types may be filed, and what the
+uncategorised queue holds (spec: user stories 17-24, 80-82). Read by
+`tests/integration/test_transactions_flow.py`.
+
+`FILEABLE` says, per `TransactionType`, whether it may carry a Category.
+
+`QueueCase` is one Transaction, alone on its Account, of `transaction_type`;
+`setup` names what is done to it before the Account's uncategorised queue is
+read. The expectation, `queued`, is whether the queue lists it.
+
+Expected values come from GLOSSARY (Category, Reimbursement) and the spec,
+never from the code.
+"""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from app.core import TransactionType
+
+# Which types may carry a Category, from GLOSSARY (Category) and the spec's
+# user stories 17-24, not from the code: only money that crosses the edge of
+# the tracked Accounts is filed. A new TransactionType fails with a KeyError
+# in the tests until somebody decides which side it is on.
+FILEABLE: dict[TransactionType, bool] = {
+    TransactionType.EXPENSE: True,
+    TransactionType.INCOME: True,
+    TransactionType.REFUND: True,
+    TransactionType.EXTERNAL_TRANSFER: True,
+    TransactionType.INTERNAL_TRANSFER: False,
+    TransactionType.OPENING_BALANCE: False,
+    TransactionType.INTEREST: False,
+}
+
+# What is done to the Transaction before the queue is read: filed under a
+# Category; marked CATEGORIZED in the database with no Category; put in a
+# Reimbursement left with money unaccounted for; or in a settled one.
+QueueSetup = Literal["filed", "marked_by_hand", "open_group", "settled_group"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class QueueCase:
+    id: str
+    transaction_type: TransactionType
+    setup: QueueSetup | None = None
+    queued: bool
+
+
+# What the uncategorised queue holds (spec: user stories 80-82): money that
+# crosses the edge of the Accounts (FILEABLE), with no Category, and not a
+# transfer whose Reimbursement is settled.
+QUEUE_CASES: list[QueueCase] = [
+    *(
+        QueueCase(id=f"unfiled_{t}", transaction_type=t, queued=FILEABLE[t])
+        for t in TransactionType
+    ),
+    QueueCase(
+        id="filed_is_done",
+        transaction_type=TransactionType.EXPENSE,
+        setup="filed",
+        queued=False,
+    ),
+    QueueCase(
+        # Before the Status followed the Category, a client could write
+        # CATEGORIZED over an empty Category; the queue reads the Category.
+        id="marked_categorised_by_hand_without_a_category_still_needs_filing",
+        transaction_type=TransactionType.EXPENSE,
+        setup="marked_by_hand",
+        queued=True,
+    ),
+    QueueCase(
+        id="transfer_of_an_unsettled_reimbursement_stays_in_view",
+        transaction_type=TransactionType.EXTERNAL_TRANSFER,
+        setup="open_group",
+        queued=True,
+    ),
+    QueueCase(
+        id="transfer_of_a_settled_reimbursement_is_done",
+        transaction_type=TransactionType.EXTERNAL_TRANSFER,
+        setup="settled_group",
+        queued=False,
+    ),
+]

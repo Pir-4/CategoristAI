@@ -482,13 +482,15 @@ class ReimbursementTransferNotFoundError(AppError):
 class ReimbursementTransferWrongKindError(AppError):
     """Only an outgoing external transfer pays someone back.
 
-    422, not 409: nothing about the Transaction's state could change to make
-    it acceptable. The context names its type and whether it is outgoing.
+    Raised when a transfer joins a group, and when a grouped transfer's
+    amount is edited to zero or incoming. 422, not 409: nothing about the
+    Transaction's state could change to make it acceptable. The context
+    names its type and whether it is (or would be) outgoing.
     """
 
     code = ErrorCode.REIMBURSEMENT_TRANSFER_WRONG_KIND
     http_status = 422
-    message = "Only an outgoing external transfer can join a reimbursement"
+    message = "Only an outgoing external transfer can belong to a reimbursement"
 
 
 class ReimbursementTransferNotConfirmedError(AppError):

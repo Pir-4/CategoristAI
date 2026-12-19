@@ -3,13 +3,14 @@ they paid for (GLOSSARY: Reimbursement, Reimbursed Purchase; ADR-0005).
 
 Every write that can move a group's totals follows one shape:
 
-1. lock the Reimbursement row (`owned_reimbursement(for_update=True)`), so
-   two concurrent writes cannot both pass the check on the same old totals;
-2. ask `settlement.settle` about the group *as the change would leave it*,
-   and refuse before writing anything;
+1. lock the Reimbursement row and read the group (`_locked`), so two
+   concurrent writes cannot both pass the check on the same old totals;
+2. ask `settlement.settle` about the group *as the change would leave it*
+   (`_check_settlement`), and refuse before writing anything;
 3. apply the change and set every transfer's Status from that settlement
    (`_restatus`), in the same unit of work;
-4. commit once, last.
+4. commit once, last, and answer with the group as it now reads
+   (`_commit_and_read`).
 
 The totals, the remainder and `settled` are never stored.
 """
@@ -66,79 +67,96 @@ logger = structlog.get_logger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class ReimbursementView:
-    """One Reimbursement as a reader sees it, totals derived."""
+    """One Reimbursement as stored, its totals derived: what a reader is
+    shown, and what a write checks its change against."""
 
     reimbursement: Reimbursement
     currency: Currency
+    """The transfers' currency, which the purchases are in: one for the
+    whole group, checked on joining."""
     transfers: list[Transaction]
     purchases: list[ReimbursedPurchase]
     settlement: Settlement
+    """As the group stands, not as a pending change would leave it."""
 
 
-@dataclass(slots=True)
-class _Group:
-    """A Reimbursement's rows as stored, loaded to be checked or changed."""
-
-    reimbursement: Reimbursement
-    transfers: list[Transaction]
-    currencies: dict[UUID, Currency]
-    purchases: list[ReimbursedPurchase]
-
-    @property
-    def currency(self) -> Currency:
-        # Every transfer is in one currency (checked on joining), and a
-        # Reimbursement always has a transfer, so the first one answers.
-        return self.currencies[self.transfers[0].id]
-
-    def settlement(self) -> Settlement:
-        return settle(
-            (t.amount for t in self.transfers),
-            (p.amount for p in self.purchases),
-        )
-
-    def view(self) -> ReimbursementView:
-        return ReimbursementView(
-            reimbursement=self.reimbursement,
-            currency=self.currency,
-            transfers=self.transfers,
-            purchases=self.purchases,
-            settlement=self.settlement(),
-        )
-
-
-async def _load(session: AsyncSession, reimbursement: Reimbursement) -> _Group:
-    """The group's transfers, with their Accounts' currency, and purchases."""
+async def _views(
+    session: AsyncSession, reimbursements: list[Reimbursement]
+) -> list[ReimbursementView]:
+    """Each Reimbursement with its transfers, their Accounts' currency, and
+    its purchases: two queries however many groups are asked for."""
+    ids = [reimbursement.id for reimbursement in reimbursements]
+    if not ids:
+        return []
+    # Keyed as the column is typed; every row selected has a group.
+    transfers: defaultdict[UUID | None, list[Transaction]] = defaultdict(list)
+    currencies: dict[UUID | None, Currency] = {}
     rows = await session.execute(
         select(Transaction, Account.currency)
         .join(Account, Transaction.account_id == Account.id)
-        .where(Transaction.reimbursement_id == reimbursement.id)
+        .where(Transaction.reimbursement_id.in_(ids))
         .order_by(Transaction.start_date, Transaction.id)
     )
-    transfers: list[Transaction] = []
-    currencies: dict[UUID, Currency] = {}
     for transfer, currency in rows.tuples():
-        transfers.append(transfer)
-        currencies[transfer.id] = currency
-    purchases = await session.execute(
+        transfers[transfer.reimbursement_id].append(transfer)
+        currencies.setdefault(transfer.reimbursement_id, currency)
+    purchases: defaultdict[UUID, list[ReimbursedPurchase]] = defaultdict(list)
+    rows = await session.execute(
         select(ReimbursedPurchase)
-        .where(ReimbursedPurchase.reimbursement_id == reimbursement.id)
+        .where(ReimbursedPurchase.reimbursement_id.in_(ids))
         .order_by(ReimbursedPurchase.date, ReimbursedPurchase.id)
     )
-    return _Group(
-        reimbursement=reimbursement,
-        transfers=transfers,
-        currencies=currencies,
-        purchases=list(purchases.scalars().all()),
+    for purchase in rows.scalars():
+        purchases[purchase.reimbursement_id].append(purchase)
+    return [
+        ReimbursementView(
+            reimbursement=reimbursement,
+            # A Reimbursement always has a transfer, so a KeyError here is
+            # a broken invariant and fails loud.
+            currency=currencies[reimbursement.id],
+            transfers=transfers[reimbursement.id],
+            purchases=purchases[reimbursement.id],
+            settlement=settle(
+                (t.amount for t in transfers[reimbursement.id]),
+                (p.amount for p in purchases[reimbursement.id]),
+            ),
+        )
+        for reimbursement in reimbursements
+    ]
+
+
+async def _owned_views(
+    session: AsyncSession, user: User
+) -> list[ReimbursementView]:
+    """Every Reimbursement of this user's, newest first."""
+    result = await session.execute(
+        owned_reimbursements(user).order_by(
+            Reimbursement.created_at.desc(), Reimbursement.id
+        )
     )
+    return await _views(session, list(result.scalars().all()))
 
 
-def _require(
+async def _locked(
+    session: AsyncSession, user: User, reimbursement_id: UUID
+) -> ReimbursementView:
+    """One of this user's Reimbursements, its row locked until the caller
+    commits, read with its transfers and purchases. Every write that can
+    move the totals starts here."""
+    reimbursement = await owned_reimbursement(
+        session, user, reimbursement_id, for_update=True
+    )
+    [view] = await _views(session, [reimbursement])
+    return view
+
+
+def _check_settlement(
     reimbursement_id: UUID,
     transfer_amounts: Iterable[Decimal],
     purchase_amounts: Iterable[Decimal],
 ) -> Settlement:
     """The settlement check: the group as a change would leave it, refused
-    if it may not be in that shape."""
+    if it may not be in that shape, its settlement otherwise."""
     settlement = settle(transfer_amounts, purchase_amounts)
     match settlement.refusal:
         case Refusal.NO_TRANSFERS:
@@ -206,26 +224,38 @@ async def _candidates(
     return [found[transaction_id] for transaction_id in transaction_ids]
 
 
-def _check_joinable(candidate: _Candidate, currency: Currency) -> None:
-    """Refuse a transfer that cannot stand for money paid back into a group
-    held in `currency` (spec: eligibility of a transfer).
+def _check_kind(transfer: Transaction, amount: Decimal) -> None:
+    """Refuse what cannot stand for money paid back: anything but an
+    outgoing external transfer, at `amount` (spec: eligibility of a
+    transfer). A 422: nothing about its state could change to make it
+    acceptable.
 
-    The kind comes first, as a 422: nothing could change to make income or
-    an incoming transfer acceptable. Then the states, as 409s, each with its
-    own code, so the owner fixes the right thing.
+    Checked on joining, and again on every edit of a grouped transfer's
+    amount: a transfer edited to zero or incoming would pay back nothing,
+    and could make an empty group read as settled.
     """
-    transfer = candidate.transfer
-    context = {"transaction_id": str(transfer.id)}
-    outgoing = transfer.amount < 0
+    outgoing = amount < 0
     if (
         transfer.transaction_type is not TransactionType.EXTERNAL_TRANSFER
         or not outgoing
     ):
         raise ReimbursementTransferWrongKindError(
-            **context,
+            transaction_id=str(transfer.id),
             transaction_type=str(transfer.transaction_type),
             outgoing=outgoing,
         )
+
+
+def _check_joinable(candidate: _Candidate, currency: Currency) -> None:
+    """Refuse a transfer that cannot stand for money paid back into a group
+    held in `currency` (spec: eligibility of a transfer).
+
+    The kind comes first, as a 422. Then the states, as 409s, each with its
+    own code, so the owner fixes the right thing.
+    """
+    transfer = candidate.transfer
+    _check_kind(transfer, transfer.amount)
+    context = {"transaction_id": str(transfer.id)}
     if not candidate.confirmed:
         # A Draft can be discarded, which would delete the transfer from
         # under the group (ADR-0005).
@@ -250,20 +280,32 @@ def _check_joinable(candidate: _Candidate, currency: Currency) -> None:
         )
 
 
-def _log_done(event: str, group: _Group, started: float, **fields) -> None:
-    """The one lifecycle line every write ends with. Totals are logged as
-    strings, as the Balance's figures are; purchase text never is."""
-    settlement = group.settlement()
+async def _commit_and_read(
+    session: AsyncSession,
+    reimbursement: Reimbursement,
+    event: str,
+    started: float,
+    **fields,
+) -> ReimbursementView:
+    """Commit the write, read the group back as it now stands, and log the
+    one lifecycle line every write ends with. The last call of each write.
+
+    Totals are logged as strings, as the Balance's figures are; purchase
+    text never is.
+    """
+    await session.commit()
+    [view] = await _views(session, [reimbursement])
     logger.info(
         event,
-        reimbursement_id=str(group.reimbursement.id),
-        transfers=len(group.transfers),
-        purchases=len(group.purchases),
-        remainder=str(settlement.remainder),
-        settled=settlement.settled,
+        reimbursement_id=str(reimbursement.id),
+        transfers=len(view.transfers),
+        purchases=len(view.purchases),
+        remainder=str(view.settlement.remainder),
+        settled=view.settlement.settled,
         duration_ms=elapsed_ms(started),
         **fields,
     )
+    return view
 
 
 # --------------------------------------------------------------------------
@@ -275,7 +317,8 @@ async def get_reimbursement(
     session: AsyncSession, user: User, reimbursement_id: UUID
 ) -> ReimbursementView:
     reimbursement = await owned_reimbursement(session, user, reimbursement_id)
-    return (await _load(session, reimbursement)).view()
+    [view] = await _views(session, [reimbursement])
+    return view
 
 
 async def list_reimbursements(
@@ -284,15 +327,7 @@ async def list_reimbursements(
     """This user's Reimbursements, newest first; only the settled or the
     unsettled ones when asked. `settled` is derived, so the filter runs on
     the computed views rather than in SQL."""
-    result = await session.execute(
-        owned_reimbursements(user).order_by(
-            Reimbursement.created_at.desc(), Reimbursement.id
-        )
-    )
-    views = [
-        (await _load(session, reimbursement)).view()
-        for reimbursement in result.scalars().all()
-    ]
+    views = await _owned_views(session, user)
     if settled is not None:
         views = [v for v in views if v.settlement.settled is settled]
     logger.debug("reimbursements.listed", count=len(views), settled=settled)
@@ -305,31 +340,13 @@ async def settled_ids(session: AsyncSession, user: User) -> set[UUID]:
 
     Settled is read by `settle`, from every transfer and purchase of each
     group, as everywhere else: summing in SQL would be a second definition
-    of it. Two queries for all of the user's groups, which a household
+    of it. Three queries for all of the user's groups, which a household
     counts in dozens.
     """
-    groups = owned_reimbursements(user).with_only_columns(Reimbursement.id)
-    transfers: defaultdict[UUID, list[Decimal]] = defaultdict(list)
-    purchases: defaultdict[UUID, list[Decimal]] = defaultdict(list)
-    rows = await session.execute(
-        groups.add_columns(Transaction.amount).join(
-            Transaction, Transaction.reimbursement_id == Reimbursement.id
-        )
-    )
-    for reimbursement_id, amount in rows.tuples():
-        transfers[reimbursement_id].append(amount)
-    rows = await session.execute(
-        groups.add_columns(ReimbursedPurchase.amount).join(
-            ReimbursedPurchase,
-            ReimbursedPurchase.reimbursement_id == Reimbursement.id,
-        )
-    )
-    for reimbursement_id, amount in rows.tuples():
-        purchases[reimbursement_id].append(amount)
     return {
-        reimbursement_id
-        for reimbursement_id, transfer_amounts in transfers.items()
-        if settle(transfer_amounts, purchases[reimbursement_id]).settled
+        view.reimbursement.id
+        for view in await _owned_views(session, user)
+        if view.settlement.settled
     }
 
 
@@ -360,17 +377,17 @@ async def create_reimbursement(
     reimbursement = Reimbursement(user_id=user.id, note=data.note)
     session.add(reimbursement)
     await session.flush()
-    settlement = _require(reimbursement.id, (t.amount for t in transfers), ())
+    # created_at is set by the database and was not loaded by the flush.
+    await session.refresh(reimbursement)
+    settlement = _check_settlement(
+        reimbursement.id, (t.amount for t in transfers), ()
+    )
     for transfer in transfers:
         transfer.reimbursement_id = reimbursement.id
     _restatus(transfers, settlement)
-    await session.commit()
-    # created_at is set by the database and was not loaded by the flush.
-    await session.refresh(reimbursement)
-
-    group = await _load(session, reimbursement)
-    _log_done("reimbursement.created", group, started)
-    return group.view()
+    return await _commit_and_read(
+        session, reimbursement, "reimbursement.created", started
+    )
 
 
 async def add_transfer(
@@ -386,26 +403,21 @@ async def add_transfer(
     logger.info(
         "reimbursement.transfer.add.started", transaction_id=str(transaction_id)
     )
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
-    group = await _load(session, reimbursement)
+    group = await _locked(session, user, reimbursement_id)
     [candidate] = await _candidates(session, user, [transaction_id])
     _check_joinable(candidate, group.currency)
     transfer = candidate.transfer
 
-    settlement = _require(
-        reimbursement.id,
+    settlement = _check_settlement(
+        reimbursement_id,
         [*(t.amount for t in group.transfers), transfer.amount],
         (p.amount for p in group.purchases),
     )
-    transfer.reimbursement_id = reimbursement.id
+    transfer.reimbursement_id = reimbursement_id
     _restatus([*group.transfers, transfer], settlement)
-    await session.commit()
-
-    group = await _load(session, reimbursement)
-    _log_done("reimbursement.transfer.added", group, started)
-    return group.view()
+    return await _commit_and_read(
+        session, group.reimbursement, "reimbursement.transfer.added", started
+    )
 
 
 async def remove_transfer(
@@ -421,33 +433,27 @@ async def remove_transfer(
         "reimbursement.transfer.remove.started",
         transaction_id=str(transaction_id),
     )
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
-    group = await _load(session, reimbursement)
+    group = await _locked(session, user, reimbursement_id)
     leaving = next((t for t in group.transfers if t.id == transaction_id), None)
     if leaving is None:
         # The path names a transfer that is not in this group.
         raise TransactionNotFoundError(transaction_id=str(transaction_id))
     staying = [t for t in group.transfers if t.id != transaction_id]
 
-    settlement = _require(
-        reimbursement.id,
+    settlement = _check_settlement(
+        reimbursement_id,
         (t.amount for t in staying),
         (p.amount for p in group.purchases),
     )
     _release(leaving)
     _restatus(staying, settlement)
-    await session.commit()
-
-    group = await _load(session, reimbursement)
-    _log_done(
+    return await _commit_and_read(
+        session,
+        group.reimbursement,
         "reimbursement.transfer.removed",
-        group,
         started,
         transaction_id=str(transaction_id),
     )
-    return group.view()
 
 
 async def check_transfer_edit(
@@ -460,17 +466,16 @@ async def check_transfer_edit(
     """The settlement check for `PATCH /transactions/{id}` on a transfer in a
     Reimbursement, called before the edit is applied; the caller commits.
 
-    Refused when the new amount would leave the purchases above the
-    transfers. Otherwise sets every transfer's Status from the group as the
-    edit leaves it, this one's included: a grouped transfer's Status is the
-    group's, whatever else the edit touched.
+    Refused when the new amount is not outgoing, as on joining, or would
+    leave the purchases above the transfers. Otherwise sets every
+    transfer's Status from the group as the edit leaves it, this one's
+    included: a grouped transfer's Status is the group's, whatever else the
+    edit touched.
     """
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
-    group = await _load(session, reimbursement)
-    settlement = _require(
-        reimbursement.id,
+    _check_kind(transfer, amount)
+    group = await _locked(session, user, reimbursement_id)
+    settlement = _check_settlement(
+        reimbursement_id,
         (amount if t.id == transfer.id else t.amount for t in group.transfers),
         (p.amount for p in group.purchases),
     )
@@ -484,19 +489,16 @@ async def dissolve_reimbursement(
     uncategorised transfers again."""
     started = time.perf_counter()
     logger.info("reimbursement.dissolve.started")
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
-    group = await _load(session, reimbursement)
+    group = await _locked(session, user, reimbursement_id)
     for transfer in group.transfers:
         _release(transfer)
     await session.flush()
     await session.execute(
         delete(ReimbursedPurchase).where(
-            ReimbursedPurchase.reimbursement_id == reimbursement.id
+            ReimbursedPurchase.reimbursement_id == reimbursement_id
         )
     )
-    await session.delete(reimbursement)
+    await session.delete(group.reimbursement)
     await session.commit()
     logger.info(
         "reimbursement.dissolved",
@@ -522,32 +524,26 @@ async def add_purchase(
     logger.info(
         "reimbursement.purchase.add.started", category_id=str(data.category_id)
     )
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
-    group = await _load(session, reimbursement)
+    group = await _locked(session, user, reimbursement_id)
     await usable_category(session, user, data.category_id)
 
-    settlement = _require(
-        reimbursement.id,
+    settlement = _check_settlement(
+        reimbursement_id,
         (t.amount for t in group.transfers),
         [*(p.amount for p in group.purchases), data.amount],
     )
     purchase = ReimbursedPurchase(
-        reimbursement_id=reimbursement.id, **data.model_dump()
+        reimbursement_id=reimbursement_id, **data.model_dump()
     )
     session.add(purchase)
     _restatus(group.transfers, settlement)
-    await session.commit()
-
-    group = await _load(session, reimbursement)
-    _log_done(
+    return await _commit_and_read(
+        session,
+        group.reimbursement,
         "reimbursement.purchase.added",
-        group,
         started,
         purchase_id=str(purchase.id),
     )
-    return group.view()
 
 
 async def update_purchase(
@@ -563,33 +559,30 @@ async def update_purchase(
     started = time.perf_counter()
     changes = data.changes()
     logger.info("reimbursement.purchase.update.started", fields=sorted(changes))
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
+    group = await _locked(session, user, reimbursement_id)
     purchase = await owned_purchase(
         session, user, reimbursement_id, purchase_id
     )
-    group = await _load(session, reimbursement)
 
     category_id = changes.get("category_id")
     if category_id is not None and category_id != purchase.category_id:
         await usable_category(session, user, category_id)
     amount = changes.get("amount", purchase.amount)
-    settlement = _require(
-        reimbursement.id,
+    settlement = _check_settlement(
+        reimbursement_id,
         (t.amount for t in group.transfers),
         (amount if p.id == purchase.id else p.amount for p in group.purchases),
     )
     for key, value in changes.items():
         setattr(purchase, key, value)
     _restatus(group.transfers, settlement)
-    await session.commit()
-
-    group = await _load(session, reimbursement)
-    _log_done(
-        "reimbursement.purchase.updated", group, started, fields=sorted(changes)
+    return await _commit_and_read(
+        session,
+        group.reimbursement,
+        "reimbursement.purchase.updated",
+        started,
+        fields=sorted(changes),
     )
-    return group.view()
 
 
 async def delete_purchase(
@@ -601,28 +594,22 @@ async def delete_purchase(
     logger.info(
         "reimbursement.purchase.delete.started", purchase_id=str(purchase_id)
     )
-    reimbursement = await owned_reimbursement(
-        session, user, reimbursement_id, for_update=True
-    )
+    group = await _locked(session, user, reimbursement_id)
     purchase = await owned_purchase(
         session, user, reimbursement_id, purchase_id
     )
-    group = await _load(session, reimbursement)
 
-    settlement = _require(
-        reimbursement.id,
+    settlement = _check_settlement(
+        reimbursement_id,
         (t.amount for t in group.transfers),
         (p.amount for p in group.purchases if p.id != purchase.id),
     )
     await session.delete(purchase)
     _restatus(group.transfers, settlement)
-    await session.commit()
-
-    group = await _load(session, reimbursement)
-    _log_done(
+    return await _commit_and_read(
+        session,
+        group.reimbursement,
         "reimbursement.purchase.deleted",
-        group,
         started,
         purchase_id=str(purchase_id),
     )
-    return group.view()

@@ -4,8 +4,10 @@ purchases they paid for, settlement, and the transfers' Status following it.
 Transfers and Categories are seeded through the models (see the factories in
 conftest): the only API path to a Transaction is a CSV upload. Every write
 that can move a Reimbursement's totals must run the settlement check, so the
-write-path table below holds one case per path; breaking the call on a path
-turns exactly its case red. Failures are pinned by their `code`.
+write-path table holds one case per path; breaking the call on a path turns
+exactly its case red. The write-path and eligibility tables live in
+`tests/test_data/reimbursement_cases.py`. Failures are pinned by their
+`code`.
 """
 
 from decimal import Decimal
@@ -15,14 +17,17 @@ import pytest
 from httpx import AsyncClient
 
 from app.core import (
-    BankState,
-    BatchStatus,
-    Currency,
     ErrorCode,
     TransactionStatus,
     TransactionType,
 )
 from tests.helpers import RegisteredUser
+from tests.test_data.reimbursement_cases import (
+    ELIGIBILITY_CASES,
+    WRITE_PATH_CASES,
+    EligibilityCase,
+    WritePathCase,
+)
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -168,118 +173,6 @@ async def _settled_group(
     }
 
 
-# Every write that can move a Reimbursement's totals, from a settled group of
-# 130.00 paid and 130.00 bought. A refused change leaves the totals and the
-# Status as they were; an allowed one moves the Status with settlement. Each
-# case is the only one that goes red when its path skips the check.
-WRITE_PATHS = [
-    # (id, method, url, body, status, code, totals after, settled after)
-    (
-        "adding_a_purchase_past_the_transfers_is_refused",
-        "POST",
-        "/reimbursements/{rid}/purchases",
-        {"amount": "0.01", "category_id": "{category}"},
-        409,
-        ErrorCode.REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS,
-        ("130.00", "130.00"),
-        True,
-    ),
-    (
-        "editing_a_purchase_past_the_transfers_is_refused",
-        "PATCH",
-        "/reimbursements/{rid}/purchases/{purchase}",
-        {"amount": "50.01"},
-        409,
-        ErrorCode.REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS,
-        ("130.00", "130.00"),
-        True,
-    ),
-    (
-        "editing_a_purchase_down_unsettles_the_group",
-        "PATCH",
-        "/reimbursements/{rid}/purchases/{purchase}",
-        {"amount": "49.99"},
-        200,
-        None,
-        ("130.00", "129.99"),
-        False,
-    ),
-    (
-        "deleting_a_purchase_unsettles_the_group",
-        "DELETE",
-        "/reimbursements/{rid}/purchases/{purchase}",
-        None,
-        200,
-        None,
-        ("130.00", "80.00"),
-        False,
-    ),
-    (
-        "adding_a_transfer_unsettles_the_group",
-        "POST",
-        "/reimbursements/{rid}/transfers",
-        {"transaction_id": "{spare}"},
-        200,
-        None,
-        ("135.00", "130.00"),
-        False,
-    ),
-    (
-        "removing_a_transfer_below_the_purchases_is_refused",
-        "DELETE",
-        "/reimbursements/{rid}/transfers/{top_up}",
-        None,
-        409,
-        ErrorCode.REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS,
-        ("130.00", "130.00"),
-        True,
-    ),
-    (
-        "editing_a_transfer_amount_below_the_purchases_is_refused",
-        "PATCH",
-        "/transactions/{top_up}",
-        {"amount": "-29.99"},
-        409,
-        ErrorCode.REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS,
-        ("130.00", "130.00"),
-        True,
-    ),
-    (
-        "editing_a_transfer_amount_up_unsettles_the_group",
-        "PATCH",
-        "/transactions/{top_up}",
-        {"amount": "-30.01"},
-        200,
-        None,
-        ("130.01", "130.00"),
-        False,
-    ),
-    (
-        # The transfer and its purchases would both count (ADR-0005).
-        "filing_a_grouped_transfer_directly_is_refused",
-        "PATCH",
-        "/transactions/{top_up}",
-        {"category_id": "{category}"},
-        409,
-        ErrorCode.TRANSACTION_IN_REIMBURSEMENT,
-        ("130.00", "130.00"),
-        True,
-    ),
-    (
-        # Regression of the rule "Status follows the Category" alone: a
-        # grouped transfer holds no Category, yet a settled one is filed.
-        "clearing_a_grouped_transfers_category_keeps_it_categorised",
-        "PATCH",
-        "/transactions/{top_up}",
-        {"category_id": None},
-        200,
-        None,
-        ("130.00", "130.00"),
-        True,
-    ),
-]
-
-
 def _fill(value, ids: dict[str, str]):
     if isinstance(value, str):
         return value.format(**ids)
@@ -289,23 +182,14 @@ def _fill(value, ids: dict[str, str]):
 
 
 @pytest.mark.parametrize(
-    ("label", "method", "url", "body", "status", "code", "totals", "settled"),
-    WRITE_PATHS,
-    ids=[case[0] for case in WRITE_PATHS],
+    "case", WRITE_PATH_CASES, ids=[case.id for case in WRITE_PATH_CASES]
 )
 async def test_every_write_that_moves_the_totals_runs_the_settlement_check(
     client: AsyncClient,
     register_user,
     category_factory,
     transaction_factory,
-    label: str,
-    method: str,
-    url: str,
-    body: dict | None,
-    status: int,
-    code: ErrorCode | None,
-    totals: tuple[str, str],
-    settled: bool,
+    case: WritePathCase,
 ):
     """Purchases never add up to more than the transfers, however the
     numbers change, and the transfers' Status follows settlement in the same
@@ -320,129 +204,44 @@ async def test_every_write_that_moves_the_totals_runs_the_settlement_check(
 
     # When one write is made to it.
     response = await client.request(
-        method,
-        _fill(url, ids),
-        json=_fill(body, ids),
+        case.method,
+        _fill(case.url, ids),
+        json=_fill(case.body, ids),
         headers=user.headers,
     )
 
     # Then it is refused with its code, or accepted.
-    assert response.status_code == status, f"{label}: {response.text}"
-    if code is not None:
-        assert response.json()["code"] == code
+    assert response.status_code == case.status, response.text
+    if case.code is not None:
+        assert response.json()["code"] == case.code
 
     # And the group reads as the change left it, its Status with it.
     after = await client.get(
         f"/reimbursements/{ids['rid']}", headers=user.headers
     )
     group = after.json()
-    assert (group["transfers_total"], group["purchases_total"]) == totals
-    assert group["settled"] is settled
+    assert (
+        group["transfers_total"],
+        group["purchases_total"],
+    ) == case.totals
+    assert group["settled"] is case.settled
     expected = (
         TransactionStatus.CATEGORIZED
-        if settled
+        if case.settled
         else TransactionStatus.UNCATEGORIZED
     )
     assert _statuses(group) == {expected}
 
 
-# Which transfers may join a Reimbursement (spec stories 68-73, 76, 78): only
-# the owner's outgoing external transfers, confirmed, not reverted, not filed,
-# in no other group and in the group's currency. Each refusal has its code:
-# 422 for the wrong kind of Transaction, 409 for a state that can change.
-# `setup` names what is done to the candidate before it is offered.
-ELIGIBILITY = [
-    # (id, factory overrides, setup, status, code)
-    (
-        "income_is_the_wrong_kind",
-        {"amount": "40.00", "transaction_type": TransactionType.INCOME},
-        None,
-        422,
-        ErrorCode.REIMBURSEMENT_TRANSFER_WRONG_KIND,
-    ),
-    (
-        "an_incoming_transfer_is_the_wrong_kind",
-        {"amount": "40.00"},
-        None,
-        422,
-        ErrorCode.REIMBURSEMENT_TRANSFER_WRONG_KIND,
-    ),
-    (
-        "an_internal_transfer_is_the_wrong_kind",
-        {"transaction_type": TransactionType.INTERNAL_TRANSFER},
-        None,
-        422,
-        ErrorCode.REIMBURSEMENT_TRANSFER_WRONG_KIND,
-    ),
-    (
-        "a_transfer_in_a_draft_is_refused",
-        {"batch_status": BatchStatus.DRAFT},
-        None,
-        409,
-        ErrorCode.REIMBURSEMENT_TRANSFER_NOT_CONFIRMED,
-    ),
-    (
-        "a_reverted_transfer_is_refused",
-        {"bank_state": BankState.REVERTED},
-        None,
-        409,
-        ErrorCode.REIMBURSEMENT_TRANSFER_REVERTED,
-    ),
-    (
-        "a_transfer_in_another_reimbursement_is_refused",
-        {},
-        "grouped",
-        409,
-        ErrorCode.REIMBURSEMENT_TRANSFER_ALREADY_GROUPED,
-    ),
-    (
-        "a_transfer_filed_under_a_category_is_refused",
-        {},
-        "filed",
-        409,
-        ErrorCode.REIMBURSEMENT_TRANSFER_ALREADY_FILED,
-    ),
-    (
-        "a_transfer_in_another_currency_is_refused",
-        {"currency": Currency.EUR},
-        None,
-        409,
-        ErrorCode.REIMBURSEMENT_CURRENCY_MISMATCH,
-    ),
-    (
-        # Answers exactly as a transfer that does not exist.
-        "another_users_transfer_reads_as_missing",
-        {},
-        "foreign",
-        422,
-        ErrorCode.REIMBURSEMENT_TRANSFER_NOT_FOUND,
-    ),
-    (
-        # The control: an upload, once confirmed, is history.
-        "a_transfer_from_a_confirmed_upload_joins",
-        {"batch_status": BatchStatus.CONFIRMED},
-        None,
-        200,
-        None,
-    ),
-]
-
-
 @pytest.mark.parametrize(
-    ("label", "overrides", "setup", "status", "code"),
-    ELIGIBILITY,
-    ids=[case[0] for case in ELIGIBILITY],
+    "case", ELIGIBILITY_CASES, ids=[case.id for case in ELIGIBILITY_CASES]
 )
 async def test_only_an_outgoing_transfer_that_paid_someone_back_can_join(
     client: AsyncClient,
     register_user,
     category_factory,
     transaction_factory,
-    label: str,
-    overrides: dict,
-    setup: str | None,
-    status: int,
-    code: ErrorCode | None,
+    case: EligibilityCase,
 ):
     """A transfer joins a Reimbursement only if it can stand for money paid
     back: anything else is refused with a code naming the reason, and the
@@ -452,14 +251,12 @@ async def test_only_an_outgoing_transfer_that_paid_someone_back_can_join(
     user: RegisteredUser = await register_user()
     first = await _outgoing(transaction_factory, user, "-100.00")
     rid = (await _create(client, user, first.id))["id"]
-    owner = await register_user() if setup == "foreign" else user
-    fields = {"amount": "-30.00", "transaction_type": TRANSFER, **overrides}
-    fields["amount"] = Decimal(fields["amount"])
-    candidate = await transaction_factory(owner.user_id, **fields)
-    if setup == "grouped":
+    owner = await register_user() if case.setup == "foreign" else user
+    candidate = await transaction_factory(owner.user_id, **case.candidate)
+    if case.setup == "grouped":
         other = await _outgoing(transaction_factory, user, "-10.00")
         await _create(client, user, other.id, candidate.id)
-    if setup == "filed":
+    if case.setup == "filed":
         category = await category_factory(user.user_id)
         filed = await client.patch(
             f"/transactions/{candidate.id}",
@@ -476,14 +273,14 @@ async def test_only_an_outgoing_transfer_that_paid_someone_back_can_join(
     )
 
     # Then it joins, or is refused with its reason and the group unchanged.
-    assert response.status_code == status, f"{label}: {response.text}"
+    assert response.status_code == case.status, response.text
     group = (
         await client.get(f"/reimbursements/{rid}", headers=user.headers)
     ).json()
     joined = str(candidate.id) in {t["id"] for t in group["transfers"]}
-    assert joined is (code is None)
-    if code is not None:
-        assert response.json()["code"] == code
+    assert joined is (case.code is None)
+    if case.code is not None:
+        assert response.json()["code"] == case.code
         assert response.json()["details"]["transaction_id"] == str(candidate.id)
 
 

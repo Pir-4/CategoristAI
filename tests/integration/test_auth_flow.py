@@ -16,17 +16,12 @@ from httpx import AsyncClient
 from app.core import ErrorCode, settings
 from app.core.security import create_access_token
 from app.services.token_service import find_refresh_token
-from tests.helpers import auth_headers, auto_test_login
+from tests.helpers import auth_headers, auto_test_login, error_envelope
 from tests.test_data.users import DEFAULT_PASSWORD, USER_READ_FIELDS
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 FOREIGN_SECRET = "auto_test_secret_that_is_not_ours_0123456789"
-
-
-def _envelope(response) -> dict:
-    """The error envelope minus `request_id`, which is unique by design."""
-    return {k: v for k, v in response.json().items() if k != "request_id"}
 
 
 async def _login(client: AsyncClient, login: str, password: str):
@@ -129,9 +124,9 @@ async def test_login_failures_are_indistinguishable_by_body_and_timing(
     # Then the two answers are identical, and neither skips the hashing work.
     assert unknown.status_code == wrong_password.status_code == 401
     assert unknown.json()["code"] == ErrorCode.INVALID_CREDENTIALS
-    assert _envelope(unknown) == _envelope(wrong_password)
+    assert error_envelope(unknown) == error_envelope(wrong_password)
     # Nothing in the response may hint at which half was wrong.
-    assert _envelope(unknown)["details"] is None
+    assert error_envelope(unknown)["details"] is None
     assert unknown_ms > 100, (
         f"unknown login answered in {unknown_ms:.1f} ms vs "
         f"{wrong_password_ms:.1f} ms for a wrong password - the bcrypt work "

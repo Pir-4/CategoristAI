@@ -32,6 +32,12 @@ def auto_test_login() -> str:
     return auto_test_name()
 
 
+def error_envelope(response) -> dict:
+    """The error envelope minus `request_id`, which is unique by design:
+    what two refusals are compared on when they must answer alike."""
+    return {k: v for k, v in response.json().items() if k != "request_id"}
+
+
 def auth_headers(access_token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {access_token}"}
 

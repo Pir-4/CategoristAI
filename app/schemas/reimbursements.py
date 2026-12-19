@@ -1,18 +1,19 @@
 import datetime as dt
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core import Currency
+from app.schemas.partial_update import PartialUpdate
 from app.schemas.transactions import TransactionResponse
 
 # Bounded by the columns: note and description String(200), merchant
 # String(150) as on a Transaction.
-Note = Annotated[str, Field(min_length=1, max_length=200)]
-Merchant = Annotated[str, Field(min_length=1, max_length=150)]
-Description = Annotated[str, Field(min_length=1, max_length=200)]
+ReimbursementNote = Annotated[str, Field(min_length=1, max_length=200)]
+PurchaseMerchant = Annotated[str, Field(min_length=1, max_length=150)]
+PurchaseDescription = Annotated[str, Field(min_length=1, max_length=200)]
 PurchaseAmount = Annotated[
     Decimal,
     Field(
@@ -32,7 +33,7 @@ class ReimbursementCreate(BaseModel):
         min_length=1,
         description="Your outgoing external transfers that paid someone back.",
     )
-    note: Note | None = None
+    note: ReimbursementNote | None = None
 
 
 class ReimbursementTransferAdd(BaseModel):
@@ -50,11 +51,11 @@ class PurchaseCreate(BaseModel):
             "left out."
         ),
     )
-    merchant: Merchant | None = None
-    description: Description | None = None
+    merchant: PurchaseMerchant | None = None
+    description: PurchaseDescription | None = None
 
 
-class PurchaseUpdate(BaseModel):
+class PurchaseUpdate(PartialUpdate):
     """A partial update. A field left out stays as it is.
 
     `merchant` and `description` are optional, so an explicit `null` clears
@@ -67,18 +68,10 @@ class PurchaseUpdate(BaseModel):
     amount: PurchaseAmount | None = None
     category_id: UUID | None = None
     date: dt.date | None = None
-    merchant: Merchant | None = None
-    description: Description | None = None
+    merchant: PurchaseMerchant | None = None
+    description: PurchaseDescription | None = None
 
-    def changes(self) -> dict[str, Any]:
-        """The fields to write: those sent, minus a `null` on a field that
-        cannot hold one."""
-        sent = self.model_dump(exclude_unset=True)
-        return {
-            key: value
-            for key, value in sent.items()
-            if value is not None or key in {"merchant", "description"}
-        }
+    clearable = frozenset({"merchant", "description"})
 
 
 class PurchaseResponse(BaseModel):

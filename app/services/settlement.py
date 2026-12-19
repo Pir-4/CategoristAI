@@ -68,9 +68,19 @@ class Settlement:
 
     @property
     def settled(self) -> bool:
-        """Done: the purchases add up exactly to the transfers. Until then
-        the difference is uncategorised money."""
-        return self.refusal is None and self.remainder == ZERO
+        """Done: the purchases add up exactly to money that was paid back.
+        Until then the difference is uncategorised money.
+
+        Nothing paid back is never settled, even with nothing bought: it
+        would file the group's transfers with no purchase behind them. Only
+        outgoing transfers belong to a group, so the service refuses that
+        shape before it gets here; this keeps the word true on its own.
+        """
+        return (
+            self.refusal is None
+            and self.transferred > ZERO
+            and self.remainder == ZERO
+        )
 
 
 def settle(

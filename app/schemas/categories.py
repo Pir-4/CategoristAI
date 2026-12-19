@@ -1,8 +1,10 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.partial_update import PartialUpdate
 
 # Bounded by the column, String(30).
 CategoryName = Annotated[
@@ -26,7 +28,7 @@ class CategoryCreate(BaseModel):
     description: CategoryDescription | None = None
 
 
-class CategoryUpdate(BaseModel):
+class CategoryUpdate(PartialUpdate):
     """A partial update. A field left out stays as it is.
 
     `null` means different things per field, by what the column can hold:
@@ -47,15 +49,7 @@ class CategoryUpdate(BaseModel):
         ),
     )
 
-    def changes(self) -> dict[str, Any]:
-        """The fields to write: those sent, minus a `null` on a field that
-        cannot hold one."""
-        sent = self.model_dump(exclude_unset=True)
-        return {
-            key: value
-            for key, value in sent.items()
-            if value is not None or key == "description"
-        }
+    clearable = frozenset({"description"})
 
 
 class CategoryResponse(BaseModel):

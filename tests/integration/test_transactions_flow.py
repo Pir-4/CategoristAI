@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import ErrorCode, TransactionStatus, TransactionType
 from tests.helpers import RegisteredUser
 from tests.test_data.ledger import SEED_AMOUNT
+from tests.test_data.transaction_cases import FILEABLE, QUEUE_CASES, QueueCase
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -81,21 +82,6 @@ async def test_a_category_owned_by_someone_else_cannot_be_attached(
     listed = await client.get("/transactions", headers=attacker.headers)
     stored = {row["id"]: row["category_id"] for row in listed.json()}
     assert stored[str(transaction.id)] == str(own_category.id)
-
-
-# Which types may carry a Category, from GLOSSARY (Category) and the spec's
-# user stories 17-24, not from the code: only money that crosses the edge of
-# the tracked Accounts is filed. A new TransactionType fails with a KeyError
-# here until somebody decides which side it is on.
-FILEABLE = {
-    TransactionType.EXPENSE: True,
-    TransactionType.INCOME: True,
-    TransactionType.REFUND: True,
-    TransactionType.EXTERNAL_TRANSFER: True,
-    TransactionType.INTERNAL_TRANSFER: False,
-    TransactionType.OPENING_BALANCE: False,
-    TransactionType.INTEREST: False,
-}
 
 
 @pytest.mark.parametrize("transaction_type", list(TransactionType), ids=str)
@@ -368,42 +354,13 @@ async def test_listing_transactions_returns_only_the_callers_own(
     assert str(theirs.id) not in listed
 
 
-# What the uncategorised queue holds (spec: user stories 80-82): money that
-# crosses the edge of the Accounts (FILEABLE), with no Category, and not a
-# transfer whose Reimbursement is settled. `setup` names what is done to the
-# Transaction before the queue is read.
-QUEUE = [
-    # (id, transaction type, setup, queued)
-    *((f"unfiled_{t}", t, None, FILEABLE[t]) for t in TransactionType),
-    ("filed_is_done", TransactionType.EXPENSE, "filed", False),
-    # Before the Status followed the Category, a client could write
-    # CATEGORIZED over an empty Category; the queue reads the Category.
-    (
-        "marked_categorised_by_hand_without_a_category_still_needs_filing",
-        TransactionType.EXPENSE,
-        "marked_by_hand",
-        True,
-    ),
-    (
-        "transfer_of_an_unsettled_reimbursement_stays_in_view",
-        TransactionType.EXTERNAL_TRANSFER,
-        "open_group",
-        True,
-    ),
-    (
-        "transfer_of_a_settled_reimbursement_is_done",
-        TransactionType.EXTERNAL_TRANSFER,
-        "settled_group",
-        False,
-    ),
-]
-
+# The setups that put the Transaction in a Reimbursement, as a transfer
+# that paid someone back.
 GROUPED = ("open_group", "settled_group")
 
 
 @pytest.mark.parametrize(
-    ("transaction_type", "setup", "queued"),
-    [pytest.param(*case[1:], id=case[0]) for case in QUEUE],
+    "case", QUEUE_CASES, ids=[case.id for case in QUEUE_CASES]
 )
 async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     client: AsyncClient,
@@ -411,9 +368,7 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     register_user,
     category_factory,
     transaction_factory,
-    transaction_type: TransactionType,
-    setup: str | None,
-    queued: bool,
+    case: QueueCase,
 ):
     """`?status=uncategorized` lists what is left to file, one Transaction
     at a time: a fileable type, no Category, not in a settled Reimbursement.
@@ -426,11 +381,11 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     user: RegisteredUser = await register_user()
     transaction = await transaction_factory(
         user.user_id,
-        transaction_type=transaction_type,
-        amount=Decimal("-100.00") if setup in GROUPED else SEED_AMOUNT,
+        transaction_type=case.transaction_type,
+        amount=Decimal("-100.00") if case.setup in GROUPED else SEED_AMOUNT,
     )
     reimbursement_id = None
-    if setup == "filed":
+    if case.setup == "filed":
         category = await category_factory(user.user_id)
         filed = await client.patch(
             f"/transactions/{transaction.id}",
@@ -438,16 +393,16 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
             headers=user.headers,
         )
         assert filed.status_code == 200, filed.text
-    elif setup == "marked_by_hand":
+    elif case.setup == "marked_by_hand":
         transaction.status = TransactionStatus.CATEGORIZED
         await session.flush()
-    elif setup in GROUPED:
+    elif case.setup in GROUPED:
         # 60.00 of the 100.00 accounted for, or a 30.00 top-up and 130.00
         # of purchases. The top-up sits on another Account: settled is read
         # from the whole group, not from the Account the queue is asked for.
         category = await category_factory(user.user_id)
         transfer_ids, purchase = [transaction.id], "60.00"
-        if setup == "settled_group":
+        if case.setup == "settled_group":
             top_up = await transaction_factory(
                 user.user_id,
                 transaction_type=TransactionType.EXTERNAL_TRANSFER,
@@ -481,7 +436,7 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     # Then it holds the Transaction exactly when it still needs filing.
     assert response.status_code == 200, response.text
     queue = [(row["id"], row["reimbursement_id"]) for row in response.json()]
-    expected = [(str(transaction.id), reimbursement_id)] if queued else []
+    expected = [(str(transaction.id), reimbursement_id)] if case.queued else []
     assert queue == expected
 
 
