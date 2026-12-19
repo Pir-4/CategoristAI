@@ -107,7 +107,8 @@ categorised: spending, income and external transfers, in either direction. Inter
 Transfers, Opening Balances and interest never are. A Category's total is the signed
 sum of what it holds, so a refund or a friend paying back their half reduces the
 spending it sits beside. A Category is never deleted, only archived: it stops being
-offered, and everything already filed under it stays there.
+offered, and everything already filed under it stays there. A name is unique per user
+regardless of case and surrounding spaces, archived Categories included.
 _Avoid_: group, tag, bucket
 
 **Reimbursement**:
