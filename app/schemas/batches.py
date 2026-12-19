@@ -71,6 +71,8 @@ class BatchResponse(BaseModel):
 class ConfirmBatchRequest(BaseModel):
     """Confirming is reconciling: the figure the owner read in their app."""
 
+    model_config = ConfigDict(extra="forbid")
+
     available_balance: Decimal = Field(
         description=(
             "The balance shown in your banking app right now. This is the "

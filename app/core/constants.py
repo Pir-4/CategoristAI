@@ -55,9 +55,27 @@ class ErrorCode(StrEnum):
     # --- transactions ---
     TRANSACTION_NOT_FOUND = auto()
     TRANSACTION_CATEGORY_NOT_FOUND = auto()
+    TRANSACTION_TYPE_NOT_CATEGORISABLE = auto()
+    TRANSACTION_IN_REIMBURSEMENT = auto()
 
     # --- categories ---
     CATEGORY_NOT_FOUND = auto()
+    CATEGORY_NAME_ALREADY_TAKEN = auto()
+    CATEGORY_NAME_TAKEN_BY_ARCHIVED = auto()
+    CATEGORY_ARCHIVED = auto()
+
+    # --- reimbursements ---
+    REIMBURSEMENT_NOT_FOUND = auto()
+    REIMBURSED_PURCHASE_NOT_FOUND = auto()
+    REIMBURSEMENT_TRANSFER_NOT_FOUND = auto()
+    REIMBURSEMENT_TRANSFER_WRONG_KIND = auto()
+    REIMBURSEMENT_TRANSFER_NOT_CONFIRMED = auto()
+    REIMBURSEMENT_TRANSFER_REVERTED = auto()
+    REIMBURSEMENT_TRANSFER_ALREADY_GROUPED = auto()
+    REIMBURSEMENT_TRANSFER_ALREADY_FILED = auto()
+    REIMBURSEMENT_CURRENCY_MISMATCH = auto()
+    REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS = auto()
+    REIMBURSEMENT_LAST_TRANSFER = auto()
 
     # --- authentication / authorisation ---
     INVALID_CREDENTIALS = auto()
@@ -139,10 +157,32 @@ class TransactionStatus(StrEnum):
 class TransactionType(StrEnum):
     EXPENSE = auto()
     INCOME = auto()
+    REFUND = auto()
+    """Money a merchant gives back, a chargeback, or the reversal of one
+    (GLOSSARY: Refund). Spending undone, not income. The amount keeps the
+    bank's sign, so a reversal is negative."""
     INTEREST = auto()
     INTERNAL_TRANSFER = auto()
     EXTERNAL_TRANSFER = auto()
     OPENING_BALANCE = auto()
+
+
+CATEGORISABLE_TYPES: frozenset[TransactionType] = frozenset(
+    {
+        TransactionType.EXPENSE,
+        TransactionType.INCOME,
+        TransactionType.REFUND,
+        TransactionType.EXTERNAL_TRANSFER,
+    }
+)
+"""The types that can carry a Category (GLOSSARY: Category): money that
+crosses the edge of the tracked Accounts, in either direction.
+
+An Internal Transfer only moves money between the owner's own Accounts, the
+Opening Balance is an anchor figure, and interest is kept out of Category
+totals; filing any of them would distort every total. The one place this
+rule lives: assigning a Category checks `in`, and the uncategorised filter
+and the Reimbursement rules read the same set (`.in_()` in SQL)."""
 
 
 class BatchStatus(StrEnum):

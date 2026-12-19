@@ -5,6 +5,8 @@ from .transaction import (
     Account,
     Category,
     Reconciliation,
+    ReimbursedPurchase,
+    Reimbursement,
     Transaction,
     UploadBatch,
 )
@@ -19,5 +21,7 @@ __all__ = [
     "Account",
     "UploadBatch",
     "Reconciliation",
+    "Reimbursement",
+    "ReimbursedPurchase",
     "TRANSACTION_IDENTITY",
 ]

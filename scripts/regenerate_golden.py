@@ -1072,6 +1072,8 @@ def classify(role: str, row: dict[str, str]) -> str:
         return "internal_transfer" if internal else "external_transfer"
     if row["Type"] == "Charge":
         return "expense"
+    if row["Type"] in ("Card Refund", "Card Chargeback", "Chargeback Reversal"):
+        return "refund"
     amount = money(row["Amount"])
     if amount > 0:
         return "income"

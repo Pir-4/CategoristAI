@@ -2,6 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.constants import (
+    CATEGORISABLE_TYPES,
     AppMode,
     BankState,
     BatchStatus,
@@ -65,6 +66,7 @@ __all__ = [
     "TransactionStatus",
     "Institution",
     "TransactionType",
+    "CATEGORISABLE_TYPES",
     "BankState",
     "BatchStatus",
     "Currency",

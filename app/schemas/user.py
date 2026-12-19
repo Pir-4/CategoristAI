@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     login: str = Field(min_length=1, max_length=30, title="User login")
     password: str = Field(min_length=5, title="User password")
 
@@ -18,6 +20,8 @@ class UserRead(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     login: str | None = Field(
         min_length=1, max_length=30, title="User login", default=None
     )

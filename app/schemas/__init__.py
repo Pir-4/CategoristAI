@@ -13,12 +13,19 @@ from app.schemas.batches import (
     DraftBalance,
     ReconciliationResponse,
 )
-from app.schemas.errors import ErrorResponse
-from app.schemas.expense import (
+from app.schemas.categories import (
     CategoryCreate,
-    CategoryRead,
+    CategoryResponse,
     CategoryUpdate,
-    ExpenseRead,
+)
+from app.schemas.errors import ErrorResponse
+from app.schemas.reimbursements import (
+    PurchaseCreate,
+    PurchaseResponse,
+    PurchaseUpdate,
+    ReimbursementCreate,
+    ReimbursementResponse,
+    ReimbursementTransferAdd,
 )
 from app.schemas.transactions import TransactionResponse, TransactionUpdate
 from app.schemas.upload import (
@@ -37,8 +44,7 @@ __all__ = [
     "RefreshTokenRequest",
     "CategoryCreate",
     "CategoryUpdate",
-    "CategoryRead",
-    "ExpenseRead",
+    "CategoryResponse",
     "AccountCreate",
     "AccountResponse",
     "AccountUpdate",
@@ -56,4 +62,10 @@ __all__ = [
     "DivergenceReport",
     "DraftBalance",
     "ReconciliationResponse",
+    "ReimbursementCreate",
+    "ReimbursementResponse",
+    "ReimbursementTransferAdd",
+    "PurchaseCreate",
+    "PurchaseResponse",
+    "PurchaseUpdate",
 ]

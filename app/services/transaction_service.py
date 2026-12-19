@@ -3,26 +3,37 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 import structlog
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import ErrorCode, elapsed_ms
+from app.core import (
+    CATEGORISABLE_TYPES,
+    BankState,
+    ErrorCode,
+    elapsed_ms,
+)
 from app.core.exceptions import (
     AppError,
-    CategoryNotFoundError,
     DuplicateTransactionError,
     TransactionCategoryNotFoundError,
+    TransactionInReimbursementError,
     TransactionPersistError,
+    TransactionTypeNotCategorisableError,
 )
 from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
+from app.services import reimbursement_service
+from app.services.category_service import usable_category
 from app.services.institution_parser import ParsedTransaction
 from app.services.ownership import (
+    owned_account,
     owned_category,
     owned_transaction,
     owned_transactions,
 )
+from app.services.settlement import status_of
 from app.services.transaction_identity import split_duplicates
 
 logger = structlog.get_logger(__name__)
@@ -54,11 +65,83 @@ class SaveReport:
 async def get_transactions(
     session: AsyncSession,
     user: User,
+    *,
+    uncategorised: bool = False,
+    account_id: UUID | None = None,
+    category_id: UUID | None = None,
 ) -> list[Transaction]:
-    result = await session.execute(owned_transactions(user))
+    """This user's Transactions, narrowed when asked. An `account_id` or
+    `category_id` that is not the user's raises its typed not-found, as a
+    missing one does, rather than answering with an empty list that would
+    tell the two apart.
+
+    `uncategorised` keeps what still needs filing (spec: Transaction list):
+    a fileable type (`CATEGORISABLE_TYPES`) that moved money, no Category,
+    and not a transfer of a settled Reimbursement. A REVERTED Transaction
+    never moved money (GLOSSARY: Bank State), so it is no to-do work, though
+    it can still be filed by hand; a Draft's rows stay in, as the owner files
+    while reconciling. It is read from those facts, not from the
+    Status column that mirrors them: a write path that forgot to restatus
+    would otherwise hide a Transaction from the owner for good, and rows
+    whose Status was once written by hand would never come back.
+    """
+    query = owned_transactions(user)
+    if account_id is not None:
+        await owned_account(session, user, account_id)
+        query = query.where(Transaction.account_id == account_id)
+    if category_id is not None:
+        await owned_category(session, user, category_id)
+        query = query.where(Transaction.category_id == category_id)
+    if uncategorised:
+        query = query.where(
+            Transaction.transaction_type.in_(CATEGORISABLE_TYPES),
+            Transaction.bank_state != BankState.REVERTED,
+            Transaction.category_id.is_(None),
+        )
+        settled = await reimbursement_service.settled_ids(session, user)
+        if settled:
+            query = query.where(
+                or_(
+                    Transaction.reimbursement_id.is_(None),
+                    Transaction.reimbursement_id.not_in(settled),
+                )
+            )
+    result = await session.execute(query)
     transactions = list(result.scalars().all())
-    logger.debug("transactions.listed", count=len(transactions))
+    logger.debug(
+        "transactions.listed",
+        count=len(transactions),
+        uncategorised=uncategorised,
+    )
     return transactions
+
+
+async def _check_assignable(
+    session: AsyncSession,
+    user: User,
+    transaction: Transaction,
+    category_id: UUID,
+) -> None:
+    """Refuse filing `transaction` under a Category it may not carry.
+
+    Called only for a new assignment: the Category the Transaction already
+    holds is sent back unchanged by any client that resends the whole row,
+    and archiving must not turn that innocent edit into a refusal.
+
+    The order is part of the contract. The facts about the caller's own row
+    come first and leak nothing: its type, then whether its purchases
+    already carry the Categories (a transfer in a Reimbursement). The
+    Category itself is checked last, by the rule purchases share.
+    """
+    if transaction.transaction_type not in CATEGORISABLE_TYPES:
+        raise TransactionTypeNotCategorisableError(
+            transaction_type=str(transaction.transaction_type)
+        )
+    if transaction.reimbursement_id is not None:
+        raise TransactionInReimbursementError(
+            reimbursement_id=str(transaction.reimbursement_id)
+        )
+    await usable_category(session, user, category_id)
 
 
 async def update_transaction(
@@ -68,19 +151,26 @@ async def update_transaction(
     data: TransactionUpdate,
 ) -> Transaction:
     """Apply a partial update. Raises TransactionNotFoundError if the
-    transaction is not one of this user's."""
+    transaction is not one of this user's.
+
+    Sending `category_id` files the Transaction (or clears it, as null) and
+    moves its Status with it: the Status is never written by the client.
+    A transfer in a Reimbursement takes its Status from the group, and an
+    edit to it runs the settlement check first (ADR-0005).
+    """
     started = time.perf_counter()
-    payload = data.model_dump(exclude_none=True)
-    changed_fields = sorted(payload)
+    changes = data.changes()
+    changed_fields = sorted(changes)
     log = logger.bind(transaction_id=str(transaction_id))
     log.info("transaction.update.started", fields=changed_fields)
 
     transaction = await owned_transaction(session, user, transaction_id)
 
-    if not payload:
-        # Every field was None, so there is nothing to apply. Skip the commit
-        # and the refresh - a round trip and a SELECT that change nothing -
-        # and, more importantly, do not log this as an update that happened.
+    if not changes:
+        # Nothing was sent, or only nulls on fields that cannot hold one,
+        # so there is nothing to apply. Skip the commit and the refresh - a
+        # round trip and a SELECT that change nothing - and, more
+        # importantly, do not log this as an update that happened.
         # The fetch above still ran: the response body needs the row, and an
         # unknown id must still be a 404 no matter how empty the body is.
         log.info(
@@ -90,19 +180,34 @@ async def update_transaction(
         )
         return transaction
 
-    category_id = payload.get("category_id")
-    if category_id is not None:
-        try:
-            await owned_category(session, user, category_id)
-        except CategoryNotFoundError as ex:
-            # Not a 404: the path named a transaction that exists. What is
-            # wrong is a reference in the body, and the client is told so.
-            raise TransactionCategoryNotFoundError(
-                category_id=str(category_id)
-            ) from ex
+    category_id = changes.get("category_id")
+    if category_id is not None and category_id != transaction.category_id:
+        await _check_assignable(session, user, transaction, category_id)
 
-    for key, value in payload.items():
+    if transaction.reimbursement_id is not None:
+        # Before anything is written: refused if the new amount is not
+        # outgoing, or would leave the purchases above the transfers;
+        # otherwise every transfer of the group, this one included, gets
+        # its Status from the group as the edit leaves it. Run for any
+        # edit, not only an amount, so a `category_id: null` cannot knock a
+        # settled transfer's Status off.
+        await reimbursement_service.check_transfer_edit(
+            session,
+            user,
+            transaction.reimbursement_id,
+            transaction,
+            changes.get("amount", transaction.amount),
+        )
+
+    for key, value in changes.items():
         setattr(transaction, key, value)
+    if "category_id" in changes and transaction.reimbursement_id is None:
+        # Derived from what was sent, not only from what changed, so a row
+        # whose Status was once set by hand comes back in step the next
+        # time its Category is touched.
+        transaction.status = status_of(
+            has_category=category_id is not None, settled=False
+        )
 
     try:
         await session.commit()
@@ -115,7 +220,7 @@ async def update_transaction(
             # checked above - so reaching here means the category was deleted
             # between that check and this commit. Same answer for the caller.
             conflict = TransactionCategoryNotFoundError(
-                category_id=str(payload.get("category_id"))
+                category_id=str(category_id)
             )
         elif state == _UNIQUE_VIOLATION:
             # Editing the merchant can collide with the transaction identity
@@ -141,6 +246,7 @@ async def update_transaction(
         "transaction.updated",
         account_id=str(transaction.account_id),
         fields=changed_fields,
+        status=str(transaction.status),
         duration_ms=elapsed_ms(started),
     )
     return transaction

@@ -342,6 +342,38 @@ class TransactionCategoryNotFoundError(AppError):
     message = "The requested category does not exist"
 
 
+class TransactionTypeNotCategorisableError(AppError):
+    """A Category sent for a type outside CATEGORISABLE_TYPES.
+
+    422, not 409: nothing about the Transaction's state could change to make
+    it acceptable - its type decides. The context names the type.
+    """
+
+    code = ErrorCode.TRANSACTION_TYPE_NOT_CATEGORISABLE
+    http_status = 422
+    message = (
+        "This kind of transaction cannot be filed under a category: "
+        "internal transfers, opening balances and interest never are"
+    )
+
+
+class TransactionInReimbursementError(AppError):
+    """A Category sent for a transfer that belongs to a Reimbursement.
+
+    Its purchases carry the Categories; filing the transfer too would count
+    the same money twice (ADR-0005). 409: removing the transfer from the
+    Reimbursement, or dissolving it, makes the request acceptable. The
+    context names the Reimbursement.
+    """
+
+    code = ErrorCode.TRANSACTION_IN_REIMBURSEMENT
+    http_status = 409
+    message = (
+        "This transfer belongs to a reimbursement: its purchases carry the "
+        "categories. Remove it from the reimbursement to file it directly"
+    )
+
+
 class DuplicateTransactionError(AppError):
     """The edited transaction collides with one already stored.
 
@@ -365,6 +397,169 @@ class CategoryNotFoundError(AppError):
     code = ErrorCode.CATEGORY_NOT_FOUND
     http_status = 404
     message = "Category not found"
+
+
+class CategoryNameAlreadyTakenError(AppError):
+    """Violates the (user_id, lower(name)) unique index on categories.
+
+    The index spans active and archived Categories alike: archiving hides a
+    Category from picking, it does not free its name. It ignores case, and
+    the request schema strips surrounding whitespace, so "groceries " is
+    taken by "Groceries".
+    """
+
+    code = ErrorCode.CATEGORY_NAME_ALREADY_TAKEN
+    http_status = 409
+    message = "You already have a category with this name"
+
+
+class CategoryNameTakenByArchivedError(CategoryNameAlreadyTakenError):
+    """The name is held by one of the caller's archived Categories.
+
+    Its own code because the remedy differs: the client should offer to
+    unarchive the holder rather than ask for another name. The context
+    carries `archived_category_id`, the caller's own row, so the client can
+    unarchive it without a second lookup. A subclass, so code catching
+    "name taken" catches both.
+    """
+
+    code = ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED
+    message = (
+        "You already have an archived category with this name: "
+        "unarchive it instead"
+    )
+
+
+class CategoryArchivedError(AppError):
+    """An archived Category was sent to file something new under it.
+
+    Archiving retires a Category from picking; it keeps what is already
+    filed there, but takes nothing new. 422, as a reference in the body that
+    cannot be used. A fact about the Category rather than about the
+    Transaction, so its code is not transaction-specific. The context names
+    the Category, so a client can offer to unarchive it.
+    """
+
+    code = ErrorCode.CATEGORY_ARCHIVED
+    http_status = 422
+    message = (
+        "This category is archived: unarchive it to file new items under it"
+    )
+
+
+# --------------------------------------------------------------------------
+# Reimbursements
+# --------------------------------------------------------------------------
+
+
+class ReimbursementNotFoundError(AppError):
+    """No such Reimbursement for this user. See AccountNotFound."""
+
+    code = ErrorCode.REIMBURSEMENT_NOT_FOUND
+    http_status = 404
+    message = "Reimbursement not found"
+
+
+class ReimbursedPurchaseNotFoundError(AppError):
+    """No such purchase in this Reimbursement of this user's."""
+
+    code = ErrorCode.REIMBURSED_PURCHASE_NOT_FOUND
+    http_status = 404
+    message = "Purchase not found in this reimbursement"
+
+
+class ReimbursementTransferNotFoundError(AppError):
+    """The body names a transfer that does not exist, or is another user's.
+
+    422, as for a Category in a transaction update: the resource in the path
+    is fine, the reference in the body is what cannot be used. Another
+    user's Transaction answers exactly like a missing one.
+    """
+
+    code = ErrorCode.REIMBURSEMENT_TRANSFER_NOT_FOUND
+    http_status = 422
+    message = "The requested transfer does not exist"
+
+
+class ReimbursementTransferWrongKindError(AppError):
+    """Only an outgoing external transfer pays someone back.
+
+    Raised when a transfer joins a group, and when a grouped transfer's
+    amount is edited to zero or incoming. 422, not 409: nothing about the
+    Transaction's state could change to make it acceptable. The context
+    names its type and whether it is (or would be) outgoing.
+    """
+
+    code = ErrorCode.REIMBURSEMENT_TRANSFER_WRONG_KIND
+    http_status = 422
+    message = "Only an outgoing external transfer can belong to a reimbursement"
+
+
+class ReimbursementTransferNotConfirmedError(AppError):
+    """The transfer is in a Draft. Discarding the Draft would pull it out
+    from under the Reimbursement, so it may join once confirmed."""
+
+    code = ErrorCode.REIMBURSEMENT_TRANSFER_NOT_CONFIRMED
+    http_status = 409
+    message = "Confirm the upload this transfer is in before grouping it"
+
+
+class ReimbursementTransferRevertedError(AppError):
+    """A reverted transfer never moved money, so it paid for nothing."""
+
+    code = ErrorCode.REIMBURSEMENT_TRANSFER_REVERTED
+    http_status = 409
+    message = "A reverted transfer moved no money and cannot pay for purchases"
+
+
+class ReimbursementTransferAlreadyGroupedError(AppError):
+    """One payment is never counted twice. The context names the
+    Reimbursement that holds it, the caller's own."""
+
+    code = ErrorCode.REIMBURSEMENT_TRANSFER_ALREADY_GROUPED
+    http_status = 409
+    message = "This transfer already belongs to a reimbursement"
+
+
+class ReimbursementTransferAlreadyFiledError(AppError):
+    """The transfer carries a Category. Refused rather than cleared, so the
+    owner's earlier filing is never wiped silently (ADR-0005)."""
+
+    code = ErrorCode.REIMBURSEMENT_TRANSFER_ALREADY_FILED
+    http_status = 409
+    message = (
+        "This transfer is filed under a category: clear it before grouping it"
+    )
+
+
+class ReimbursementCurrencyMismatchError(AppError):
+    """All transfers of a Reimbursement are in one currency, and its
+    purchases in that one too; totals are never added across currencies."""
+
+    code = ErrorCode.REIMBURSEMENT_CURRENCY_MISMATCH
+    http_status = 409
+    message = "This transfer is in another currency than the reimbursement"
+
+
+class ReimbursementPurchasesExceedTransfersError(AppError):
+    """The change would make the purchases add up to more than the
+    transfers, claiming money that was never paid back.
+
+    Raised by every write that can move the totals. The context carries both
+    totals as the change would leave them, so the owner sees by how much.
+    """
+
+    code = ErrorCode.REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS
+    http_status = 409
+    message = "The purchases would add up to more than the transfers"
+
+
+class ReimbursementLastTransferError(AppError):
+    """A Reimbursement never exists without a payment behind it."""
+
+    code = ErrorCode.REIMBURSEMENT_LAST_TRANSFER
+    http_status = 409
+    message = "A reimbursement keeps at least one transfer: dissolve it instead"
 
 
 # --------------------------------------------------------------------------

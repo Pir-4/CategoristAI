@@ -1,10 +1,12 @@
+from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends
+import structlog
+from fastapi import Depends, Query
 from fastapi.routing import APIRouter
 
 from app.api.dependencies import get_current_user
-from app.core import AsyncSession, get_session
+from app.core import AsyncSession, TransactionStatus, get_session
 from app.models import User
 from app.schemas import TransactionResponse, TransactionUpdate
 from app.services import transaction_service
@@ -14,10 +16,35 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 @router.get("")
 async def get_transactions(
+    status: Literal[TransactionStatus.UNCATEGORIZED] | None = Query(
+        default=None,
+        description=(
+            "uncategorized for what still needs filing: a fileable type, not "
+            "reverted, no Category, not in a settled Reimbursement. Left "
+            "out, everything."
+        ),
+    ),
+    account_id: UUID | None = Query(
+        default=None, description="Only this Account's Transactions."
+    ),
+    category_id: UUID | None = Query(
+        default=None,
+        description="Only those filed under this Category, archived or not.",
+    ),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[TransactionResponse]:
-    transactions = await transaction_service.get_transactions(session, user)
+    if account_id is not None:
+        structlog.contextvars.bind_contextvars(account_id=str(account_id))
+    if category_id is not None:
+        structlog.contextvars.bind_contextvars(category_id=str(category_id))
+    transactions = await transaction_service.get_transactions(
+        session,
+        user,
+        uncategorised=status is TransactionStatus.UNCATEGORIZED,
+        account_id=account_id,
+        category_id=category_id,
+    )
     return [TransactionResponse.model_validate(t) for t in transactions]
 
 
