@@ -21,9 +21,19 @@ from app.core.exceptions import (
     AccountNotFoundError,
     BatchNotFoundError,
     CategoryNotFoundError,
+    ReimbursedPurchaseNotFoundError,
+    ReimbursementNotFoundError,
     TransactionNotFoundError,
 )
-from app.models import Account, Category, Transaction, UploadBatch, User
+from app.models import (
+    Account,
+    Category,
+    ReimbursedPurchase,
+    Reimbursement,
+    Transaction,
+    UploadBatch,
+    User,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -135,3 +145,70 @@ async def owned_category(
     if category is None:
         raise CategoryNotFoundError(category_id=str(category_id))
     return category
+
+
+def owned_reimbursements(user: User) -> Select[tuple[Reimbursement]]:
+    """A query over every Reimbursement this user owns, unexecuted."""
+    return select(Reimbursement).where(Reimbursement.user_id == user.id)
+
+
+async def owned_reimbursement(
+    session: AsyncSession,
+    user: User,
+    reimbursement_id: UUID,
+    *,
+    for_update: bool = False,
+) -> Reimbursement:
+    """One of this user's Reimbursements. Raises ReimbursementNotFoundError.
+
+    `for_update` locks the row until the caller commits. Every write that
+    can move the group's totals takes it, so two concurrent writes cannot
+    both pass the settlement check on the same old totals.
+    """
+    query = owned_reimbursements(user).where(
+        Reimbursement.id == reimbursement_id
+    )
+    if for_update:
+        query = query.with_for_update()
+    result = await session.execute(query)
+    reimbursement = result.scalar_one_or_none()
+    logger.debug(
+        "reimbursement.get",
+        reimbursement_id=str(reimbursement_id),
+        found=reimbursement is not None,
+    )
+    if reimbursement is None:
+        raise ReimbursementNotFoundError(reimbursement_id=str(reimbursement_id))
+    return reimbursement
+
+
+async def owned_purchase(
+    session: AsyncSession,
+    user: User,
+    reimbursement_id: UUID,
+    purchase_id: UUID,
+) -> ReimbursedPurchase:
+    """One purchase of one of this user's Reimbursements. Raises
+    ReimbursedPurchaseNotFoundError, also for a purchase of the user's own
+    other Reimbursement: the path names both."""
+    result = await session.execute(
+        select(ReimbursedPurchase)
+        .join(
+            Reimbursement,
+            ReimbursedPurchase.reimbursement_id == Reimbursement.id,
+        )
+        .where(
+            Reimbursement.user_id == user.id,
+            Reimbursement.id == reimbursement_id,
+            ReimbursedPurchase.id == purchase_id,
+        )
+    )
+    purchase = result.scalar_one_or_none()
+    logger.debug(
+        "reimbursed_purchase.get",
+        purchase_id=str(purchase_id),
+        found=purchase is not None,
+    )
+    if purchase is None:
+        raise ReimbursedPurchaseNotFoundError(purchase_id=str(purchase_id))
+    return purchase

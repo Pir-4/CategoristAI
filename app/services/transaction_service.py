@@ -9,27 +9,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import (
     CATEGORISABLE_TYPES,
     ErrorCode,
-    TransactionStatus,
     elapsed_ms,
 )
 from app.core.exceptions import (
     AppError,
-    CategoryArchivedError,
-    CategoryNotFoundError,
     DuplicateTransactionError,
     TransactionCategoryNotFoundError,
+    TransactionInReimbursementError,
     TransactionPersistError,
     TransactionTypeNotCategorisableError,
 )
 from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
+from app.services import reimbursement_service
+from app.services.category_service import usable_category
 from app.services.institution_parser import ParsedTransaction
 from app.services.ownership import (
-    owned_category,
     owned_transaction,
     owned_transactions,
 )
+from app.services.settlement import status_of
 from app.services.transaction_identity import split_duplicates
 
 logger = structlog.get_logger(__name__)
@@ -80,25 +80,20 @@ async def _check_assignable(
     holds is sent back unchanged by any client that resends the whole row,
     and archiving must not turn that innocent edit into a refusal.
 
-    The order is part of the contract. The type comes first because it is a
-    fact about the caller's own row and leaks nothing. Ownership comes before
-    the archive flag, so somebody else's archived Category reads as missing,
-    never as archived.
+    The order is part of the contract. The facts about the caller's own row
+    come first and leak nothing: its type, then whether its purchases
+    already carry the Categories (a transfer in a Reimbursement). The
+    Category itself is checked last, by the rule purchases share.
     """
     if transaction.transaction_type not in CATEGORISABLE_TYPES:
         raise TransactionTypeNotCategorisableError(
             transaction_type=str(transaction.transaction_type)
         )
-    try:
-        category = await owned_category(session, user, category_id)
-    except CategoryNotFoundError as ex:
-        # Not a 404: the path named a transaction that exists. What is
-        # wrong is a reference in the body, and the client is told so.
-        raise TransactionCategoryNotFoundError(
-            category_id=str(category_id)
-        ) from ex
-    if not category.is_active:
-        raise CategoryArchivedError(category_id=str(category_id))
+    if transaction.reimbursement_id is not None:
+        raise TransactionInReimbursementError(
+            reimbursement_id=str(transaction.reimbursement_id)
+        )
+    await usable_category(session, user, category_id)
 
 
 async def update_transaction(
@@ -112,6 +107,8 @@ async def update_transaction(
 
     Sending `category_id` files the Transaction (or clears it, as null) and
     moves its Status with it: the Status is never written by the client.
+    A transfer in a Reimbursement takes its Status from the group, and an
+    edit to it runs the settlement check first (ADR-0005).
     """
     started = time.perf_counter()
     changes = data.changes()
@@ -139,16 +136,28 @@ async def update_transaction(
     if category_id is not None and category_id != transaction.category_id:
         await _check_assignable(session, user, transaction, category_id)
 
+    if transaction.reimbursement_id is not None:
+        # Before anything is written: refused if the new amount would leave
+        # the purchases above the transfers; otherwise every transfer of the
+        # group, this one included, gets its Status from the group as the
+        # edit leaves it. Run for any edit, not only an amount, so a
+        # `category_id: null` cannot knock a settled transfer's Status off.
+        await reimbursement_service.check_transfer_edit(
+            session,
+            user,
+            transaction.reimbursement_id,
+            transaction,
+            changes.get("amount", transaction.amount),
+        )
+
     for key, value in changes.items():
         setattr(transaction, key, value)
-    if "category_id" in changes:
+    if "category_id" in changes and transaction.reimbursement_id is None:
         # Derived from what was sent, not only from what changed, so a row
         # whose Status was once set by hand comes back in step the next
         # time its Category is touched.
-        transaction.status = (
-            TransactionStatus.UNCATEGORIZED
-            if category_id is None
-            else TransactionStatus.CATEGORIZED
+        transaction.status = status_of(
+            has_category=category_id is not None, settled=False
         )
 
     try:

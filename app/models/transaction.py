@@ -1,9 +1,12 @@
+import datetime as dt
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -285,7 +288,69 @@ class Transaction(BaseModel):
         default=TransactionStatus.UNCATEGORIZED,
     )
 
+    reimbursement_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("reimbursements.id"), index=True
+    )
+    """The Reimbursement this outgoing transfer belongs to, if any.
+
+    A column on the Transaction rather than a link table, so a Transaction
+    is in at most one Reimbursement by construction (ADR-0005). A transfer in
+    one carries no Category of its own: its Status follows the group's
+    settlement instead."""
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     raw_data: Mapped[dict] = mapped_column(JSON)
+
+
+class Reimbursement(BaseModel):
+    """One or more outgoing external transfers paying someone back, with the
+    purchases they paid for (GLOSSARY: Reimbursement, ADR-0005).
+
+    Holds no totals and no settled flag: both are derived from the transfers
+    and the purchases (`app/services/settlement.py`), as the Balance is. Its
+    currency is its transfers' and is not stored either.
+    """
+
+    __tablename__ = "reimbursements"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ReimbursedPurchase(BaseModel):
+    """One purchase inside a Reimbursement (GLOSSARY: Reimbursed Purchase).
+
+    Not a Transaction: it moved no money on a tracked Account and never
+    touches a Balance, but it counts in its Category on its own `date`.
+    It stores no currency: it is in its Reimbursement's, at the amount
+    actually paid back.
+    """
+
+    __tablename__ = "reimbursed_purchases"
+    __table_args__ = (
+        # A purchase is a cost. Money the other person got back reduces the
+        # transfer instead (spec: Out of Scope, negative purchases).
+        CheckConstraint(
+            "amount > 0", name="ck_reimbursed_purchases_amount_positive"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    reimbursement_id: Mapped[UUID] = mapped_column(
+        ForeignKey("reimbursements.id"), index=True
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    category_id: Mapped[UUID] = mapped_column(ForeignKey("categories.id"))
+    # Module-qualified: the column named `date` would shadow the type.
+    date: Mapped[dt.date] = mapped_column(Date)
+    """The day the purchase counts on in its Category. A calendar day the
+    owner picks, not a moment, so no time and no zone."""
+
+    merchant: Mapped[str | None] = mapped_column(String(150))
+    description: Mapped[str | None] = mapped_column(String(200))

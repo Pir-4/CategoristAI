@@ -20,10 +20,16 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.core import TransactionType, UserRole, settings
+from app.core import (
+    BatchStatus,
+    Currency,
+    TransactionType,
+    UserRole,
+    settings,
+)
 from app.core.database import get_session
 from app.main import app
-from app.models import Account, Category, Transaction
+from app.models import Account, Category, Transaction, UploadBatch
 from app.services.user_service import get_user_by_login
 from tests.helpers import RegisteredUser, auto_test_login, auto_test_name
 from tests.test_data.ledger import (
@@ -153,22 +159,36 @@ def transaction_factory(session: AsyncSession):
         bank_state=SEED_BANK_STATE,
         reported_balance: Decimal | None = None,
         transaction_type: TransactionType = SEED_TRANSACTION_TYPE,
+        currency: Currency = SEED_CURRENCY,
+        batch_status: BatchStatus | None = None,
     ) -> Transaction:
+        """`currency` applies only to the account created here.
+        `batch_status` puts the row in an Upload Batch of that status; left
+        out, the row belongs to no batch, which counts as confirmed (the
+        Opening Balance is entered that way)."""
         if account_id is None:
             account = Account(
                 user_id=user_id,
                 name=auto_test_name(6),
                 institution=SEED_INSTITUTION,
                 institution_acc_name=SEED_INSTITUTION_ACC_NAME,
-                currency=SEED_CURRENCY,
+                currency=currency,
                 product=SEED_PRODUCT,
             )
             session.add(account)
             await session.flush()
             account_id = account.id
 
+        batch_id = None
+        if batch_status is not None:
+            batch = UploadBatch(account_id=account_id, status=batch_status)
+            session.add(batch)
+            await session.flush()
+            batch_id = batch.id
+
         transaction = Transaction(
             account_id=account_id,
+            batch_id=batch_id,
             start_date=start_date,
             completed_date=start_date,
             amount=amount,

@@ -14,8 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import elapsed_ms
 from app.core.exceptions import (
+    CategoryArchivedError,
     CategoryNameAlreadyTakenError,
     CategoryNameTakenByArchivedError,
+    CategoryNotFoundError,
+    TransactionCategoryNotFoundError,
 )
 from app.models import Category, User
 from app.schemas import CategoryCreate, CategoryUpdate
@@ -46,6 +49,31 @@ async def _name_taken(
     # Active, or renamed away between the refusal and this read: either way
     # the name was taken when the write was tried.
     return CategoryNameAlreadyTakenError(name=name)
+
+
+async def usable_category(
+    session: AsyncSession, user: User, category_id: UUID
+) -> Category:
+    """The Category a request names to file something new under: the
+    caller's own and not archived. The one meaning of "a Category I can use"
+    (spec, story 77), for a Transaction and a Reimbursed Purchase alike.
+
+    Ownership comes before the archive flag, so somebody else's archived
+    Category reads as missing, never as archived. Not a 404: the path named
+    a resource that exists; what is wrong is a reference in the body. The
+    error keeps its `transaction_category_not_found` code for purchases too:
+    an ErrorCode is part of the API contract, and the message names no
+    Transaction.
+    """
+    try:
+        category = await owned_category(session, user, category_id)
+    except CategoryNotFoundError as ex:
+        raise TransactionCategoryNotFoundError(
+            category_id=str(category_id)
+        ) from ex
+    if not category.is_active:
+        raise CategoryArchivedError(category_id=str(category_id))
+    return category
 
 
 async def list_categories(

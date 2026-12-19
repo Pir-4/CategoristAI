@@ -19,6 +19,14 @@ from app.schemas.categories import (
     CategoryUpdate,
 )
 from app.schemas.errors import ErrorResponse
+from app.schemas.reimbursements import (
+    PurchaseCreate,
+    PurchaseResponse,
+    PurchaseUpdate,
+    ReimbursementCreate,
+    ReimbursementResponse,
+    ReimbursementTransferAdd,
+)
 from app.schemas.transactions import TransactionResponse, TransactionUpdate
 from app.schemas.upload import (
     UploadCounters,
@@ -54,4 +62,10 @@ __all__ = [
     "DivergenceReport",
     "DraftBalance",
     "ReconciliationResponse",
+    "ReimbursementCreate",
+    "ReimbursementResponse",
+    "ReimbursementTransferAdd",
+    "PurchaseCreate",
+    "PurchaseResponse",
+    "PurchaseUpdate",
 ]
