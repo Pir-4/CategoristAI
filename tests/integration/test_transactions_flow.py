@@ -371,7 +371,8 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     case: QueueCase,
 ):
     """`?status=uncategorized` lists what is left to file, one Transaction
-    at a time: a fileable type, no Category, not in a settled Reimbursement.
+    at a time: a fileable type that moved money, no Category, not in a
+    settled Reimbursement; a Draft's rows included.
 
     Each case asks for the queue of the one Account its Transaction is on,
     as the owner files one statement at a time; a listed row names the
@@ -383,6 +384,8 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
         user.user_id,
         transaction_type=case.transaction_type,
         amount=Decimal("-100.00") if case.setup in GROUPED else SEED_AMOUNT,
+        bank_state=case.bank_state,
+        batch_status=case.batch_status,
     )
     reimbursement_id = None
     if case.setup == "filed":

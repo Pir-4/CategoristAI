@@ -4,9 +4,11 @@ uncategorised queue holds (spec: user stories 17-24, 80-82). Read by
 
 `FILEABLE` says, per `TransactionType`, whether it may carry a Category.
 
-`QueueCase` is one Transaction, alone on its Account, of `transaction_type`;
-`setup` names what is done to it before the Account's uncategorised queue is
-read. The expectation, `queued`, is whether the queue lists it.
+`QueueCase` is one Transaction, alone on its Account, of `transaction_type`,
+in `bank_state`, in an Upload Batch of `batch_status` (None: in no batch,
+which counts as confirmed); `setup` names what is done to it before the
+Account's uncategorised queue is read. The expectation, `queued`, is whether
+the queue lists it.
 
 Expected values come from GLOSSARY (Category, Reimbursement) and the spec,
 never from the code.
@@ -15,7 +17,8 @@ never from the code.
 from dataclasses import dataclass
 from typing import Literal
 
-from app.core import TransactionType
+from app.core import BankState, BatchStatus, TransactionType
+from tests.test_data.ledger import SEED_BANK_STATE
 
 # Which types may carry a Category, from GLOSSARY (Category) and the spec's
 # user stories 17-24, not from the code: only money that crosses the edge of
@@ -41,13 +44,16 @@ QueueSetup = Literal["filed", "marked_by_hand", "open_group", "settled_group"]
 class QueueCase:
     id: str
     transaction_type: TransactionType
+    bank_state: BankState = SEED_BANK_STATE
+    batch_status: BatchStatus | None = None
     setup: QueueSetup | None = None
     queued: bool
 
 
 # What the uncategorised queue holds (spec: user stories 80-82): money that
-# crosses the edge of the Accounts (FILEABLE), with no Category, and not a
-# transfer whose Reimbursement is settled.
+# crosses the edge of the Accounts (FILEABLE), that moved (not REVERTED), with
+# no Category, and not a transfer whose Reimbursement is settled. A Draft's
+# rows are in it: the owner files while reconciling (story 32).
 QUEUE_CASES: list[QueueCase] = [
     *(
         QueueCase(id=f"unfiled_{t}", transaction_type=t, queued=FILEABLE[t])
@@ -78,5 +84,19 @@ QUEUE_CASES: list[QueueCase] = [
         transaction_type=TransactionType.EXTERNAL_TRANSFER,
         setup="settled_group",
         queued=False,
+    ),
+    QueueCase(
+        # A reverted Transaction never moved money (GLOSSARY: Bank State):
+        # it may still be filed by hand (story 33), but it is not to-do work.
+        id="reverted_never_moved_money_and_is_not_to_do",
+        transaction_type=TransactionType.EXPENSE,
+        bank_state=BankState.REVERTED,
+        queued=False,
+    ),
+    QueueCase(
+        id="unfiled_in_a_draft_upload_still_needs_filing",
+        transaction_type=TransactionType.EXPENSE,
+        batch_status=BatchStatus.DRAFT,
+        queued=True,
     ),
 ]

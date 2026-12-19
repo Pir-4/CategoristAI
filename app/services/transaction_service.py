@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import (
     CATEGORISABLE_TYPES,
+    BankState,
     ErrorCode,
     elapsed_ms,
 )
@@ -75,8 +76,11 @@ async def get_transactions(
     tell the two apart.
 
     `uncategorised` keeps what still needs filing (spec: Transaction list):
-    a fileable type (`CATEGORISABLE_TYPES`), no Category, and not a transfer
-    of a settled Reimbursement. It is read from those facts, not from the
+    a fileable type (`CATEGORISABLE_TYPES`) that moved money, no Category,
+    and not a transfer of a settled Reimbursement. A REVERTED Transaction
+    never moved money (GLOSSARY: Bank State), so it is no to-do work, though
+    it can still be filed by hand; a Draft's rows stay in, as the owner files
+    while reconciling. It is read from those facts, not from the
     Status column that mirrors them: a write path that forgot to restatus
     would otherwise hide a Transaction from the owner for good, and rows
     whose Status was once written by hand would never come back.
@@ -91,6 +95,7 @@ async def get_transactions(
     if uncategorised:
         query = query.where(
             Transaction.transaction_type.in_(CATEGORISABLE_TYPES),
+            Transaction.bank_state != BankState.REVERTED,
             Transaction.category_id.is_(None),
         )
         settled = await reimbursement_service.settled_ids(session, user)

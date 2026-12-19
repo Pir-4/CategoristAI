@@ -14,8 +14,9 @@ which rules keep the data trustworthy.
 | `golden.py` + `golden/` | whole statements | one directory per case: CSV files plus `expected.toml` (schema in `golden.py`'s docstring) |
 | `statement_cases.py` | what a golden scenario's `expected.toml` cannot say | e.g. the exact chain order of `same_second_tie` |
 | `settlement_cases.py` | a Reimbursement's sums: settled, remainder, refusal | `SettlementCase` over transfer and purchase amounts as strings |
-| `reimbursement_cases.py` | the writes that must run the settlement check, and which transfers may join | `WritePathCase` (a write to a settled group, by `{placeholder}` ids), `EligibilityCase` (a candidate from `candidate(**overrides)` and a `setup`) |
+| `reimbursement_cases.py` | the writes that must run the settlement check, which transfers may join, and which Categories a purchase may take | `WritePathCase` (a write to a settled group, by `{placeholder}` ids), `EligibilityCase` (a candidate from `candidate(**overrides)` and a `setup`), `PurchaseCategoryCase` |
 | `transaction_cases.py` | which types may be filed, and what the uncategorised queue holds | `FILEABLE`, `QueueCase` |
+| `category_cases.py` | when a Category name is taken: archived holders, case, surrounding whitespace | `NameCase` (a claim on the holder's name, written by `spelled()`) |
 | `ledger.py` | seed shapes the fixtures store | `SEED_*` constants |
 | `users.py` | user and auth payloads | `DEFAULT_PASSWORD`, `USER_READ_FIELDS` |
 

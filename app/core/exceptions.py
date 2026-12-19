@@ -400,10 +400,12 @@ class CategoryNotFoundError(AppError):
 
 
 class CategoryNameAlreadyTakenError(AppError):
-    """Violates the (user_id, name) unique constraint on categories.
+    """Violates the (user_id, lower(name)) unique index on categories.
 
-    The constraint spans active and archived Categories alike: archiving
-    hides a Category from picking, it does not free its name.
+    The index spans active and archived Categories alike: archiving hides a
+    Category from picking, it does not free its name. It ignores case, and
+    the request schema strips surrounding whitespace, so "groceries " is
+    taken by "Groceries".
     """
 
     code = ErrorCode.CATEGORY_NAME_ALREADY_TAKEN

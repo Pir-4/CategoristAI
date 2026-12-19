@@ -88,7 +88,20 @@ class Account(BaseModel):
 
 class Category(BaseModel):
     __tablename__ = "categories"
-    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    __table_args__ = (
+        # A name is unique per user whatever its case: "Groceries" and
+        # "groceries" are one Category, archived or not. The name is
+        # stored as the owner wrote it, minus surrounding whitespace, which
+        # the request schema strips; the index compares it lower-cased.
+        # Decided by the database, not a read-then-write check in Python,
+        # which two concurrent requests would both pass.
+        Index(
+            "uq_categories_user_id_lower_name",
+            "user_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))

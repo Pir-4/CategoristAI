@@ -2,13 +2,18 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.partial_update import PartialUpdate
 
-# Bounded by the column, String(30).
+# Bounded by the column, String(30). Surrounding whitespace is stripped
+# before the bounds are checked, so "Groceries " is stored as "Groceries" and
+# a name of spaces alone is refused; the casing is kept as written. Names are
+# compared ignoring case in the database (uq_categories_user_id_lower_name).
 CategoryName = Annotated[
-    str, Field(min_length=1, max_length=30, title="Category name")
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+    Field(title="Category name"),
 ]
 CategoryDescription = Annotated[
     str,
@@ -24,6 +29,8 @@ CategoryDescription = Annotated[
 
 
 class CategoryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: CategoryName
     description: CategoryDescription | None = None
 
@@ -37,6 +44,8 @@ class CategoryUpdate(PartialUpdate):
     the other update endpoints. `is_active: false` archives the Category,
     `true` brings it back.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     name: CategoryName | None = None
     description: CategoryDescription | None = None

@@ -19,8 +19,9 @@ async def get_transactions(
     status: Literal[TransactionStatus.UNCATEGORIZED] | None = Query(
         default=None,
         description=(
-            "uncategorized for what still needs filing: a fileable type, no "
-            "Category, not in a settled Reimbursement. Left out, everything."
+            "uncategorized for what still needs filing: a fileable type, not "
+            "reverted, no Category, not in a settled Reimbursement. Left "
+            "out, everything."
         ),
     ),
     account_id: UUID | None = Query(

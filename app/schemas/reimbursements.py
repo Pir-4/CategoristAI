@@ -29,6 +29,8 @@ PurchaseAmount = Annotated[
 
 
 class ReimbursementCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     transfer_ids: list[UUID] = Field(
         min_length=1,
         description="Your outgoing external transfers that paid someone back.",
@@ -37,10 +39,14 @@ class ReimbursementCreate(BaseModel):
 
 
 class ReimbursementTransferAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     transaction_id: UUID
 
 
 class PurchaseCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     amount: PurchaseAmount
     category_id: UUID = Field(description="One of your active Categories.")
     # Module-qualified: a field named `date` would shadow the type.

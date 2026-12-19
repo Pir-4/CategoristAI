@@ -1,5 +1,6 @@
 """The /categories endpoints end to end: name uniqueness across archived
-Categories, owner isolation, and the archive lifecycle.
+Categories, owner isolation, and the archive lifecycle. The name cases live
+in `tests/test_data/category_cases.py`.
 
 Every failure is pinned by its `code`, not by its status alone. The second
 user is registered through the real endpoint and creates their own Category,
@@ -11,6 +12,7 @@ from httpx import AsyncClient
 
 from app.core import ErrorCode
 from tests.helpers import RegisteredUser, auto_test_name, error_envelope
+from tests.test_data.category_cases import NAME_CASES, NameCase, spelled
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -24,47 +26,51 @@ async def create_category(client: AsyncClient, **body) -> dict:
     return response.json()
 
 
-@pytest.mark.parametrize(
-    "holder_archived", [False, True], ids=["active", "archived"]
-)
-@pytest.mark.parametrize("operation", ["create", "rename"])
+@pytest.mark.parametrize("case", NAME_CASES, ids=[c.id for c in NAME_CASES])
 async def test_a_taken_category_name_is_refused_on_create_and_rename(
-    auth_client: AsyncClient, operation: str, holder_archived: bool
+    auth_client: AsyncClient, case: NameCase
 ):
     """A name is unique per user across active and archived Categories,
-    decided by the database on both write paths.
+    whatever its case and surrounding whitespace, decided by the database on
+    both write paths.
 
     A clash is a coded 409, never a 500. When the holder is archived the
     409 has its own code and names the holder, so the client can offer to
-    unarchive it instead of creating a twin.
+    unarchive it instead of creating a twin. A Category renamed to another
+    casing of its own name is renamed, the casing as written.
     """
     # Given a Category whose name is taken, active or archived.
     holder = await create_category(auth_client)
-    if holder_archived:
+    if case.holder_archived:
         archived = await auth_client.patch(
             f"/categories/{holder['id']}", json={"is_active": False}
         )
         assert archived.status_code == 200, archived.text
+    claim = spelled(holder["name"], case.spelling)
 
-    # When another Category claims the name, on either write path.
-    if operation == "create":
-        response = await auth_client.post(
-            "/categories", json={"name": holder["name"]}
-        )
+    # When the name is claimed, spelled as the case writes it.
+    if case.operation == "create":
+        response = await auth_client.post("/categories", json={"name": claim})
     else:
-        other = await create_category(auth_client)
+        target = (
+            holder
+            if case.operation == "rename_itself"
+            else await create_category(auth_client)
+        )
         response = await auth_client.patch(
-            f"/categories/{other['id']}", json={"name": holder["name"]}
+            f"/categories/{target['id']}", json={"name": claim}
         )
 
-    # Then it is refused, and an archived holder is named.
-    assert response.status_code == 409, response.text
+    # Then it is refused, an archived holder named; or the name is stored
+    # as written, without the surrounding whitespace.
+    assert response.status_code == case.status, response.text
     body = response.json()
-    if holder_archived:
-        assert body["code"] == ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED
-        assert body["details"]["archived_category_id"] == holder["id"]
+    if case.code is None:
+        assert body["name"] == claim.strip()
     else:
-        assert body["code"] == ErrorCode.CATEGORY_NAME_ALREADY_TAKEN
+        assert body["code"] == case.code
+    if case.code is ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED:
+        assert body["details"]["archived_category_id"] == holder["id"]
 
 
 async def test_another_users_category_is_invisible(

@@ -18,6 +18,12 @@ transfer offered, built by `candidate(**overrides)`; `setup` names what is
 done to it before it is offered. The expectation is the status and the
 `ErrorCode` of a refusal, None when it joins.
 
+`PurchaseCategoryCase` is one Category a purchase cannot take, in a
+Reimbursement with one purchase under a Category of mine: `category` names
+why it cannot (archived, or another user's) and `path` how the purchase
+reaches it (added under it, or edited to it). The expectation is the status
+and the `ErrorCode` of the refusal; the purchase keeps its Category.
+
 Expected values are worked out by hand from the amounts above, never copied
 from the code.
 """
@@ -261,5 +267,47 @@ ELIGIBILITY_CASES: list[EligibilityCase] = [
         id="a_transfer_from_a_confirmed_upload_joins",
         candidate=candidate(batch_status=BatchStatus.CONFIRMED),
         status=200,
+    ),
+]
+
+
+# Why a Category cannot be used, and how a purchase would reach it.
+UnusableCategory = Literal["archived", "foreign"]
+PurchasePath = Literal["add", "edit"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PurchaseCategoryCase:
+    id: str
+    path: PurchasePath
+    category: UnusableCategory
+    status: int
+    code: ErrorCode
+
+
+# A purchase takes only a Category the owner can use, as a Transaction does
+# (spec story 77): mine and not archived, refused with the code a
+# Transaction would get. Somebody else's reads as missing.
+PURCHASE_CATEGORY_CASES: list[PurchaseCategoryCase] = [
+    PurchaseCategoryCase(
+        id="adding_under_an_archived_category",
+        path="add",
+        category="archived",
+        status=422,
+        code=ErrorCode.CATEGORY_ARCHIVED,
+    ),
+    PurchaseCategoryCase(
+        id="adding_under_another_users_category",
+        path="add",
+        category="foreign",
+        status=422,
+        code=ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND,
+    ),
+    PurchaseCategoryCase(
+        id="moving_to_another_users_category",
+        path="edit",
+        category="foreign",
+        status=422,
+        code=ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND,
     ),
 ]

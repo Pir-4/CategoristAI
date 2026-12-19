@@ -24,6 +24,8 @@ ALIASES_DESCRIPTION = (
 
 
 class AccountCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=5, max_length=30, title="Account name")
     institution: Institution
     institution_acc_name: str = Field(
@@ -86,6 +88,8 @@ class AccountResponse(BaseModel):
 
 
 class AccountUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = None
     institution: Institution | None = None
     institution_acc_name: str | None = None

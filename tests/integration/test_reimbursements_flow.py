@@ -5,9 +5,9 @@ Transfers and Categories are seeded through the models (see the factories in
 conftest): the only API path to a Transaction is a CSV upload. Every write
 that can move a Reimbursement's totals must run the settlement check, so the
 write-path table holds one case per path; breaking the call on a path turns
-exactly its case red. The write-path and eligibility tables live in
-`tests/test_data/reimbursement_cases.py`. Failures are pinned by their
-`code`.
+exactly its case red. The write-path, eligibility and purchase-Category
+tables live in `tests/test_data/reimbursement_cases.py`. Failures are pinned
+by their `code`.
 """
 
 from decimal import Decimal
@@ -24,8 +24,10 @@ from app.core import (
 from tests.helpers import RegisteredUser
 from tests.test_data.reimbursement_cases import (
     ELIGIBILITY_CASES,
+    PURCHASE_CATEGORY_CASES,
     WRITE_PATH_CASES,
     EligibilityCase,
+    PurchaseCategoryCase,
     WritePathCase,
 )
 
@@ -320,37 +322,16 @@ async def test_a_reimbursement_cannot_be_created_from_a_filed_transfer(
 
 
 @pytest.mark.parametrize(
-    ("label", "path", "category", "code"),
-    [
-        (
-            "adding_under_an_archived_category",
-            "add",
-            "archived",
-            ErrorCode.CATEGORY_ARCHIVED,
-        ),
-        (
-            "adding_under_another_users_category",
-            "add",
-            "foreign",
-            ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND,
-        ),
-        (
-            "moving_to_another_users_category",
-            "edit",
-            "foreign",
-            ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND,
-        ),
-    ],
+    "case",
+    PURCHASE_CATEGORY_CASES,
+    ids=[case.id for case in PURCHASE_CATEGORY_CASES],
 )
 async def test_a_purchase_takes_only_a_category_the_owner_can_use(
     client: AsyncClient,
     register_user,
     category_factory,
     transaction_factory,
-    label: str,
-    path: str,
-    category: str,
-    code: ErrorCode,
+    case: PurchaseCategoryCase,
 ):
     """Purchase Categories follow the same rules as Transaction Categories:
     mine and not archived (spec story 77). Somebody else's reads as missing,
@@ -364,7 +345,7 @@ async def test_a_purchase_takes_only_a_category_the_owner_can_use(
     rid = (await _create(client, user, transfer.id))["id"]
     listed = await _add_purchase(client, user, rid, "10.00", mine.id)
     purchase_id = listed.json()["purchases"][0]["id"]
-    if category == "archived":
+    if case.category == "archived":
         unusable = await category_factory(user.user_id)
         archived = await client.patch(
             f"/categories/{unusable.id}",
@@ -376,7 +357,7 @@ async def test_a_purchase_takes_only_a_category_the_owner_can_use(
         unusable = await category_factory(other.user_id)
 
     # When a purchase is added under it, or moved to it.
-    if path == "add":
+    if case.path == "add":
         response = await _add_purchase(client, user, rid, "10.00", unusable.id)
     else:
         response = await client.patch(
@@ -386,8 +367,8 @@ async def test_a_purchase_takes_only_a_category_the_owner_can_use(
         )
 
     # Then it is refused with the code a Transaction would get.
-    assert response.status_code == 422, f"{label}: {response.text}"
-    assert response.json()["code"] == code
+    assert response.status_code == case.status, response.text
+    assert response.json()["code"] == case.code
     group = (
         await client.get(f"/reimbursements/{rid}", headers=user.headers)
     ).json()
@@ -498,3 +479,81 @@ async def test_another_users_reimbursement_reads_as_missing(
         assert response.status_code == 404, response.text
         assert response.json()["code"] == ErrorCode.REIMBURSEMENT_NOT_FOUND
     assert listed.json() == []
+
+
+async def test_a_purchase_is_found_only_under_its_own_reimbursement(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """A purchase path names the Reimbursement and the purchase, and both
+    must match: my purchase named under my other Reimbursement is not found,
+    for editing or deleting. Otherwise an edit through the wrong group would
+    change a purchase the settlement check of its own group never saw.
+    """
+    # Given two of my Reimbursements, a purchase in the first.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    first = await _outgoing(transaction_factory, user, "-100.00")
+    second = await _outgoing(transaction_factory, user, "-100.00")
+    rid = (await _create(client, user, first.id))["id"]
+    other_rid = (await _create(client, user, second.id))["id"]
+    listed = await _add_purchase(client, user, rid, "40.00", category.id)
+    purchase_id = listed.json()["purchases"][0]["id"]
+
+    # When it is edited and deleted through the second.
+    url = f"/reimbursements/{other_rid}/purchases/{purchase_id}"
+    edited = await client.patch(
+        url, json={"amount": "10.00"}, headers=user.headers
+    )
+    deleted = await client.delete(url, headers=user.headers)
+
+    # Then neither finds it, and it is untouched in the first.
+    for response in (edited, deleted):
+        assert response.status_code == 404, response.text
+        assert (
+            response.json()["code"] == ErrorCode.REIMBURSED_PURCHASE_NOT_FOUND
+        )
+    group = (
+        await client.get(f"/reimbursements/{rid}", headers=user.headers)
+    ).json()
+    assert [(p["id"], p["amount"]) for p in group["purchases"]] == [
+        (purchase_id, "40.00")
+    ]
+
+
+async def test_null_clears_a_purchases_merchant_and_description(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """A purchase's merchant and description are optional, so `null` clears
+    them; its amount always holds a value, so `null` there changes nothing
+    (spec story 54, the partial-update contract of the other endpoints).
+    """
+    # Given a purchase with a merchant and a description.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    transfer = await _outgoing(transaction_factory, user, "-100.00")
+    rid = (await _create(client, user, transfer.id))["id"]
+    listed = await client.post(
+        f"/reimbursements/{rid}/purchases",
+        json={
+            "amount": "25.00",
+            "category_id": str(category.id),
+            "merchant": "auto_test_merchant",
+            "description": "auto_test description",
+        },
+        headers=user.headers,
+    )
+    assert listed.status_code == 200, listed.text
+    purchase_id = listed.json()["purchases"][0]["id"]
+
+    # When both are sent as null, and the amount too.
+    response = await client.patch(
+        f"/reimbursements/{rid}/purchases/{purchase_id}",
+        json={"merchant": None, "description": None, "amount": None},
+        headers=user.headers,
+    )
+
+    # Then both are cleared and the amount is kept.
+    assert response.status_code == 200, response.text
+    (purchase,) = response.json()["purchases"]
+    assert (purchase["merchant"], purchase["description"]) == (None, None)
+    assert purchase["amount"] == "25.00"

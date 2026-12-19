@@ -20,6 +20,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import assert_never
 from uuid import UUID
 
 import structlog
@@ -169,6 +170,12 @@ def _check_settlement(
                 transfers_total=str(settlement.transferred),
                 purchases_total=str(settlement.purchased),
             )
+        case None:
+            pass
+        case _:
+            # A new Refusal fails the type check here until it is mapped to
+            # its typed error, instead of being let through as allowed.
+            assert_never(settlement.refusal)
     return settlement
 
 

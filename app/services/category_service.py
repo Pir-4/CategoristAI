@@ -9,6 +9,7 @@ import time
 from uuid import UUID
 
 import structlog
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,14 +33,18 @@ async def _name_taken(
 ) -> CategoryNameAlreadyTakenError:
     """The refusal for a name the database has just said is taken.
 
-    The holder is looked up only after the unique constraint has decided, so
+    The holder is looked up only after the unique index has decided, so
     the answer cannot race a concurrent create the way a pre-check would.
+    It is matched as the index matches, ignoring case: "groceries" is held
+    by "Groceries".
     Called after the caller's rollback, which expired every loaded object,
     the user included: reading `user.id` lazily would fail under asyncio.
     """
     await session.refresh(user)
     result = await session.execute(
-        owned_categories(user).where(Category.name == name)
+        owned_categories(user).where(
+            func.lower(Category.name) == func.lower(name)
+        )
     )
     holder = result.scalar_one_or_none()
     if holder is not None and not holder.is_active:
@@ -99,7 +104,7 @@ async def create_category(
     """Create a Category. Name uniqueness is decided by the database.
 
     A pre-check would not hold - two concurrent requests both pass it - so
-    the unique constraint on (user_id, name) decides, and its IntegrityError
+    the unique index on (user_id, lower(name)) decides, and its IntegrityError
     is translated here instead of reaching the client as a 500.
     """
     started = time.perf_counter()
@@ -118,7 +123,7 @@ async def create_category(
         await session.commit()
     except IntegrityError as ex:
         await session.rollback()
-        # The only constraint reachable here is (user_id, name): the user_id
+        # The only constraint reachable here is the name index: the user_id
         # FK is satisfied by the authenticated caller.
         raise await _name_taken(session, user, data.name) from ex
 
@@ -162,7 +167,7 @@ async def update_category(
         await session.commit()
     except IntegrityError as ex:
         await session.rollback()
-        # The only constraint an update can break is (user_id, name), and
+        # The only constraint an update can break is the name index, and
         # only a new name reaches it.
         raise await _name_taken(session, user, changes["name"]) from ex
 
