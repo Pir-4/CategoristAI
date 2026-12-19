@@ -139,6 +139,10 @@ class TransactionStatus(StrEnum):
 class TransactionType(StrEnum):
     EXPENSE = auto()
     INCOME = auto()
+    REFUND = auto()
+    """Money a merchant gives back, a chargeback, or the reversal of one
+    (GLOSSARY: Refund). Spending undone, not income. The amount keeps the
+    bank's sign, so a reversal is negative."""
     INTEREST = auto()
     INTERNAL_TRANSFER = auto()
     EXTERNAL_TRANSFER = auto()

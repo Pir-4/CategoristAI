@@ -44,10 +44,11 @@ reported_booked = "3330.53"
 booked_through = 2015-11-24
 
 [files."personal.csv".types]
-expense = 15
+expense = 14
 external_transfer = 14
-income = 7
+income = 4
 internal_transfer = 14
+refund = 4
 
 [files."joint.csv"]
 account = "joint"

@@ -378,31 +378,45 @@ _CLASSIFICATION: list[RevolutCase] = [
     ),
     RevolutCase(
         # Money the bank claws back from a merchant after a disputed card
-        # payment: it comes back in, so it is income, like a refund.
-        id="card_chargeback_is_income",
+        # payment: a refund the merchant did not agree to, so the same type.
+        id="card_chargeback_is_refund",
         row=account_row(
             type_="Card Chargeback",
             description="Flower Shop",
             amount="68.89",
         ),
-        expect=Parsed(TransactionType.INCOME, merchant="Flower Shop"),
+        expect=Parsed(
+            TransactionType.REFUND,
+            amount=Decimal("68.89"),
+            merchant="Flower Shop",
+        ),
     ),
     RevolutCase(
-        id="completed_card_refund_is_income",
+        # Spending undone, not income (GLOSSARY: Refund). The merchant is the
+        # description as written: it is part of the identity, so changing it
+        # would duplicate every refund already imported on re-upload.
+        id="completed_card_refund_is_refund",
         row=account_row(
             type_="Card Refund", description="Rail Operator", amount="420.00"
         ),
-        expect=Parsed(TransactionType.INCOME, merchant="Rail Operator"),
+        expect=Parsed(
+            TransactionType.REFUND,
+            amount=Decimal("420.00"),
+            merchant="Rail Operator",
+        ),
     ),
     RevolutCase(
-        id="negative_uncommon_type_is_expense",
+        # The bank takes a chargeback back. Negative, and still a refund: it
+        # undoes the chargeback, so the sign is the bank's, not the type's.
+        id="chargeback_reversal_is_negative_refund",
         row=account_row(
             type_="Chargeback Reversal",
             description="Reverted refund for Flower Shop claim",
             amount="-68.89",
         ),
         expect=Parsed(
-            TransactionType.EXPENSE,
+            TransactionType.REFUND,
+            amount=Decimal("-68.89"),
             merchant="Reverted refund for Flower Shop claim",
         ),
     ),

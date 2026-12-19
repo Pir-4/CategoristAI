@@ -24,6 +24,13 @@ COMPLETED_STATES = ("COMPLETED", "REVERTED")
 # Card payments already move the balance while pending - they must be counted.
 PENDING_ALLOWED_TYPES = ("Card Payment",)
 
+# Money a merchant gives back, and the bank's chargebacks either way
+# (GLOSSARY: Refund). Classified by type, not by sign: a reversed chargeback
+# is negative and still a refund, undoing the one before it.
+REFUND_TYPES = frozenset(
+    {"Card Refund", "Card Chargeback", "Chargeback Reversal"}
+)
+
 # What the export's State column means in terms of what the money did.
 # "COMPLETED" is the only one that settled; "REVERTED" never moved money at
 # all, which is why it must be excluded from every balance.
@@ -257,6 +264,8 @@ def _transaction_type(tr: RevolutAccountRow) -> TransactionType:
         return TransactionType.EXTERNAL_TRANSFER
     if tr.transaction_type == "Charge":
         return TransactionType.EXPENSE
+    if tr.transaction_type in REFUND_TYPES:
+        return TransactionType.REFUND
     if tr.amount > 0:
         return TransactionType.INCOME
     if tr.amount < 0:
@@ -304,7 +313,10 @@ def _saving_amount(tr: RevolutSavingRow) -> Decimal:
 
 def _merchant(tr_type: TransactionType, description: str) -> str:
     """The description with the bank's own prefix cut off."""
-    if tr_type == TransactionType.EXPENSE:
+    # A refund keeps the description whole, as it did while it was imported
+    # as income or expense: the merchant is part of TRANSACTION_IDENTITY, so
+    # a new spelling would duplicate every refund already stored.
+    if tr_type in (TransactionType.EXPENSE, TransactionType.REFUND):
         return description
 
     if tr_type == TransactionType.INCOME:
