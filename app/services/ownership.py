@@ -104,19 +104,27 @@ async def owned_transaction(
     return transaction
 
 
+def owned_categories(user: User) -> Select[tuple[Category]]:
+    """A query over every Category this user owns, archived ones included.
+
+    Returned unexecuted, for the caller to narrow - to the active ones, to
+    one name - without restating the predicate that scopes it.
+    """
+    return select(Category).where(Category.user_id == user.id)
+
+
 async def owned_category(
     session: AsyncSession, user: User, category_id: UUID
 ) -> Category:
-    """One of this user's Categories. Raises CategoryNotFoundError.
+    """One of this user's Categories, archived or not. Raises
+    CategoryNotFoundError.
 
     The `user_id` predicate matters more here than anywhere: a foreign key
     only asserts that a category exists *somewhere*, so without it a caller
     could attach another user's category to their own transaction.
     """
     result = await session.execute(
-        select(Category).where(
-            Category.user_id == user.id, Category.id == category_id
-        )
+        owned_categories(user).where(Category.id == category_id)
     )
     category = result.scalar_one_or_none()
     logger.debug(

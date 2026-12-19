@@ -7,7 +7,7 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 
 | Need | Interface | Notes |
 |---|---|---|
-| a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions` | raises the typed not-found; somebody else's id reads as missing |
+| a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions / owned_categories` | raises the typed not-found; somebody else's id reads as missing |
 | what an Account is worth, and where it disagrees with the bank | `balance_calculator.read_chain(transactions, as_of)` | pure; sorts into Balance Chain order itself |
 | a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers (ADR-0004) |
 | reading one bank's rows | `institution_parser.parse_statement(csv, account)` | see `institution_parser/AGENTS.md` |

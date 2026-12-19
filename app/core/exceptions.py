@@ -367,6 +367,35 @@ class CategoryNotFoundError(AppError):
     message = "Category not found"
 
 
+class CategoryNameAlreadyTakenError(AppError):
+    """Violates the (user_id, name) unique constraint on categories.
+
+    The constraint spans active and archived Categories alike: archiving
+    hides a Category from picking, it does not free its name.
+    """
+
+    code = ErrorCode.CATEGORY_NAME_ALREADY_TAKEN
+    http_status = 409
+    message = "You already have a category with this name"
+
+
+class CategoryNameTakenByArchivedError(CategoryNameAlreadyTakenError):
+    """The name is held by one of the caller's archived Categories.
+
+    Its own code because the remedy differs: the client should offer to
+    unarchive the holder rather than ask for another name. The context
+    carries `archived_category_id`, the caller's own row, so the client can
+    unarchive it without a second lookup. A subclass, so code catching
+    "name taken" catches both.
+    """
+
+    code = ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED
+    message = (
+        "You already have an archived category with this name: "
+        "unarchive it instead"
+    )
+
+
 # --------------------------------------------------------------------------
 # Users
 # --------------------------------------------------------------------------

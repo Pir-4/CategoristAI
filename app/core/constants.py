@@ -58,6 +58,8 @@ class ErrorCode(StrEnum):
 
     # --- categories ---
     CATEGORY_NOT_FOUND = auto()
+    CATEGORY_NAME_ALREADY_TAKEN = auto()
+    CATEGORY_NAME_TAKEN_BY_ARCHIVED = auto()
 
     # --- authentication / authorisation ---
     INVALID_CREDENTIALS = auto()

@@ -13,13 +13,12 @@ from app.schemas.batches import (
     DraftBalance,
     ReconciliationResponse,
 )
-from app.schemas.errors import ErrorResponse
-from app.schemas.expense import (
+from app.schemas.categories import (
     CategoryCreate,
-    CategoryRead,
+    CategoryResponse,
     CategoryUpdate,
-    ExpenseRead,
 )
+from app.schemas.errors import ErrorResponse
 from app.schemas.transactions import TransactionResponse, TransactionUpdate
 from app.schemas.upload import (
     UploadCounters,
@@ -37,8 +36,7 @@ __all__ = [
     "RefreshTokenRequest",
     "CategoryCreate",
     "CategoryUpdate",
-    "CategoryRead",
-    "ExpenseRead",
+    "CategoryResponse",
     "AccountCreate",
     "AccountResponse",
     "AccountUpdate",

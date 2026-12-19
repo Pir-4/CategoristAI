@@ -1,6 +1,7 @@
 from .v1 import (
     auth_router,
     balances_router,
+    categories_router,
     transactions_router,
     upload_files_router,
     user_accounts,
@@ -14,6 +15,7 @@ v1_routers = [
     balances_router,
     upload_files_router,
     transactions_router,
+    categories_router,
 ]
 
 __all__ = ["v1_routers"]

@@ -1,0 +1,149 @@
+"""The /categories endpoints end to end: name uniqueness across archived
+Categories, owner isolation, and the archive lifecycle.
+
+Every failure is pinned by its `code`, not by its status alone. The second
+user is registered through the real endpoint and creates their own Category,
+so "another user's Category" is genuinely another user's.
+"""
+
+import pytest
+from httpx import AsyncClient
+
+from app.core import ErrorCode
+from tests.helpers import RegisteredUser, auto_test_name
+
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
+UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
+
+
+async def create_category(client: AsyncClient, **body) -> dict:
+    payload = {"name": auto_test_name(6), **body}
+    response = await client.post("/categories", json=payload)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize(
+    "holder_archived", [False, True], ids=["active", "archived"]
+)
+@pytest.mark.parametrize("operation", ["create", "rename"])
+async def test_a_taken_category_name_is_refused_on_create_and_rename(
+    auth_client: AsyncClient, operation: str, holder_archived: bool
+):
+    """A name is unique per user across active and archived Categories,
+    decided by the database on both write paths.
+
+    A clash is a coded 409, never a 500. When the holder is archived the
+    409 has its own code and names the holder, so the client can offer to
+    unarchive it instead of creating a twin.
+    """
+    # Given a Category whose name is taken, active or archived.
+    holder = await create_category(auth_client)
+    if holder_archived:
+        archived = await auth_client.patch(
+            f"/categories/{holder['id']}", json={"is_active": False}
+        )
+        assert archived.status_code == 200, archived.text
+
+    # When another Category claims the name, on either write path.
+    if operation == "create":
+        response = await auth_client.post(
+            "/categories", json={"name": holder["name"]}
+        )
+    else:
+        other = await create_category(auth_client)
+        response = await auth_client.patch(
+            f"/categories/{other['id']}", json={"name": holder["name"]}
+        )
+
+    # Then it is refused, and an archived holder is named.
+    assert response.status_code == 409, response.text
+    body = response.json()
+    if holder_archived:
+        assert body["code"] == ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED
+        assert body["details"]["archived_category_id"] == holder["id"]
+    else:
+        assert body["code"] == ErrorCode.CATEGORY_NAME_ALREADY_TAKEN
+
+
+async def test_another_users_category_is_invisible(
+    client: AsyncClient, register_user
+):
+    """Another user's Category answers exactly as one that does not exist.
+
+    A 403, or any difference from the missing case, would confirm that the
+    id is real and make Categories enumerable. The list, archived ones
+    included, never shows it either.
+    """
+    # Given a Category that belongs to another user.
+    me: RegisteredUser = await register_user()
+    other: RegisteredUser = await register_user()
+    client.headers.update(other.headers)
+    theirs = await create_category(client)
+    client.headers.update(me.headers)
+
+    # When I read it, rename it, and list mine; and read an id that is
+    # nobody's.
+    foreign_get = await client.get(f"/categories/{theirs['id']}")
+    foreign_patch = await client.patch(
+        f"/categories/{theirs['id']}", json={"name": auto_test_name(6)}
+    )
+    missing_get = await client.get(f"/categories/{UNKNOWN_ID}")
+    listed = await client.get(
+        "/categories", params={"include_archived": "true"}
+    )
+
+    # Then the foreign one is a 404 indistinguishable from the missing one,
+    for response in (foreign_get, foreign_patch):
+        assert response.status_code == 404, response.text
+        assert response.json()["code"] == ErrorCode.CATEGORY_NOT_FOUND
+        assert response.json()["message"] == missing_get.json()["message"]
+    # and my list does not hold it.
+    assert listed.status_code == 200, listed.text
+    assert theirs["id"] not in {row["id"] for row in listed.json()}
+
+
+async def test_archiving_hides_a_category_from_the_picker_until_unarchived(
+    auth_client: AsyncClient,
+):
+    """The archive lifecycle and the partial-update contract.
+
+    Archiving takes a Category out of the default list, which is what a
+    client offers for picking, but keeps it reachable with
+    `include_archived` so it can be brought back. A field left out of a
+    PATCH stays as it is; an explicit `null` clears the description and
+    leaves the name, which cannot be empty, as it is.
+    """
+    # 1. Given a Category with a description.
+    category = await create_category(
+        auth_client, description="auto_test description"
+    )
+    url = f"/categories/{category['id']}"
+
+    async def listed_ids(**params) -> set[str]:
+        response = await auth_client.get("/categories", params=params)
+        assert response.status_code == 200, response.text
+        return {row["id"] for row in response.json()}
+
+    # 2. When it is archived, a PATCH that leaves the description out.
+    archived = await auth_client.patch(url, json={"is_active": False})
+
+    # 3. Then the description is kept, the picker no longer offers it, and
+    #    the list including archived ones still does.
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["description"] == "auto_test description"
+    assert category["id"] not in await listed_ids()
+    assert category["id"] in await listed_ids(include_archived="true")
+
+    # 4. When it is unarchived, its description sent as null, and its name
+    #    as null too - a name always holds a value, so null changes nothing.
+    restored = await auth_client.patch(
+        url, json={"is_active": True, "description": None, "name": None}
+    )
+
+    # 5. Then it is offered again, its name kept and its description gone.
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["name"] == category["name"]
+    assert restored.json()["description"] is None
+    assert category["id"] in await listed_ids()
