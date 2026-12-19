@@ -86,11 +86,45 @@ account shared with a spouse is one of the user's Accounts. It appears once on e
 and counts towards both Balances, but is never spending or income. Money sent to a person,
 even a family member, is not internal unless it lands in a tracked Account.
 
+**Refund**:
+Money a merchant gives back for an earlier purchase, including a chargeback the bank
+forces through, and the reversal of such a chargeback. It is spending undone, not income:
+filed under the purchase's Category, it reduces that Category's total.
+_Avoid_: income (for this meaning), return
+
+**Currency Exchange**:
+Moving money between the balances of different currencies at the same bank. It is an
+external transfer, filed in a Category like any spending, until the balance in the other
+currency is tracked as an Account of its own; from that Account's first day on, it is an
+Internal Transfer.
+_Avoid_: conversion (that word is reserved for restating amounts in another currency)
+
 **Category**:
 A label the user defines to say what a Transaction's money went on, such as groceries or
 rent. Categories are flat, with no parents or sub-categories, and a Transaction carries
-at most one of them.
+at most one of them. Only money that crosses the edge of the tracked Accounts is
+categorised: spending, income and external transfers, in either direction. Internal
+Transfers, Opening Balances and interest never are. A Category's total is the signed
+sum of what it holds, so a refund or a friend paying back their half reduces the
+spending it sits beside. A Category is never deleted, only archived: it stops being
+offered, and everything already filed under it stays there.
 _Avoid_: group, tag, bucket
+
+**Reimbursement**:
+One or more outgoing external transfers by which the user pays someone back, in one sum,
+for purchases that person made with their own money, together with those purchases. The
+transfers are settled as a whole, not one by one: a transfer that fell short and a second
+one that made up the difference belong to the same Reimbursement. It is settled when its
+purchases add up to its transfers; until then the difference is uncategorised money.
+Purchases may never add up to more than the transfers.
+_Avoid_: split, compensation
+
+**Reimbursed Purchase**:
+One purchase inside a Reimbursement: what was bought, for how much, on what day, in which
+Category, and optionally where. It is not a Transaction: it moved no money on any tracked
+Account and never touches a Balance, but it counts in Category totals on its own date,
+which the user chooses. The transfers that paid for it carry no Category of their own.
+_Avoid_: virtual transaction, virtual expense, split line
 
 **Alias**:
 A name under which other statements refer to an Account, such as the label a transfer
