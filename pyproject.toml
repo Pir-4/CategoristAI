@@ -104,6 +104,7 @@ name = "Pure modules: no session, no web framework (testable without a database)
 type = "forbidden"
 source_modules = [
     "app.services.balance_calculator",
+    "app.services.settlement",
     "app.services.statement_reader",
     "app.services.institution_parser",
 ]
