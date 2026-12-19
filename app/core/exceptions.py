@@ -342,6 +342,21 @@ class TransactionCategoryNotFoundError(AppError):
     message = "The requested category does not exist"
 
 
+class TransactionTypeNotCategorisableError(AppError):
+    """A Category sent for a type outside CATEGORISABLE_TYPES.
+
+    422, not 409: nothing about the Transaction's state could change to make
+    it acceptable - its type decides. The context names the type.
+    """
+
+    code = ErrorCode.TRANSACTION_TYPE_NOT_CATEGORISABLE
+    http_status = 422
+    message = (
+        "This kind of transaction cannot be filed under a category: "
+        "internal transfers, opening balances and interest never are"
+    )
+
+
 class DuplicateTransactionError(AppError):
     """The edited transaction collides with one already stored.
 
@@ -393,6 +408,23 @@ class CategoryNameTakenByArchivedError(CategoryNameAlreadyTakenError):
     message = (
         "You already have an archived category with this name: "
         "unarchive it instead"
+    )
+
+
+class CategoryArchivedError(AppError):
+    """An archived Category was sent to file something new under it.
+
+    Archiving retires a Category from picking; it keeps what is already
+    filed there, but takes nothing new. 422, as a reference in the body that
+    cannot be used. A fact about the Category rather than about the
+    Transaction, so its code is not transaction-specific. The context names
+    the Category, so a client can offer to unarchive it.
+    """
+
+    code = ErrorCode.CATEGORY_ARCHIVED
+    http_status = 422
+    message = (
+        "This category is archived: unarchive it to file new items under it"
     )
 
 

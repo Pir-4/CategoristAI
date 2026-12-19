@@ -55,11 +55,13 @@ class ErrorCode(StrEnum):
     # --- transactions ---
     TRANSACTION_NOT_FOUND = auto()
     TRANSACTION_CATEGORY_NOT_FOUND = auto()
+    TRANSACTION_TYPE_NOT_CATEGORISABLE = auto()
 
     # --- categories ---
     CATEGORY_NOT_FOUND = auto()
     CATEGORY_NAME_ALREADY_TAKEN = auto()
     CATEGORY_NAME_TAKEN_BY_ARCHIVED = auto()
+    CATEGORY_ARCHIVED = auto()
 
     # --- authentication / authorisation ---
     INVALID_CREDENTIALS = auto()
@@ -149,6 +151,24 @@ class TransactionType(StrEnum):
     INTERNAL_TRANSFER = auto()
     EXTERNAL_TRANSFER = auto()
     OPENING_BALANCE = auto()
+
+
+CATEGORISABLE_TYPES: frozenset[TransactionType] = frozenset(
+    {
+        TransactionType.EXPENSE,
+        TransactionType.INCOME,
+        TransactionType.REFUND,
+        TransactionType.EXTERNAL_TRANSFER,
+    }
+)
+"""The types that can carry a Category (GLOSSARY: Category): money that
+crosses the edge of the tracked Accounts, in either direction.
+
+An Internal Transfer only moves money between the owner's own Accounts, the
+Opening Balance is an anchor figure, and interest is kept out of Category
+totals; filing any of them would distort every total. The one place this
+rule lives: assigning a Category checks `in`, and the uncategorised filter
+and the Reimbursement rules read the same set (`.in_()` in SQL)."""
 
 
 class BatchStatus(StrEnum):

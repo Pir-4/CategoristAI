@@ -20,7 +20,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.core import UserRole, settings
+from app.core import TransactionType, UserRole, settings
 from app.core.database import get_session
 from app.main import app
 from app.models import Account, Category, Transaction
@@ -152,6 +152,7 @@ def transaction_factory(session: AsyncSession):
         occurrence: int = 0,
         bank_state=SEED_BANK_STATE,
         reported_balance: Decimal | None = None,
+        transaction_type: TransactionType = SEED_TRANSACTION_TYPE,
     ) -> Transaction:
         if account_id is None:
             account = Account(
@@ -173,7 +174,7 @@ def transaction_factory(session: AsyncSession):
             amount=amount,
             fee=SEED_FEE,
             merchant=merchant or auto_test_name(6),
-            transaction_type=SEED_TRANSACTION_TYPE,
+            transaction_type=transaction_type,
             bank_state=bank_state,
             reported_balance=reported_balance,
             occurrence=occurrence,

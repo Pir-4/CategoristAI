@@ -10,6 +10,8 @@ import it (`make architecture` enforces both).
   never `os.environ`.
 - `constants.py` — the project's enums: `ErrorCode`, `BankState`, `BatchStatus`,
   `TransactionType`, `SkipReason`, ... Domain words follow `GLOSSARY.md`.
+  `CATEGORISABLE_TYPES` is the one rule for which types can carry a
+  Category: test with `in`, filter with `.in_()`, never restate the list.
 - `exceptions.py` — every typed error, on one of three planes (`UploadError`,
   `RowError`, `InvariantError`) or plain `AppError`.
 - `logging.py`, `security.py`, `database.py` — structlog setup, hashing and

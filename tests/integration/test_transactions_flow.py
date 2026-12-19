@@ -10,7 +10,7 @@ are pinned by their `code`, never by status alone.
 import pytest
 from httpx import AsyncClient
 
-from app.core import ErrorCode, TransactionStatus
+from app.core import ErrorCode, TransactionStatus, TransactionType
 from tests.helpers import RegisteredUser
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -19,8 +19,9 @@ UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
 
 EDITED_MERCHANT = "auto_test_merchant"
 
-# Every field of TransactionUpdate, explicitly null.
-ALL_FIELDS_NULL = {"category_id": None, "status": None, "merchant": None}
+# Every field of TransactionUpdate whose column cannot hold a null, sent as
+# null. `category_id` is left out: a null there clears the Category.
+NON_NULLABLE_FIELDS_NULL = {"merchant": None, "amount": None, "fee": None}
 
 
 async def test_a_category_owned_by_someone_else_cannot_be_attached(
@@ -78,6 +79,162 @@ async def test_a_category_owned_by_someone_else_cannot_be_attached(
     assert stored[str(transaction.id)] == str(own_category.id)
 
 
+# Which types may carry a Category, from GLOSSARY (Category) and the spec's
+# user stories 17-24, not from the code: only money that crosses the edge of
+# the tracked Accounts is filed. A new TransactionType fails with a KeyError
+# here until somebody decides which side it is on.
+FILEABLE = {
+    TransactionType.EXPENSE: True,
+    TransactionType.INCOME: True,
+    TransactionType.REFUND: True,
+    TransactionType.EXTERNAL_TRANSFER: True,
+    TransactionType.INTERNAL_TRANSFER: False,
+    TransactionType.OPENING_BALANCE: False,
+    TransactionType.INTEREST: False,
+}
+
+
+@pytest.mark.parametrize("transaction_type", list(TransactionType), ids=str)
+async def test_only_money_crossing_the_edge_of_the_accounts_can_be_filed(
+    client: AsyncClient,
+    register_user,
+    category_factory,
+    transaction_factory,
+    transaction_type: TransactionType,
+):
+    """A Category is accepted on spending, income, refunds and external
+    transfers, and refused on Internal Transfers, the Opening Balance and
+    interest, which would otherwise distort every Category total.
+
+    The refusal is a coded 422 that names the type, so the owner knows why.
+    """
+    # Given one of my Categories and a Transaction of this type.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    transaction = await transaction_factory(
+        user.user_id, transaction_type=transaction_type
+    )
+
+    # When I file the Transaction under the Category.
+    response = await client.patch(
+        f"/transactions/{transaction.id}",
+        json={"category_id": str(category.id)},
+        headers=user.headers,
+    )
+
+    # Then it is filed, or refused with the type named.
+    if FILEABLE[transaction_type]:
+        assert response.status_code == 200, response.text
+        assert response.json()["category_id"] == str(category.id)
+    else:
+        assert response.status_code == 422, response.text
+        body = response.json()
+        assert body["code"] == ErrorCode.TRANSACTION_TYPE_NOT_CATEGORISABLE
+        assert body["details"]["transaction_type"] == transaction_type
+
+
+async def test_an_archived_category_takes_no_new_transactions_and_keeps_its_own(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """Archiving stops a Category collecting Transactions, and refiles
+    nothing: a Transaction already filed under it keeps it, and editing that
+    Transaction with its own Category sent back is not a new assignment.
+    """
+    # 1. Given a Category with one Transaction filed under it, and one not.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    filed = await transaction_factory(user.user_id)
+    unfiled = await transaction_factory(
+        user.user_id, account_id=filed.account_id
+    )
+    filing = await client.patch(
+        f"/transactions/{filed.id}",
+        json={"category_id": str(category.id)},
+        headers=user.headers,
+    )
+    assert filing.status_code == 200, filing.text
+
+    # 2. When the Category is archived.
+    archived = await client.patch(
+        f"/categories/{category.id}",
+        json={"is_active": False},
+        headers=user.headers,
+    )
+    assert archived.status_code == 200, archived.text
+
+    # 3. Then filing another Transaction under it is refused, naming it.
+    refused = await client.patch(
+        f"/transactions/{unfiled.id}",
+        json={"category_id": str(category.id)},
+        headers=user.headers,
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == ErrorCode.CATEGORY_ARCHIVED
+    assert refused.json()["details"]["category_id"] == str(category.id)
+
+    # 4. And the filed one, edited with its Category sent back as it is,
+    #    still carries it.
+    edited = await client.patch(
+        f"/transactions/{filed.id}",
+        json={"merchant": EDITED_MERCHANT, "category_id": str(category.id)},
+        headers=user.headers,
+    )
+    assert edited.status_code == 200, edited.text
+    listed = await client.get("/transactions", headers=user.headers)
+    stored = {row["id"]: row["category_id"] for row in listed.json()}
+    assert stored[str(filed.id)] == str(category.id)
+    assert stored[str(unfiled.id)] is None
+
+
+async def test_the_status_follows_the_category_and_null_clears_it(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """Whether a Transaction is categorised follows from its Category, so it
+    can never contradict what the Transaction holds.
+
+    The client no longer writes `status`. A field left out stays as it is,
+    while `category_id: null` clears the Category: "not sent" and "sent as
+    null" are different requests.
+    """
+    # 1. Given an uncategorised Transaction, when it is filed, then it is
+    #    categorised.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    transaction = await transaction_factory(user.user_id)
+    url = f"/transactions/{transaction.id}"
+    filed = await client.patch(
+        url, json={"category_id": str(category.id)}, headers=user.headers
+    )
+    assert filed.status_code == 200, filed.text
+    assert filed.json()["status"] == TransactionStatus.CATEGORIZED
+
+    # 2. When only the merchant is edited, the Category stays.
+    edited = await client.patch(
+        url, json={"merchant": EDITED_MERCHANT}, headers=user.headers
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["category_id"] == str(category.id)
+    assert edited.json()["status"] == TransactionStatus.CATEGORIZED
+
+    # 3. When the status is sent by hand, the request is refused.
+    by_hand = await client.patch(
+        url,
+        json={"status": str(TransactionStatus.UNCATEGORIZED)},
+        headers=user.headers,
+    )
+    assert by_hand.status_code == 422, by_hand.text
+    assert by_hand.json()["code"] == ErrorCode.REQUEST_VALIDATION_FAILED
+
+    # 4. When the Category is sent as null, it is cleared and the
+    #    Transaction is uncategorised again.
+    cleared = await client.patch(
+        url, json={"category_id": None}, headers=user.headers
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["category_id"] is None
+    assert cleared.json()["status"] == TransactionStatus.UNCATEGORIZED
+
+
 @pytest.mark.parametrize(
     ("label", "target", "body"),
     [
@@ -119,7 +276,10 @@ async def test_patching_a_transaction_that_is_not_yours_is_not_found(
 
 @pytest.mark.parametrize(
     ("label", "body"),
-    [("empty_object", {}), ("every_field_null", ALL_FIELDS_NULL)],
+    [
+        ("empty_object", {}),
+        ("non_nullable_fields_null", NON_NULLABLE_FIELDS_NULL),
+    ],
 )
 async def test_an_empty_transaction_patch_returns_the_row_unchanged(
     client: AsyncClient,
@@ -130,8 +290,9 @@ async def test_an_empty_transaction_patch_returns_the_row_unchanged(
 ):
     """Nothing to apply is a 200, not a write of NULLs.
 
-    Without `exclude_none` the merchant would be overwritten with NULL in a
-    NOT NULL column, so the returned row is compared field by field.
+    A null on a field that cannot hold one changes nothing: written through,
+    it would hit a NOT NULL column and fail, so the returned row is compared
+    field by field.
     """
     # Given a transaction.
     user: RegisteredUser = await register_user()

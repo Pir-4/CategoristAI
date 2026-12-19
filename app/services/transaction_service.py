@@ -6,13 +6,20 @@ import structlog
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import ErrorCode, elapsed_ms
+from app.core import (
+    CATEGORISABLE_TYPES,
+    ErrorCode,
+    TransactionStatus,
+    elapsed_ms,
+)
 from app.core.exceptions import (
     AppError,
+    CategoryArchivedError,
     CategoryNotFoundError,
     DuplicateTransactionError,
     TransactionCategoryNotFoundError,
     TransactionPersistError,
+    TransactionTypeNotCategorisableError,
 )
 from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
@@ -61,6 +68,39 @@ async def get_transactions(
     return transactions
 
 
+async def _check_assignable(
+    session: AsyncSession,
+    user: User,
+    transaction: Transaction,
+    category_id: UUID,
+) -> None:
+    """Refuse filing `transaction` under a Category it may not carry.
+
+    Called only for a new assignment: the Category the Transaction already
+    holds is sent back unchanged by any client that resends the whole row,
+    and archiving must not turn that innocent edit into a refusal.
+
+    The order is part of the contract. The type comes first because it is a
+    fact about the caller's own row and leaks nothing. Ownership comes before
+    the archive flag, so somebody else's archived Category reads as missing,
+    never as archived.
+    """
+    if transaction.transaction_type not in CATEGORISABLE_TYPES:
+        raise TransactionTypeNotCategorisableError(
+            transaction_type=str(transaction.transaction_type)
+        )
+    try:
+        category = await owned_category(session, user, category_id)
+    except CategoryNotFoundError as ex:
+        # Not a 404: the path named a transaction that exists. What is
+        # wrong is a reference in the body, and the client is told so.
+        raise TransactionCategoryNotFoundError(
+            category_id=str(category_id)
+        ) from ex
+    if not category.is_active:
+        raise CategoryArchivedError(category_id=str(category_id))
+
+
 async def update_transaction(
     session: AsyncSession,
     user: User,
@@ -68,19 +108,24 @@ async def update_transaction(
     data: TransactionUpdate,
 ) -> Transaction:
     """Apply a partial update. Raises TransactionNotFoundError if the
-    transaction is not one of this user's."""
+    transaction is not one of this user's.
+
+    Sending `category_id` files the Transaction (or clears it, as null) and
+    moves its Status with it: the Status is never written by the client.
+    """
     started = time.perf_counter()
-    payload = data.model_dump(exclude_none=True)
-    changed_fields = sorted(payload)
+    changes = data.changes()
+    changed_fields = sorted(changes)
     log = logger.bind(transaction_id=str(transaction_id))
     log.info("transaction.update.started", fields=changed_fields)
 
     transaction = await owned_transaction(session, user, transaction_id)
 
-    if not payload:
-        # Every field was None, so there is nothing to apply. Skip the commit
-        # and the refresh - a round trip and a SELECT that change nothing -
-        # and, more importantly, do not log this as an update that happened.
+    if not changes:
+        # Nothing was sent, or only nulls on fields that cannot hold one,
+        # so there is nothing to apply. Skip the commit and the refresh - a
+        # round trip and a SELECT that change nothing - and, more
+        # importantly, do not log this as an update that happened.
         # The fetch above still ran: the response body needs the row, and an
         # unknown id must still be a 404 no matter how empty the body is.
         log.info(
@@ -90,19 +135,21 @@ async def update_transaction(
         )
         return transaction
 
-    category_id = payload.get("category_id")
-    if category_id is not None:
-        try:
-            await owned_category(session, user, category_id)
-        except CategoryNotFoundError as ex:
-            # Not a 404: the path named a transaction that exists. What is
-            # wrong is a reference in the body, and the client is told so.
-            raise TransactionCategoryNotFoundError(
-                category_id=str(category_id)
-            ) from ex
+    category_id = changes.get("category_id")
+    if category_id is not None and category_id != transaction.category_id:
+        await _check_assignable(session, user, transaction, category_id)
 
-    for key, value in payload.items():
+    for key, value in changes.items():
         setattr(transaction, key, value)
+    if "category_id" in changes:
+        # Derived from what was sent, not only from what changed, so a row
+        # whose Status was once set by hand comes back in step the next
+        # time its Category is touched.
+        transaction.status = (
+            TransactionStatus.UNCATEGORIZED
+            if category_id is None
+            else TransactionStatus.CATEGORIZED
+        )
 
     try:
         await session.commit()
@@ -115,7 +162,7 @@ async def update_transaction(
             # checked above - so reaching here means the category was deleted
             # between that check and this commit. Same answer for the caller.
             conflict = TransactionCategoryNotFoundError(
-                category_id=str(payload.get("category_id"))
+                category_id=str(category_id)
             )
         elif state == _UNIQUE_VIOLATION:
             # Editing the merchant can collide with the transaction identity
@@ -141,6 +188,7 @@ async def update_transaction(
         "transaction.updated",
         account_id=str(transaction.account_id),
         fields=changed_fields,
+        status=str(transaction.status),
         duration_ms=elapsed_ms(started),
     )
     return transaction
