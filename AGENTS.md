@@ -81,7 +81,7 @@ both and names the package rules beside them.
 2. **Secrets:** NEVER read `.env` files. Refer to `.env.example` for variable names.
 3. **Git:** Suggest commit messages, but do not run `git commit` or `git push` autonomously. Never add AI attribution (`Co-Authored-By`, "Generated with") to commits or PRs.
 4. **Raspberry Pi Context:** Remember that data must be stored on external HDD volumes (mapped via Docker).
-5. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, shell reads or listings of the owner's real statements (`backend/tests/test_data/private/`, gitignored at any depth), and PR merges. A hook denial is policy — do not work around it.
+5. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, and PR merges. The owner's real statements (`backend/tests/test_data/private/`) are gitignored at any depth, and `make privacy-check` fails if they ever stop being ignored. A hook denial is policy — do not work around it.
 
 ---
 

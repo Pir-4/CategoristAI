@@ -54,7 +54,8 @@ Statement-level behaviour is tested on the anonymised golden statements in
 from the owner's private exports follows the anonymisation rules in §5 of
 `docs/testing.md` and is reviewed by the owner before commit. The private
 exports themselves live in `tests/test_data/private/`: gitignored (`make
-privacy-check` proves it), never opened, listed or copied from the shell.
+privacy-check` proves it). They may be read for analysis; nothing taken from
+them reaches a committed path before it is anonymised.
 
 ## Logging & Error Handling — MANDATORY reference
 
