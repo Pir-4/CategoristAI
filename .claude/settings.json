@@ -82,7 +82,6 @@
       "Read(**/.env.local)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
-      "Read(**/test_data/private/**)",
       "Bash(sudo *)",
       "Bash(pip *)",
       "Bash(git reset --hard*)",
@@ -109,7 +108,8 @@
   "autoMode": {
       "allow": [
         "$defaults",
-        "Running the real-statement test (`uv run pytest tests/unit/test_real_statement.py` from backend/, alone or as part of `make test` / `make check` / the full pytest suite) is authorised by the owner. The test reads backend/tests/test_data/private/ at runtime by design; its output is privacy-safe (row numbers, column names, totals; logs silenced). This does NOT authorise opening, listing, reading, copying or printing the private files any other way."
+        "Running the real-statement test (`uv run pytest tests/unit/test_real_statement.py` from backend/, alone or as part of `make test` / `make check` / the full pytest suite) is authorised by the owner. The test reads backend/tests/test_data/private/ at runtime by design; its output is privacy-safe (row numbers, column names, totals; logs silenced).",
+        "Opening, listing, reading and analysing the owner's real statements in backend/tests/test_data/private/ is authorised by the owner (2026-12-13, reconfirmed 2026-12-21), with the Read tool or the shell, to build anonymised golden data and tests. This does NOT authorise copying them, or anything derived from them that is not anonymised, into a tracked path, a commit, a PR, or any external service."
       ]
     },
   "hooks": {
