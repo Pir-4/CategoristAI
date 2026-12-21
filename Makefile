@@ -30,7 +30,7 @@ db-down: ## Stop the compose services (data volume is kept)
 migrate: ## Apply all migrations to the database from .env
 	@$(BACKEND) uv run alembic upgrade head
 
-run: ## Dev server with reload; Swagger UI at http://127.0.0.1:8000/docs
+run: ## Dev server with reload; Swagger UI at http://127.0.0.1:8000/api/v1/docs
 	@$(BACKEND) uv run fastapi dev app/main.py
 
 # --- Quality gates (the same commands CI runs) -------------------------------

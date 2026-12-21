@@ -23,13 +23,24 @@ async def lifespan(app: FastAPI):
     logger.info("app.shutdown")
 
 
-app = FastAPI(title="CategoristAI", lifespan=lifespan)
-
-register_exception_handlers(app)
 # The whole API lives under one prefix so a same-origin single-page app owns
 # every other path (`/accounts` the page never collides with the endpoint).
+# Its documentation too: FastAPI serves it at the root unless told otherwise,
+# and the Swagger OAuth2 redirect does not follow `docs_url` by itself.
+API_V1 = "/api/v1"
+
+app = FastAPI(
+    title="CategoristAI",
+    lifespan=lifespan,
+    openapi_url=f"{API_V1}/openapi.json",
+    docs_url=f"{API_V1}/docs",
+    redoc_url=f"{API_V1}/redoc",
+    swagger_ui_oauth2_redirect_url=f"{API_V1}/docs/oauth2-redirect",
+)
+
+register_exception_handlers(app)
 # Mounted once, here: there is no unprefixed alias.
-app.include_router(v1_router, prefix="/api/v1")
+app.include_router(v1_router, prefix=API_V1)
 
 # Added last so it wraps everything, including the exception handlers.
 app.add_middleware(RequestContextMiddleware)

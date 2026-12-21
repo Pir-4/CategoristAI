@@ -25,6 +25,8 @@ result into a response schema; it holds no business rule.
   `v1_router` in `app/api/__init__.py` and carries only its resource prefix
   (`/accounts`); `app.main` mounts `v1_router` once under `/api/v1`. Never
   mount a router on the app directly: the unprefixed paths belong to the
-  single-page app on the same origin, and an old path must answer 404.
+  single-page app on the same origin, and an old path must answer 404. The
+  documentation lives there too: `/api/v1/docs`, `/api/v1/redoc`,
+  `/api/v1/openapi.json` (`tests/integration/test_api_prefix.py`).
 - `middleware.py` binds `request_id`, `path` and `method` to every log line of
   the request and logs `http.request.finished` with its duration.
