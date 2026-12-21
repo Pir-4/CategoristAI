@@ -1,3 +1,4 @@
 # Golden statements are byte-exact copies of a bank's export shape: CRLF,
 # no BOM, quoting. Git must never normalise their line endings.
-tests/test_data/golden/**/*.csv -text
+# Matched at any depth so a move of the tests directory cannot drop it.
+**/test_data/golden/**/*.csv -text

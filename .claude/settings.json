@@ -84,7 +84,7 @@
       "Read(**/.env.local)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
-      "Read(tests/test_data/private/**)",
+      "Read(**/test_data/private/**)",
       "Bash(sudo *)",
       "Bash(pip *)",
       "Bash(git reset --hard*)",

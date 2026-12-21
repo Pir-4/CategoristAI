@@ -19,6 +19,12 @@
 #   5. curl: allow a single curl whose every URL is localhost/127.0.0.1 (the
 #            dev server), optionally piped into jq; anything else asks. A
 #            settings.json glob cannot express "all URLs are local".
+#   6. private statements: deny shell commands that read, list, copy or move
+#            anything under a test_data/private/ directory (at any depth:
+#            today backend/tests/test_data/private/). settings.json denies the
+#            Read tool there; this closes the shell. The tests and
+#            `make golden` that read them by design do not name the path and
+#            pass; git check-ignore / git status name it without reading.
 # Plain POSIX shell, needs jq. Always exits 0.
 
 CMD=$(jq -r '.tool_input.command // ""' 2>/dev/null || cat)
@@ -65,6 +71,14 @@ STRIPPED=$(printf '%s' "$CMD" | sed 's/\.env\.example//g')
 if printf '%s' "$STRIPPED" | grep -qE '(^|[^A-Za-z0-9_])\.env([^A-Za-z0-9_]|$)'; then
   if printf '%s' "$STRIPPED" | grep -qE "${W}(cat|less|more|head|tail|bat|rg|grep|egrep|fgrep|sed|awk|cut|sort|uniq|tr|xxd|od|strings|base64|jq|cp|mv|tee|diff|source|\.|python3?|node|perl|ruby|env)([[:space:]]|$)"; then
     decide deny "reading .env from the shell is blocked: secrets must not enter the transcript"
+  fi
+fi
+
+# 6. The owner's real statements (checked early: a compound command that also
+#    matches rules 3-5 must not slip past this one).
+if has 'test_data/private'; then
+  if has "${W}(cat|less|more|head|tail|bat|ls|tree|find|fd|rg|grep|egrep|fgrep|sed|awk|cut|sort|uniq|tr|xxd|od|hexdump|strings|base64|file|stat|du|wc|cp|mv|rsync|scp|tar|zip|gzip|open|tee|diff|source|\.|python3?|node|perl|ruby|jq)([[:space:]]|$)"; then
+    decide deny "reading, listing or copying the private statements from the shell is blocked: use the tests or make golden"
   fi
 fi
 

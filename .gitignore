@@ -221,8 +221,11 @@ __marimo__/
 
 logs/
 
-#test
-tests/test_data/private/
+# The owner's real bank statements (backend/tests/test_data/private/). The
+# pattern matches at any depth on purpose: one anchored at the repo root
+# silently stopped matching when tests/ moved. `make privacy-check` fails if
+# this ever stops ignoring them.
+**/test_data/private/
 
 # Local notes (not for commit)
 .notes/

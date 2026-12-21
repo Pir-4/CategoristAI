@@ -1,4 +1,4 @@
-.PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck architecture lock-check check golden tickets
+.PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck architecture lock-check privacy-check check golden tickets
 
 help: ## List the targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -56,7 +56,17 @@ architecture: ## Import contracts in pyproject.toml ([tool.importlinter])
 lock-check: ## Fail if uv.lock is out of date with pyproject.toml
 	@uv lock --check
 
-check: lock-check lint architecture typecheck coverage ## Everything CI checks, locally
+# A path inside the private directory, not a real file: git answers from the
+# ignore rules alone, so this works on CI where the directory does not exist.
+PRIVATE_PROBE := backend/tests/test_data/private/__privacy_probe__
+
+privacy-check: ## Fail unless git ignores the owner's real statements
+	@git check-ignore -v $(PRIVATE_PROBE) || { \
+		echo "privacy-check: $(dir $(PRIVATE_PROBE)) is NOT ignored by git:" \
+			"the real statements could be committed. Fix .gitignore."; \
+		exit 1; }
+
+check: lock-check privacy-check lint architecture typecheck coverage ## Everything CI checks, locally
 
 # --- Test data -------------------------------------------------------------
 
