@@ -89,7 +89,7 @@ root_packages = ["app", "tests"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: api -> services -> schemas | models -> core (AGENTS.md section 3)"
+name = "Layers: api -> services -> schemas | models -> core (backend/AGENTS.md, Architecture)"
 type = "layers"
 layers = [
     "app.main",

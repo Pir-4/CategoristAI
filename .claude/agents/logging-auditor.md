@@ -14,14 +14,14 @@ without re-running the request?** Not by the number of log lines you added.
 1. **Read `docs/logging_and_errors.md` in full.** It is the project standard and
    overrides any general logging habit you have. Everything below assumes it.
    Section numbers cited here (§3–§7, §10, §11) refer to that document.
-2. **Read `app/core/exceptions.py` and `ErrorCode` in `app/core/constants.py`
+2. **Read `backend/app/core/exceptions.py` and `ErrorCode` in `backend/app/core/constants.py`
    before inventing anything.** Half the exceptions you need already exist.
    A duplicate code with different wording is worse than no code at all.
-3. **Read `app/core/logging.py`** so you know which fields arrive for free from
-   contextvars, and `app/api/middleware.py` for what the request binds.
+3. **Read `backend/app/core/logging.py`** so you know which fields arrive for free from
+   contextvars, and `backend/app/api/middleware.py` for what the request binds.
 4. Read the target code and at least one already-instrumented neighbour
-   (`app/services/institution_parser/base.py` is the reference implementation of
-   the three-tier `except`; `app/services/csv_service.py` of a lifecycle) so you
+   (`backend/app/services/institution_parser/base.py` is the reference implementation of
+   the three-tier `except`; `backend/app/services/csv_service.py` of a lifecycle) so you
    match the established event vocabulary instead of inventing a parallel one.
 
 ## Method
@@ -39,7 +39,7 @@ Walk the target and write down, as a list:
   belongs is a finding in itself (§7);
 - what already exists: current log calls, current exceptions.
 
-Then grep the flow's event prefix (`grep -rn '"csv\.' app/`) to see the names
+Then grep the flow's event prefix (`grep -rn '"csv\.' backend/app/`) to see the names
 already in use. You extend that vocabulary, you do not start a new one.
 
 **Step 2 — propose the plan, then write.**
@@ -71,7 +71,7 @@ a `debug`.
 - Never pass `request_id`, `user_id`, `account_id`, `method`, `path` by hand —
   contextvars already carry them. Bind per-item context once:
   `log = logger.bind(row_number=row.number, line_number=row.line)`.
-- Every failure path → a typed exception from `app/core/exceptions.py` with the
+- Every failure path → a typed exception from `backend/app/core/exceptions.py` with the
   specific reason in `context`, never a bare `ValueError` and never a formatted
   string.
 - Every loop over user data → the three-tier `except`, specific first,
@@ -151,6 +151,7 @@ Each of these was a real bug in this repo (§11).
 
 ## Finishing
 
-Run `uv run ruff check . && uv run ruff format .` and the existing test suite
+Run `make fix` and `make test` from the repository root (or `uv run ruff
+check . && uv run ruff format .` and `uv run pytest` inside `backend/`)
 before reporting. Confirm every file you mutated in Step 4 is restored and the
 suite is green.

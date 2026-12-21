@@ -1,7 +1,7 @@
 # Testing
 
 Reference for writing tests in CategoristAI. Established in Phase 2; the CSV
-ingestion suite (`tests/unit/test_revolut_parser.py`, `tests/integration/`) is the
+ingestion suite (`backend/tests/unit/test_revolut_parser.py`, `backend/tests/integration/`) is the
 worked example, but nothing here is specific to it.
 
 **The governing constraint: the minimum number of tests that still catches a
@@ -23,9 +23,11 @@ revert one guarantee  →  run the suite  →  exactly the profile test goes red
 ```
 
 Do this for every non-trivial guarantee. It takes minutes and is the only way
-to know the suite is real. If a deliberate bug leaves everything green, either
-the test is asserting the wrong thing or the behaviour is untested — find out
-which before moving on.
+to know the suite is real. When you restore the file, `touch` it: Python
+trusts a cached `.pyc` whose source has the same size and modification second,
+so a same-length mutant reverted within a second keeps running from the cache.
+If a deliberate bug leaves everything green, either the test is asserting the
+wrong thing or the behaviour is untested — find out which before moving on.
 
 This is also how you find *gaps you accepted*: if breaking something produces
 no failure and you decide that is fine, say so out loud and write it down.
@@ -64,22 +66,22 @@ the integration layer, and one thin smoke test on top.
 mocks. Most business logic can be tested this way if it is separated properly;
 if it cannot, that is usually a design smell worth fixing rather than mocking
 around. Statement-level behaviour belongs here too: `read_statement`
-(`app/services/statement_reader.py`) turns statement bytes into Transactions
-without a database, `read_chain` (`app/services/balance_calculator.py`) puts
+(`backend/app/services/statement_reader.py`) turns statement bytes into Transactions
+without a database, `read_chain` (`backend/app/services/balance_calculator.py`) puts
 them in Balance Chain order and reads it, and the upload flow goes through
 the same two functions, so a unit test exercises the path production runs
-(`tests/unit/test_golden_statements.py`, `tests/unit/test_statement_reader.py`).
+(`backend/tests/unit/test_golden_statements.py`, `backend/tests/unit/test_statement_reader.py`).
 
 **Integration — the wiring.** The real FastAPI app through the ASGI
 transport, the real Postgres, isolated by rollback (§4), no mocks. Covers
 what the unit layer cannot see: routing, auth, serialisation, what is stored
 and read back, the SQL that must agree with the Python. One happy path per
 flow and the failure modes a user will actually hit
-(`tests/integration/test_balance_flow.py`,
-`tests/integration/test_golden_household.py`).
+(`backend/tests/integration/test_balance_flow.py`,
+`backend/tests/integration/test_golden_household.py`).
 
 **E2E — reserved for Phase 4, empty until then.** A Docker Compose smoke test
-against the deployed stack on the Raspberry Pi. There is no `tests/e2e/`
+against the deployed stack on the Raspberry Pi. There is no `backend/tests/e2e/`
 directory yet; create it with that test and for nothing else. A test that
 drives the app in-process against the dev database is an integration test,
 whatever it covers.
@@ -88,7 +90,7 @@ whatever it covers.
 is judged by evals: scored runs over a labelled dataset, tolerant of
 non-determinism, run on demand rather than on every PR. They get their own
 rules and their own home when Phase 5 builds them. Keep them out of the three
-layers above: a test in `tests/` is deterministic and fails on one regression.
+layers above: a test in `backend/tests/` is deterministic and fails on one regression.
 
 ### Do not reach for mocks
 
@@ -197,9 +199,9 @@ counters, the booked/available/reported figures, the booked-through date, the
 first divergence, the count per transaction type. The figures come from the
 statement itself (its Balance column and its rows), never from app code, so a
 test compares the app with the bank rather than with itself. The schema is in
-the docstring of `tests/test_data/golden.py`, which also loads the cases.
+the docstring of `backend/tests/test_data/golden.py`, which also loads the cases.
 
-They live in `tests/test_data/golden/`, one directory per case:
+They live in `backend/tests/test_data/golden/`, one directory per case:
 
 - `household/` — four linked statements (personal, joint, savings vault,
   general vault) regenerated from the owner's private exports. Generated
@@ -218,15 +220,15 @@ Rules:
   thousands separators, `Sept`: `.gitattributes` marks the CSVs `-text` so git
   never rewrites them.
 - Both layers check every case against the same `expected.toml`:
-  `tests/unit/test_golden_statements.py::test_a_golden_statement_reads_as_the_bank_wrote_it`
+  `backend/tests/unit/test_golden_statements.py::test_a_golden_statement_reads_as_the_bank_wrote_it`
   through `read_statement` alone, and
-  `tests/integration/test_golden_household.py::test_the_golden_household_reads_through_the_app_as_the_bank_wrote_it`
+  `backend/tests/integration/test_golden_household.py::test_the_golden_household_reads_through_the_app_as_the_bank_wrote_it`
   through upload, confirmation and the balance endpoint.
 
 ### Regenerating the household
 
-`make golden` runs `scripts/regenerate_golden.py` over
-`tests/test_data/private/` (gitignored) and writes `household/`. Rerun it when
+`make golden` runs `backend/scripts/regenerate_golden.py` over
+`backend/tests/test_data/private/` (gitignored) and writes `household/`. Rerun it when
 the owner exports fresh statements or the bank's format changes. The script:
 
 - keeps one row per unique combination (statement, Product, type, state,
@@ -235,7 +237,7 @@ the owner exports fresh statements or the bank's format changes. The script:
   one identical-row group in a vault;
 - prints only a coverage table of counts — never a row, value, name or file
   name — and on a crash only the exception type and line;
-- refuses to write outside `tests/test_data/golden/`, refuses if any original
+- refuses to write outside `backend/tests/test_data/golden/`, refuses if any original
   description, name or merchant survives, refuses if a chain does not close;
 - is deterministic: a rerun on the same input gives no diff.
 
@@ -255,7 +257,7 @@ script applies them; anyone writing a scenario by hand follows them too.
   number of seconds** (wrapping within the day). Every row moves by the same
   shift, so same-day links and same-second ties survive. The shift is
   generated from `secrets` on the first run and stored in
-  `tests/test_data/private/golden_offset.toml`, beside the private exports:
+  `backend/tests/test_data/private/golden_offset.toml`, beside the private exports:
   it is never printed, never committed, and never opened or quoted by an
   agent. Without it the dates cannot be shifted back to the real ones from
   the repository.
@@ -270,11 +272,11 @@ script applies them; anyone writing a scenario by hand follows them too.
   An agent regenerates, reports the coverage table, and leaves the commit to
   the owner.
 
-Two nets sit under the script. `tests/unit/test_canary.py` scans every file
-under `tests/test_data/` (except `private/`) for terms on the owner's
-gitignored list in `tests/test_data/private/canary.txt`, and reports file and
+Two nets sit under the script. `backend/tests/unit/test_canary.py` scans every file
+under `backend/tests/test_data/` (except `private/`) for terms on the owner's
+gitignored list in `backend/tests/test_data/private/canary.txt`, and reports file and
 line only, never the term; it skips when the list is absent.
-`tests/unit/test_real_statement.py` runs the real exports locally and skips on
+`backend/tests/unit/test_real_statement.py` runs the real exports locally and skips on
 CI; read its module docstring before touching it — it fails through
 `pytest.fail` with row numbers and totals only, because a plain `assert` once
 printed a real row.
@@ -317,13 +319,13 @@ async def test_rows_booked_at_the_same_moment_keep_the_banks_order(...):
     # Then the chain closes: the bank's order was kept.
 ```
 
-(`tests/integration/test_balance_flow.py::test_rows_booked_at_the_same_moment_keep_the_banks_order`.)
+(`backend/tests/integration/test_balance_flow.py::test_rows_booked_at_the_same_moment_keep_the_banks_order`.)
 
 A flow with several steps numbers them, keeping the Given/When/Then words
 where they fit:
-`tests/integration/test_golden_household.py::test_the_golden_household_reads_through_the_app_as_the_bank_wrote_it`
+`backend/tests/integration/test_golden_household.py::test_the_golden_household_reads_through_the_app_as_the_bank_wrote_it`
 (`# 1. Given ...`, `# 2. When ...`, `# 3. Then ...`, `# 4. And ...`), and
-`tests/integration/test_balance_flow.py::test_the_weekly_cycle_records_what_the_owner_corrected`
+`backend/tests/integration/test_balance_flow.py::test_the_weekly_cycle_records_what_the_owner_corrected`
 (`# 1. Upload.` ... `# 6. Read it back`).
 
 ### A table-driven unit case: its id and comment
@@ -332,7 +334,7 @@ A case in a table carries no docstring. It is described by its `id` (the
 behaviour and outcome, as above) and by the one-line comment heading its
 section, which says what the whole section protects. A case shows only what
 differs from the default row and states one expectation. From
-`tests/test_data/revolut_cases.py`:
+`backend/tests/test_data/revolut_cases.py`:
 
 ```python
 # Classification: each Revolut type and sign lands on the right transaction
@@ -349,7 +351,7 @@ _CLASSIFICATION: list[RevolutCase] = [
 
 The expectation is one value: `Parsed(...)` with only the fields the case is
 about, `Skipped(SkipReason...)`, or `Failed(ErrorCode...)`. A new case goes in
-the section whose comment it fits (`tests/unit/test_revolut_parser.py::test_account_row`
+the section whose comment it fits (`backend/tests/unit/test_revolut_parser.py::test_account_row`
 runs them all).
 
 ---
@@ -379,24 +381,25 @@ name the gap if you choose to accept it).
 One directory per layer of §3, and data beside them:
 
 ```
-tests/
-    AGENTS.md           where a change goes, the invariants, when a change is done
-    conftest.py         fixtures and pytest hooks only - never imported
-    helpers.py          behaviour: functions and types the tests call
-    test_data/          data: payloads, case tables, expected values
-        AGENTS.md           the case models, golden and private-data rules
-        golden.py           loader for the golden statements
-        golden/             golden statements, one directory per case (§5)
-            household/          generated by scripts/regenerate_golden.py
-            <scenario>/         hand-written, one rule each
-        private/            gitignored: real exports, the date offset, the canary list
-    unit/               pure. No database, no network, no mocks
-    integration/        the real app, the real database, rollback
-scripts/
-    regenerate_golden.py    builds golden/household/ from private/ (make golden)
+backend/
+    tests/
+        AGENTS.md           where a change goes, the invariants, when a change is done
+        conftest.py         fixtures and pytest hooks only - never imported
+        helpers.py          behaviour: functions and types the tests call
+        test_data/          data: payloads, case tables, expected values
+            AGENTS.md           the case models, golden and private-data rules
+            golden.py           loader for the golden statements
+            golden/             golden statements, one directory per case (§5)
+                household/          generated by scripts/regenerate_golden.py
+                <scenario>/         hand-written, one rule each
+            private/            gitignored: real exports, the date offset, the canary list
+        unit/               pure. No database, no network, no mocks
+        integration/        the real app, the real database, rollback
+    scripts/
+        regenerate_golden.py    builds golden/household/ from private/ (make golden)
 ```
 
-`tests/e2e/` does not exist until Phase 4 (§3).
+`backend/tests/e2e/` does not exist until Phase 4 (§3).
 
 ### Never import from `conftest.py`
 
@@ -422,14 +425,14 @@ a test needs by name goes to one of the two modules next to it:
 
 | Kind | Home | Examples |
 |---|---|---|
-| Behaviour - functions, dataclasses, builders | `tests/helpers.py` | `auth_headers()`, `auto_test_login()`, `RegisteredUser` |
-| Data - payloads, cases, expected values | `tests/test_data/` | `USER_READ_FIELDS`, `DEFAULT_PASSWORD`, the Revolut case lists |
+| Behaviour - functions, dataclasses, builders | `backend/tests/helpers.py` | `auth_headers()`, `auto_test_login()`, `RegisteredUser` |
+| Data - payloads, cases, expected values | `backend/tests/test_data/` | `USER_READ_FIELDS`, `DEFAULT_PASSWORD`, the Revolut case lists |
 
 A fixture is then a thin wrapper: it takes the helper and the data and wires
 them to pytest. The helper stays callable outside any fixture, which is what
 makes it usable from a unit test that wants no fixtures at all.
 
-The rule has a useful side effect: `grep -rn "from tests.conftest" tests/` must
+The rule has a useful side effect: `grep -rn "from tests.conftest" backend/tests/` must
 return nothing. If it returns a line, something importable has drifted back
 into the fixture file.
 
@@ -449,7 +452,7 @@ into the fixture file.
 7. Name each case after the behaviour it protects. An integration test opens
    with a docstring and reads as Given/When/Then; a table case is its id plus
    its section comment.
-8. Put helpers in `tests/helpers.py` and data in `tests/test_data/` - never
+8. Put helpers in `backend/tests/helpers.py` and data in `backend/tests/test_data/` - never
    import from `conftest.py`.
 9. **Break the code and confirm the right test fails.** Write down any gap you
    decide to accept.

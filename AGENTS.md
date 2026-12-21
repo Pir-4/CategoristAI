@@ -33,49 +33,36 @@ CategoristAI is an intelligent backend for financial transaction categorization 
 
 ---
 
-## 3. Architectural Principles (Best Practices)
-1. **Separation of Concerns:** Strictly decouple layers:
-   - `app/api/`: Endpoint definitions and routing.
-   - `app/core/`: Configuration (Pydantic Settings), logging, security.
-   - `app/models/`: SQLAlchemy database models.
-   - `app/schemas/`: Pydantic data validation models.
-   - `app/services/`: Business logic (parsing, calculations).
-   - `app/ai/`: Agent definitions, prompts, and RAG logic.
+## 3. Repository Layout & Architectural Principles
+The repository holds self-contained projects and what is shared between them:
 
-   Imports point one way: `api → services → schemas | models → core`.
-   `make architecture` enforces it with the import contracts in
-   `pyproject.toml`; a broken contract is fixed in the import, and changing a
-   contract is an architecture decision for the owner. **Before changing code
-   in a package, read its `AGENTS.md`** — each one holds that package's rules
-   and its entry points.
-2. **Dependency Injection:** Use FastAPI's `Depends` for DB sessions and services to ensure testability.
-3. **Idempotency:** Ensure data ingestion (CSV uploads) and RAG syncing are idempotent to avoid duplicates.
-4. **Statelessness:** The backend should remain stateless; all state belongs in PostgreSQL or Qdrant.
-5. **Observability:** Log AI prompt inputs and raw outputs for debugging and auditing.
+- **`backend/`** — the FastAPI service, a standalone uv project (its own
+  `pyproject.toml`, `uv.lock`, `.python-version`, `.venv`); every Python tool
+  runs from there. **Read `backend/AGENTS.md` before changing anything in
+  it**: the layers, the import contracts, dependency injection and the
+  mandatory testing and logging references live there, and each package
+  below it has its own `AGENTS.md`. Paths in instruction files under
+  `backend/` are relative to `backend/`; everywhere else they are relative to
+  the repository root.
+- **The root** keeps what belongs to the whole project: the `Makefile` (the
+  single entry point: run every command from the root), `docker-compose.yml`,
+  `.env` and `.env.example` (one file, shared by compose and the backend), CI,
+  pre-commit and gitlint config, `GLOSSARY.md`, `docs/` (the ADRs and the
+  standards documents), `.scratch/`, `.claude/` and `scripts/tickets.sh`.
 
-### Testing — MANDATORY reference
-**Read `docs/testing.md` and `tests/AGENTS.md` BEFORE writing or changing tests**
-(plus `tests/test_data/AGENTS.md` for test data), or delegate to the
-`test-writer` agent, which already follows it. The governing rule is the
-*minimum* number of tests that still catches a regression — and a suite is only
-finished once you have broken the code on purpose and confirmed the right test
-fails. Tests isolate by transaction rollback and never delete data.
-Three layers: `tests/unit` (pure, no DB), `tests/integration` (real app + real
-Postgres, no mocks) and e2e (Phase 4 compose smoke test, not yet present).
-Statement-level behaviour is tested on the anonymised golden statements in
-`tests/test_data/golden/`, which tests read and never modify; anything derived
-from the owner's private exports follows the anonymisation rules in §5 of
-`docs/testing.md` and is reviewed by the owner before commit.
+Principles that hold across the project:
+1. **Separation of Concerns:** each project is split into layers with imports
+   pointing one way; the backend's are in `backend/AGENTS.md`.
+2. **Idempotency:** Ensure data ingestion (CSV uploads) and RAG syncing are idempotent to avoid duplicates.
+3. **Statelessness:** The backend should remain stateless; all state belongs in PostgreSQL or Qdrant.
+4. **Observability:** Log AI prompt inputs and raw outputs for debugging and auditing.
 
-### Logging & Error Handling — MANDATORY reference
-**Read `docs/logging_and_errors.md` BEFORE writing or modifying any logging,
-exception, or error-response code.** It is the single source of truth for this
-project and overrides generic habits. In short: structured events with a stable
-name plus fields (never f-strings); typed exceptions from
-`app/core/exceptions.py` with a stable `ErrorCode` (never bare `ValueError`);
-the three-tier `except` for loops over user data, so bugs surface with a
-traceback instead of being swallowed as bad data; errors always identify the
-offending input (row/line number) and never leak a stacktrace to the user.
+### Testing, Logging & Errors — MANDATORY references
+**Read `docs/testing.md` BEFORE writing or changing tests** (or delegate to the
+`test-writer` agent), and **`docs/logging_and_errors.md` BEFORE writing or
+modifying any logging, exception, or error-response code.** They are the single
+source of truth and override generic habits; `backend/AGENTS.md` summarises
+both and names the package rules beside them.
 
 ---
 
@@ -94,15 +81,15 @@ offending input (row/line number) and never leak a stacktrace to the user.
 2. **Secrets:** NEVER read `.env` files. Refer to `.env.example` for variable names.
 3. **Git:** Suggest commit messages, but do not run `git commit` or `git push` autonomously. Never add AI attribution (`Co-Authored-By`, "Generated with") to commits or PRs.
 4. **Raspberry Pi Context:** Remember that data must be stored on external HDD volumes (mapped via Docker).
-5. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, and PR merges. A hook denial is policy — do not work around it.
+5. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, shell reads or listings of the owner's real statements (`backend/tests/test_data/private/`, gitignored at any depth), and PR merges. A hook denial is policy — do not work around it.
 
 ---
 
 ## Quality Gates & Harness
 The same checks run in three places — keep them in sync when changing one:
-- **`make check`** locally: `lock-check`, `lint` (ruff check + format), `architecture` (import contracts, `lint-imports`), `typecheck` (ty), `coverage` (pytest, floor `fail_under` in `pyproject.toml`). `make help` lists all targets.
-- **pre-commit** (`make install-hooks`): ruff and import contracts via `uv run` (one version, from `uv.lock`), file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
-- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): lint and import contracts, typecheck (ty), tests against a fresh Postgres after `alembic upgrade head`. All three jobs must pass.
+- **`make check`** locally: `lock-check`, `privacy-check` (git still ignores the real statements), `lint` (ruff check + format), `architecture` (import contracts, `lint-imports`), `typecheck` (ty), `coverage` (pytest, floor `fail_under` in `backend/pyproject.toml`). Backend targets run inside `backend/`; `make help` lists all targets.
+- **pre-commit** (`make install-hooks`): ruff and import contracts via `uv run` against the backend project (one version, from `backend/uv.lock`), on `backend/` files only; file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
+- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): backend jobs run in `backend/` — lint, import contracts and `privacy-check`; typecheck (ty); tests against a fresh Postgres after `alembic upgrade head`, a downgrade round-trip and `alembic check`. All three jobs must pass.
 
 Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
 
