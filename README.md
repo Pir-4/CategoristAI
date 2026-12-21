@@ -21,7 +21,7 @@ A self-learning personal finance system designed to automate expense categorizat
 ## 3. Domain Model
 The domain language (Account, Transaction, Balance, Category, Upload Batch, …) is defined in
 [`GLOSSARY.md`](GLOSSARY.md); the decisions behind it are in [`docs/adr/`](docs/adr/).
-The SQLAlchemy models in `app/models/` are the source of truth for the schema.
+The SQLAlchemy models in `backend/app/models/` are the source of truth for the schema.
 
 ---
 
@@ -37,7 +37,7 @@ The SQLAlchemy models in `app/models/` are the source of truth for the schema.
 ---
 
 ## 5. Infrastructure & Security (Raspberry Pi)
-*   **Dependency Management:** `uv` will be used to manage `pyproject.toml` and generate lightning-fast Docker builds.
+*   **Dependency Management:** `uv` will be used to manage `backend/pyproject.toml` and generate lightning-fast Docker builds.
 *   **Storage:** External HDD for PostgreSQL and Qdrant data volumes.
 *   **Security:** Tailscale VPN (no open ports), SSH keys only, `Fail2Ban`, `Unattended-Upgrades`.
 

@@ -18,6 +18,11 @@ env:
   # with pyproject.toml instead of silently resolving a different set.
   UV_LOCKED: "1"
 
+# The backend is a standalone uv project in backend/; its jobs run there.
+defaults:
+  run:
+    working-directory: backend
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -26,12 +31,14 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
         with:
           enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       # The owner's real statements must stay ignored wherever tests/ lives.
       - run: make privacy-check
+        working-directory: .
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      # Architecture contracts live in pyproject.toml ([tool.importlinter]).
+      # Architecture contracts live in backend/pyproject.toml ([tool.importlinter]).
       - run: uv run lint-imports
 
   typecheck:
@@ -41,6 +48,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
         with:
           enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - run: uv sync
       - run: uv run ty check
 
@@ -72,6 +80,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
         with:
           enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - run: uv sync
       # The schema comes from the migrations, so a broken migration fails here.
       - run: uv run alembic upgrade head
@@ -83,5 +92,5 @@ jobs:
           uv run alembic upgrade head
       # The migrated schema must match the models.
       - run: uv run alembic check
-      # Coverage floor (`fail_under`) lives in pyproject.toml.
+      # Coverage floor (`fail_under`) lives in backend/pyproject.toml.
       - run: uv run pytest --cov --cov-report=term
