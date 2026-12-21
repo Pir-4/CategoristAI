@@ -39,6 +39,13 @@ has_i() { printf '%s' "$CMD" | grep -qiE -- "$1"; }
 
 W='(^|[[:space:];&|(])'   # start of a command word
 
+# Commands that read, print or copy a file's contents: what rules 2 and 6 both
+# refuse to run on a protected path. One list, so the two rules cannot drift.
+READERS='cat|less|more|head|tail|bat|nl|rg|grep|egrep|fgrep|sed|awk|cut|sort|uniq|tr|xxd|od|hexdump|strings|base64|jq|cp|mv|rsync|scp|tar|zip|gzip|open|tee|diff|source|\.|python3?|node|perl|ruby'
+# Commands that list or describe a directory's files: rule 6 only, because the
+# private statements' file names are private too.
+LISTERS='ls|tree|find|fd|file|stat|du|wc'
+
 # 1. git
 # The flag checks look only at the git command itself, from "git push" /
 # "git commit" up to the next ; & | or ), so "git push && gh pr create --base
@@ -69,7 +76,7 @@ fi
 # 2. .env reads (the .env.example template is fine)
 STRIPPED=$(printf '%s' "$CMD" | sed 's/\.env\.example//g')
 if printf '%s' "$STRIPPED" | grep -qE '(^|[^A-Za-z0-9_])\.env([^A-Za-z0-9_]|$)'; then
-  if printf '%s' "$STRIPPED" | grep -qE "${W}(cat|less|more|head|tail|bat|rg|grep|egrep|fgrep|sed|awk|cut|sort|uniq|tr|xxd|od|strings|base64|jq|cp|mv|tee|diff|source|\.|python3?|node|perl|ruby|env)([[:space:]]|$)"; then
+  if printf '%s' "$STRIPPED" | grep -qE "${W}(${READERS}|env)([[:space:]]|$)"; then
     decide deny "reading .env from the shell is blocked: secrets must not enter the transcript"
   fi
 fi
@@ -77,7 +84,7 @@ fi
 # 6. The owner's real statements (checked early: a compound command that also
 #    matches rules 3-5 must not slip past this one).
 if has 'test_data/private'; then
-  if has "${W}(cat|less|more|head|tail|bat|ls|tree|find|fd|rg|grep|egrep|fgrep|sed|awk|cut|sort|uniq|tr|xxd|od|hexdump|strings|base64|file|stat|du|wc|cp|mv|rsync|scp|tar|zip|gzip|open|tee|diff|source|\.|python3?|node|perl|ruby|jq)([[:space:]]|$)"; then
+  if has "${W}(${READERS}|${LISTERS})([[:space:]]|$)"; then
     decide deny "reading, listing or copying the private statements from the shell is blocked: use the tests or make golden"
   fi
 fi
