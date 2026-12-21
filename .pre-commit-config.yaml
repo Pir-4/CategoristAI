@@ -1,33 +1,40 @@
 # Install once per clone: `make install-hooks` (both stages below).
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
-  # Local hooks run the tools from uv.lock through `uv run`, so the hook, the
-  # Makefile and CI use one ruff version instead of a second pin here that drifts.
+  # Local hooks run the tools from backend/uv.lock through `uv run`, so the
+  # hook, the Makefile and CI use one ruff version instead of a second pin here
+  # that drifts. They see only backend/ files: a frontend commit runs no ruff.
+  # ruff gets paths from the repo root (`--project`, cwd unchanged) and finds
+  # its config in backend/pyproject.toml; the hooks that take no file names run
+  # inside backend/ (`--directory`), where the project's imports resolve.
   - repo: local
     hooks:
       - id: uv-lock-check
         name: uv lock --check
-        entry: uv lock --check
+        entry: uv --directory backend lock --check
         language: system
-        files: ^(pyproject\.toml|uv\.lock)$
+        files: ^backend/(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: ruff-check
         name: ruff check --fix
-        entry: uv run --frozen ruff check --fix --force-exclude
+        entry: uv run --project backend --frozen ruff check --fix --force-exclude
         language: system
         types_or: [python, pyi]
+        files: ^backend/
         require_serial: true
       - id: ruff-format
         name: ruff format
-        entry: uv run --frozen ruff format --force-exclude
+        entry: uv run --project backend --frozen ruff format --force-exclude
         language: system
         types_or: [python, pyi]
+        files: ^backend/
         require_serial: true
       - id: import-contracts
         name: lint-imports (architecture contracts)
-        entry: uv run --frozen lint-imports
+        entry: uv --directory backend run --frozen lint-imports
         language: system
         types: [python]
+        files: ^backend/
         pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks

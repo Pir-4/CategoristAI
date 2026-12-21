@@ -74,9 +74,7 @@
       "Skill(commit-msg)",
       "Edit(docs/**)",
       "Edit(.scratch/**)",
-      "Edit(app/**)",
-      "Edit(tests/**)",
-      "Edit(migrations/**)"
+      "Edit(backend/**)"
     ],
     "deny": [
       "Read(./.env)",
@@ -84,7 +82,7 @@
       "Read(**/.env.local)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
-      "Read(tests/test_data/private/**)",
+      "Read(**/test_data/private/**)",
       "Bash(sudo *)",
       "Bash(pip *)",
       "Bash(git reset --hard*)",
@@ -111,7 +109,7 @@
   "autoMode": {
       "allow": [
         "$defaults",
-        "Running the real-statement test (`uv run pytest tests/unit/test_real_statement.py`, alone or as part of `make test` / `make check` / the full pytest suite) is authorised by the owner. The test reads tests/test_data/private/ at runtime by design; its output is privacy-safe (row numbers, column names, totals; logs silenced). This does NOT authorise opening, listing, reading, copying or printing the private files any other way."
+        "Running the real-statement test (`uv run pytest tests/unit/test_real_statement.py` from backend/, alone or as part of `make test` / `make check` / the full pytest suite) is authorised by the owner. The test reads backend/tests/test_data/private/ at runtime by design; its output is privacy-safe (row numbers, column names, totals; logs silenced). This does NOT authorise opening, listing, reading, copying or printing the private files any other way."
       ]
     },
   "hooks": {

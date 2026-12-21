@@ -31,7 +31,12 @@ from app.core.database import get_session
 from app.main import app
 from app.models import Account, Category, Transaction, UploadBatch
 from app.services.user_service import get_user_by_login
-from tests.helpers import RegisteredUser, auto_test_login, auto_test_name
+from tests.helpers import (
+    TEST_ORIGIN,
+    RegisteredUser,
+    auto_test_login,
+    auto_test_name,
+)
 from tests.test_data.ledger import (
     SEED_AMOUNT,
     SEED_BANK_STATE,
@@ -69,8 +74,11 @@ async def session():
 @pytest.fixture
 async def client(session: AsyncSession):
     app.dependency_overrides[get_session] = lambda: session
+    # The prefix is written out here, not imported from the app: it is the
+    # contract the frontend calls, so changing it in the app must break the
+    # suite. A relative path like "/auth/login" is sent to /api/v1/auth/login.
     async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
+        transport=ASGITransport(app=app), base_url=f"{TEST_ORIGIN}/api/v1"
     ) as test_client:
         yield test_client
     app.dependency_overrides.clear()

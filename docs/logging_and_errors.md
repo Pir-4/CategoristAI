@@ -162,7 +162,7 @@ Prefer `user_id` wherever it exists — unambiguous and carrying nothing. Fall
 back to a masked identifier exactly when the id is what you do not have yet: a
 failed login names an account that may not even exist.
 
-`fingerprint` lives in `app/core/logging.py`, next to the processors, so there
+`fingerprint` lives in `backend/app/core/logging.py`, next to the processors, so there
 is one implementation to audit. `mask_email` / `mask_tail` belong beside it and
 are to be written when the first such field appears — today `users.login` is a
 username, not an email, and no email, IBAN, or PAN is stored anywhere. If logins
@@ -251,7 +251,7 @@ layer is the last one that will ever see it, so it must use
 
 ## 5. Exception architecture
 
-All domain exceptions live in `app/core/exceptions.py` and inherit `AppError`.
+All domain exceptions live in `backend/app/core/exceptions.py` and inherit `AppError`.
 
 ```python
 class AppError(Exception):
@@ -268,7 +268,7 @@ Why each part:
 
 - **`code`** is the identity. Two errors may read similarly; their codes differ,
   so the client and the logs can always tell them apart. Codes live in
-  `ErrorCode` (`app/core/constants.py`).
+  `ErrorCode` (`backend/app/core/constants.py`).
 - **`context`** is a kwargs bag, not a formatted string — it flows into
   structlog as fields and into the response `details` unchanged.
 - **`http_status`** on the class means the handler needs no mapping table.
@@ -300,7 +300,7 @@ fields through `context`.
 
 ### Responses
 
-`app/api/errors.py` registers handlers for `AppError`, `HTTPException`,
+`backend/app/api/errors.py` registers handlers for `AppError`, `HTTPException`,
 `RequestValidationError`, and bare `Exception`. Every error response has the
 same envelope:
 
@@ -349,7 +349,7 @@ an error whose context says nothing.
 ## 6. The three-tier `except`
 
 The most important pattern in the codebase. Use it wherever a loop processes
-user-supplied items (`parse_rows` in `app/services/institution_parser/base.py`
+user-supplied items (`parse_rows` in `backend/app/services/institution_parser/base.py`
 is the reference implementation).
 
 ```python
@@ -393,7 +393,7 @@ still completes.
 An error the user cannot locate in their file is only half-reported.
 
 - `parse_csv` must not return bare `dict`s — the position is lost immediately.
-  Carry it in a `CsvRow` (`app/services/institution_parser/rows.py`):
+  Carry it in a `CsvRow` (`backend/app/services/institution_parser/rows.py`):
   - `number` — index among data rows, what the user counts;
   - `line` — `DictReader.line_num`, the physical line, which differs as soon as
     a quoted field contains a newline. Use `line_num`, not `enumerate`.
@@ -425,7 +425,7 @@ and the logs keep everything.
 
 ## 8. Request context
 
-`RequestContextMiddleware` (`app/api/middleware.py`) binds `request_id`,
+`RequestContextMiddleware` (`backend/app/api/middleware.py`) binds `request_id`,
 `method`, `path` into structlog contextvars and echoes `X-Request-ID` on the
 response. `get_current_user` binds `user_id`. Everything logged during the
 request inherits them, so one upload is one `grep`.
@@ -441,7 +441,7 @@ Two rules when touching it:
 
 ## 9. Logger configuration
 
-`app/core/logging.py`. Console in dev, JSON in prod, both from one handler.
+`backend/app/core/logging.py`. Console in dev, JSON in prod, both from one handler.
 
 The key point: structlog and stdlib `logging` are separate pipelines. Our code
 calls structlog; uvicorn and SQLAlchemy call stdlib. `ProcessorFormatter` with
@@ -479,7 +479,7 @@ writing every line to a Pi's SD card wears it out).
 3. Per-item detail → `debug`.
 4. Summary at the end → `info`, or `warning` if anything failed. Include
    counters and `duration_ms`.
-5. Every failure path → a typed exception from `app/core/exceptions.py` with a
+5. Every failure path → a typed exception from `backend/app/core/exceptions.py` with a
    specific reason in `context`. A refusal is raised, not logged as well:
    the handler writes it (§5). Only an auth refusal logs at the raise site.
 6. Loop over user data → the three-tier `except` (§6).

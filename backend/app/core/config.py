@@ -6,8 +6,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .constants import AppMode, LogFormat
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-ENV_FILE = BASE_DIR / ".env"
+# backend/app/core/config.py -> parents[3] is the repository root. Its one .env
+# is shared by docker compose and the backend, and resolving it from this file
+# rather than the working directory reads the same file however the backend
+# is started: from the root through make, from backend/, or by pytest.
+REPO_ROOT = Path(__file__).resolve().parents[3]
+ENV_FILE = REPO_ROOT / ".env"
 
 
 class AppBaseSettings(BaseSettings):
