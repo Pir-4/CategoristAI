@@ -26,6 +26,7 @@ CategoristAI is an intelligent backend for financial transaction categorization 
 - **Backend:** FastAPI (Python 3.14+, Asynchronous).
 - **Package Manager:** `uv` (use `uv run`, `uv add`).
 - **Linter/Formatter:** `ruff`.
+- **Frontend:** Vite + React + TypeScript SPA with Mantine, React Router and TanStack Query; pnpm, Biome; API client generated from the backend's OpenAPI.
 - **Primary DB:** PostgreSQL with SQLAlchemy 2.0 (Mapped/mapped_column).
 - **Vector DB:** Qdrant (for RAG).
 - **AI Logic:** Pydantic AI (Primary), structured outputs, tiered research (Perplexity -> DuckDuckGo).
@@ -42,13 +43,18 @@ The repository holds self-contained projects and what is shared between them:
   it**: the layers, the import contracts, dependency injection and the
   mandatory testing and logging references live there, and each package
   below it has its own `AGENTS.md`. Paths in instruction files under
-  `backend/` are relative to `backend/`; everywhere else they are relative to
-  the repository root.
+  `backend/` or `frontend/` are relative to that directory; everywhere else
+  they are relative to the repository root.
+- **`frontend/`** — the Web UI, a standalone pnpm project (its own
+  `package.json`, `pnpm-lock.yaml`, `.nvmrc`). **Read `frontend/AGENTS.md`
+  before changing anything in it**: the generated API client and its rules,
+  Mantine first, and how to check the UI in a browser.
 - **The root** keeps what belongs to the whole project: the `Makefile` (the
   single entry point: run every command from the root), `docker-compose.yml`,
   `.env` and `.env.example` (one file, shared by compose and the backend), CI,
-  pre-commit and gitlint config, `GLOSSARY.md`, `docs/` (the ADRs and the
-  standards documents), `.scratch/`, `.claude/` and `scripts/tickets.sh`.
+  pre-commit and gitlint config, `.mcp.json` (Playwright and Chrome DevTools
+  MCP, pinned), `GLOSSARY.md`, `docs/` (the ADRs and the standards documents),
+  `.scratch/`, `.claude/` and `scripts/tickets.sh`.
 
 Principles that hold across the project:
 1. **Separation of Concerns:** each project is split into layers with imports
@@ -87,9 +93,9 @@ both and names the package rules beside them.
 
 ## Quality Gates & Harness
 The same checks run in three places — keep them in sync when changing one:
-- **`make check`** locally: `lock-check`, `privacy-check` (git still ignores the real statements), `lint` (ruff check + format), `architecture` (import contracts, `lint-imports`), `typecheck` (ty), `coverage` (pytest, floor `fail_under` in `backend/pyproject.toml`). Backend targets run inside `backend/`; `make help` lists all targets.
-- **pre-commit** (`make install-hooks`): ruff and import contracts via `uv run` against the backend project (one version, from `backend/uv.lock`), on `backend/` files only; file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
-- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): backend jobs run in `backend/` — lint and import contracts (plus `privacy-check`, from the root); typecheck (ty); tests against a fresh Postgres after `alembic upgrade head`, a downgrade round-trip and `alembic check`. All three jobs must pass.
+- **`make check`** locally: `lock-check`, `privacy-check` (git still ignores the real statements), `lint` (ruff check + format, and Biome on the frontend), `architecture` (import contracts, `lint-imports`), `typecheck` (ty), `coverage` (pytest, floor `fail_under` in `backend/pyproject.toml`), then the frontend's `web-typecheck` (tsc), `web-build` (vite) and `client-check` (the committed API client matches the backend's OpenAPI). Backend targets run inside `backend/`, frontend targets inside `frontend/`; `make help` lists all targets.
+- **pre-commit** (`make install-hooks`): ruff and import contracts via `uv run` against the backend project (one version, from `backend/uv.lock`), on `backend/` files only; Biome via the frontend's pinned pnpm, on `frontend/` files only; file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
+- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): backend jobs run in `backend/` — lint and import contracts (plus `privacy-check`, from the root); typecheck (ty); tests against a fresh Postgres after `alembic upgrade head`, a downgrade round-trip and `alembic check`. The `web` job runs in `frontend/`: frozen install, Biome, tsc, build, `make client-check`. All four jobs must pass.
 
 Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
 
