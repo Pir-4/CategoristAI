@@ -16,7 +16,12 @@ from httpx import AsyncClient
 from app.core import ErrorCode, settings
 from app.core.security import create_access_token
 from app.services.token_service import find_refresh_token
-from tests.helpers import auth_headers, auto_test_login, error_envelope
+from tests.helpers import (
+    TEST_ORIGIN,
+    auth_headers,
+    auto_test_login,
+    error_envelope,
+)
 from tests.test_data.users import DEFAULT_PASSWORD, USER_READ_FIELDS
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -91,6 +96,32 @@ async def test_register_rejects_a_duplicate_login(
     # Then it is refused as taken.
     assert again.status_code == 409
     assert again.json()["code"] == ErrorCode.LOGIN_ALREADY_TAKEN
+
+
+# ---------------------------------------------------------------------------
+# The API lives only under /api/v1
+# ---------------------------------------------------------------------------
+
+
+async def test_the_unprefixed_login_path_is_not_served(
+    client: AsyncClient, register_user
+):
+    """The API answers only under /api/v1; the old root paths belong to the
+    single-page app on the same origin. A login with valid credentials at the
+    unprefixed path must find nothing, not work through a second mount.
+    """
+    # Given a user whose credentials work at the prefixed path.
+    user = await register_user()
+
+    # When they are sent to the pre-/api/v1 path (an absolute URL bypasses
+    # the client's /api/v1 base).
+    response = await client.post(
+        f"{TEST_ORIGIN}/auth/login",
+        json={"login": user.login, "password": DEFAULT_PASSWORD},
+    )
+
+    # Then nothing is there.
+    assert response.status_code == 404, response.text
 
 
 # ---------------------------------------------------------------------------

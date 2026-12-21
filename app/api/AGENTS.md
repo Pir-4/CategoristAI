@@ -21,5 +21,10 @@ result into a response schema; it holds no business rule.
   names and status codes are the API contract: changing any of them breaks
   clients. Call services through their module (`account_service.create_account`)
   so a handler and the service it calls can share a name.
+- **Every endpoint lives under `/api/v1`.** A new router is added to
+  `v1_router` in `app/api/__init__.py` and carries only its resource prefix
+  (`/accounts`); `app.main` mounts `v1_router` once under `/api/v1`. Never
+  mount a router on the app directly: the unprefixed paths belong to the
+  single-page app on the same origin, and an old path must answer 404.
 - `middleware.py` binds `request_id`, `path` and `method` to every log line of
   the request and logs `http.request.finished` with its duration.

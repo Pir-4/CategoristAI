@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI
 
-from app.api import v1_routers
+from app.api import v1_router
 from app.api.errors import register_exception_handlers
 from app.api.middleware import RequestContextMiddleware
 from app.core import configure_third_party_loggers, settings, setup_logging
@@ -26,8 +26,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="CategoristAI", lifespan=lifespan)
 
 register_exception_handlers(app)
-for router in v1_routers:
-    app.include_router(router)
+# The whole API lives under one prefix so a same-origin single-page app owns
+# every other path (`/accounts` the page never collides with the endpoint).
+# Mounted once, here: there is no unprefixed alias.
+app.include_router(v1_router, prefix="/api/v1")
 
 # Added last so it wraps everything, including the exception handlers.
 app.add_middleware(RequestContextMiddleware)

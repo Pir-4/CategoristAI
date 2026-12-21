@@ -21,6 +21,11 @@ from uuid import UUID
 # escapes the rollback is obvious and findable with one query.
 AUTO_TEST_PREFIX = "auto_test_"
 
+# The origin the in-process test client talks to. The `client` fixture puts
+# the API prefix after it; a test that must reach a path outside the API
+# writes an absolute URL on this origin, which bypasses that prefix.
+TEST_ORIGIN = "http://test"
+
 
 def auto_test_name(width: int = 8) -> str:
     """A unique, greppable name for anything the suite creates."""
