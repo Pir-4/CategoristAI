@@ -8,6 +8,7 @@ A self-learning personal finance system designed to automate expense categorizat
 ## 2. Technology Stack
 *   **Package Manager:** **uv** (Astral's high-performance Python bundler).
 *   **Backend:** FastAPI (Python 3.14+, Asynchronous).
+*   **Frontend:** Vite + React + TypeScript SPA with Mantine, React Router and TanStack Query (pnpm, Biome); its API client is generated from the backend's OpenAPI.
 *   **Primary DB:** PostgreSQL (Storage on External HDD).
 *   **Vector DB:** Qdrant (Storage on External HDD).
 *   **AI Engine:** Pydantic AI (Agentic logic & Structured output).

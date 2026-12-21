@@ -1,9 +1,11 @@
 # Install once per clone: `make install-hooks` (both stages below).
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
-  # Local hooks run the tools from backend/uv.lock through `uv run`, so the
-  # hook, the Makefile and CI use one ruff version instead of a second pin here
-  # that drifts. They see only backend/ files: a frontend commit runs no ruff.
+  # Local hooks run each half's tools from its own lock file, so the hook, the
+  # Makefile and CI use one version instead of a second pin here that drifts:
+  # ruff and lint-imports from backend/uv.lock through `uv run`, Biome from
+  # frontend/pnpm-lock.yaml through pnpm. Each sees only its own half's files:
+  # a frontend commit runs no ruff, a backend commit no Biome.
   # ruff gets paths from the repo root (`--project`, cwd unchanged) and finds
   # its config in backend/pyproject.toml; the hooks that take no file names run
   # inside backend/ (`--directory`), where the project's imports resolve.
@@ -36,6 +38,21 @@ repos:
         types: [python]
         files: ^backend/
         pass_filenames: false
+      # Biome from frontend/pnpm-lock.yaml through the pnpm pinned in
+      # frontend/package.json, the same binary as `make web-fix` and CI's
+      # `pnpm lint`. It runs inside frontend/ so it finds biome.json there,
+      # so the frontend/ prefix is stripped from the staged paths first.
+      # Files Biome does not handle (or that biome.json ignores, like the
+      # generated client) are skipped instead of failing the hook.
+      - id: biome
+        name: biome check --write (frontend)
+        entry: >-
+          bash -c 'cd frontend && exec pnpm exec biome check --write
+          --no-errors-on-unmatched --files-ignore-unknown=true "${@#frontend/}"'
+          biome
+        language: system
+        files: ^frontend/
+        require_serial: true
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

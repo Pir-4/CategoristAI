@@ -94,3 +94,46 @@ jobs:
       - run: uv run alembic check
       # Coverage floor (`fail_under`) lives in backend/pyproject.toml.
       - run: uv run pytest --cov --cov-report=term
+
+  # The frontend, reported apart from the backend. Each step is the
+  # `pnpm <script>` that the matching `make web-*` target runs.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    # Importing the app to export its OpenAPI loads the settings, which need
+    # these set. Nothing connects to a database.
+    env:
+      APP_MODE: development
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci
+      POSTGRES_DB: categoristai
+      SECRET_KEY: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@v7
+      # pnpm from the packageManager field of frontend/package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      # Node from frontend/.nvmrc.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      # Fails when pnpm-lock.yaml is out of date with package.json.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      # The client drift check exports OpenAPI from the backend, so it needs uv
+      # and the backend project.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 (no floating major tag is published)
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync
+        working-directory: backend
+      - run: make client-check
+        working-directory: .
