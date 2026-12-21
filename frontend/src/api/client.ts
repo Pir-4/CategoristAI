@@ -30,15 +30,11 @@ const bearerAuth: Middleware = {
 };
 api.use(bearerAuth);
 
-// The backend's error envelope (app/api/errors.py, `_error_response`). Its
-// exception handlers build it, so it is not in the OpenAPI document and is
-// declared here by hand: keep the two in step until the backend declares it.
-export interface ErrorEnvelope {
-  code: string;
-  message: string;
-  request_id: string | null;
-  details: Record<string, unknown> | null;
-}
+// The backend's error envelope: every operation declares it as its `default`
+// response, so its type, `code` values included, comes from the generated
+// schema. The runtime check stays: a body that did not come from the backend
+// (a proxy's 502 page) is not the envelope whatever the types say.
+export type ErrorEnvelope = Schemas["ErrorResponse"];
 
 function isErrorEnvelope(body: unknown): body is ErrorEnvelope {
   if (typeof body !== "object" || body === null) {

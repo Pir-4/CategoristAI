@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.core import ErrorCode
 from app.core.exceptions import AppError
+from app.schemas import ErrorResponse
 
 logger = structlog.get_logger(__name__)
 
@@ -77,14 +78,18 @@ def _error_response(
     details: dict | None = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    # Built through ErrorResponse, the model the OpenAPI document declares for
+    # every operation's errors (`app/api/__init__.py`), so the documented
+    # envelope and the one sent cannot drift apart.
+    envelope = ErrorResponse(
+        code=code,
+        message=message,
+        request_id=_request_id(request),
+        details=jsonable_encoder(details) if details else None,
+    )
     return JSONResponse(
         status_code=status_code,
-        content={
-            "code": str(code),
-            "message": message,
-            "request_id": _request_id(request),
-            "details": jsonable_encoder(details) if details else None,
-        },
+        content=envelope.model_dump(mode="json"),
         headers=headers,
     )
 

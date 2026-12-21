@@ -313,6 +313,12 @@ same envelope:
 }
 ```
 
+The envelope is one Pydantic model, `ErrorResponse`
+(`backend/app/schemas/errors.py`): every handler's body is built through it,
+and `v1_router` declares it as every operation's `default` response, so the
+OpenAPI document, and the frontend client generated from it, carry the same
+shape the API sends. A change to the envelope is a change to that model.
+
 The catch-all `Exception` handler returns a fixed generic message and **never**
 the exception text — a database error can carry SQL. The `request_id` is the
 bridge: the user quotes it, you grep the traceback.

@@ -15,8 +15,10 @@ result into a response schema; it holds no business rule.
 - Auth is `Depends(get_current_user)` (`dependencies.py`); admin-only routes
   use `Depends(check_admin_permission)`. The session is `Depends(get_session)`.
 - Errors are raised by the services as typed `AppError`s; `errors.py` turns
-  them into the one response envelope and logs them. A handler neither
-  catches them nor builds an error response itself.
+  them into the one response envelope (`ErrorResponse`, declared on
+  `v1_router` as every operation's `default` response) and logs them. A
+  handler neither catches them nor builds an error response itself, and
+  declares no error `responses=` of its own.
 - A handler's function name is its OpenAPI operation id, and paths, query
   names and status codes are the API contract: changing any of them breaks
   clients. Call services through their module (`account_service.create_account`)

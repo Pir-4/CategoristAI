@@ -41,9 +41,11 @@ the backend's error envelope. Every API call goes through `api` and `unwrap`,
 inside a TanStack Query `useQuery` or `useMutation`. Show `error.message` to the
 user: it is the backend's own message.
 
-The error envelope (`code`, `message`, `request_id`, `details`) is declared by
-hand in `client.ts`, because the backend's exception handlers build it outside
-the OpenAPI document. Keep it in step with `backend/app/api/errors.py`.
+The error envelope (`code`, `message`, `request_id`, `details`) is generated
+like every other type: `Schemas["ErrorResponse"]`, declared by the backend as
+every operation's `default` response. To react to one kind of refusal, branch
+on `error.envelope?.code`: it is typed as the union of the backend's
+`ErrorCode` values, so a renamed code fails the type check.
 
 The access token lives in memory only, until the login branch decides where it
 belongs: a page reload logs out, by design.
