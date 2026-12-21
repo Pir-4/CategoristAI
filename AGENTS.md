@@ -89,7 +89,7 @@ both and names the package rules beside them.
 The same checks run in three places — keep them in sync when changing one:
 - **`make check`** locally: `lock-check`, `privacy-check` (git still ignores the real statements), `lint` (ruff check + format), `architecture` (import contracts, `lint-imports`), `typecheck` (ty), `coverage` (pytest, floor `fail_under` in `backend/pyproject.toml`). Backend targets run inside `backend/`; `make help` lists all targets.
 - **pre-commit** (`make install-hooks`): ruff and import contracts via `uv run` against the backend project (one version, from `backend/uv.lock`), on `backend/` files only; file hygiene, no direct commits to `main`; gitlint checks the commit title (`.gitlint`).
-- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): backend jobs run in `backend/` — lint, import contracts and `privacy-check`; typecheck (ty); tests against a fresh Postgres after `alembic upgrade head`, a downgrade round-trip and `alembic check`. All three jobs must pass.
+- **CI** (`.github/workflows/ci.yml`, every PR and push to `main`): backend jobs run in `backend/` — lint and import contracts (plus `privacy-check`, from the root); typecheck (ty); tests against a fresh Postgres after `alembic upgrade head`, a downgrade round-trip and `alembic check`. All three jobs must pass.
 
 Before saying a change is done, run `make lint` and `make test` (or `make check`). Fix lint with `make fix`, not by adding `# noqa`.
 

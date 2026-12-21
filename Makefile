@@ -65,8 +65,12 @@ lock-check: ## Fail if backend/uv.lock is out of date with backend/pyproject.tom
 # ignore rules alone, so this works on CI where the directory does not exist.
 PRIVATE_PROBE := backend/tests/test_data/private/__privacy_probe__
 
+#
+# -q decides: with -v git also exits 0 when the last matching rule is a
+# negation (!pattern), i.e. when the path is NOT ignored. -v only prints the
+# rule that matched.
 privacy-check: ## Fail unless git ignores the owner's real statements
-	@git check-ignore -v $(PRIVATE_PROBE) || { \
+	@git check-ignore -q $(PRIVATE_PROBE) && git check-ignore -v $(PRIVATE_PROBE) || { \
 		echo "privacy-check: $(dir $(PRIVATE_PROBE)) is NOT ignored by git:" \
 			"the real statements could be committed. Fix .gitignore."; \
 		exit 1; }
