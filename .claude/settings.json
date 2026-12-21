@@ -74,7 +74,8 @@
       "Skill(commit-msg)",
       "Edit(docs/**)",
       "Edit(.scratch/**)",
-      "Edit(backend/**)"
+      "Edit(backend/**)",
+      "Edit(frontend/**)"
     ],
     "deny": [
       "Read(./.env)",
