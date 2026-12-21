@@ -241,3 +241,7 @@ docs/adr/
 
 # Claude Code worktrees (agent and --worktree sessions) live inside the repo
 .claude/worktrees/
+
+# Playwright MCP (.mcp.json) writes snapshots, console logs and screenshots
+# here, in the project it was started from.
+.playwright-mcp/
