@@ -14,6 +14,9 @@ result into a response schema; it holds no business rule.
   which scopes it to the caller.
 - Auth is `Depends(get_current_user)` (`dependencies.py`); admin-only routes
   use `Depends(check_admin_permission)`. The session is `Depends(get_session)`.
+  The exception is `/auth/refresh` and `/auth/logout`: the httpOnly refresh
+  cookie is their proof of the session, not the access token (ADR-0007), and
+  the cookie is set and cleared only by `v1/auth.py`.
 - Errors are raised by the services as typed `AppError`s; `errors.py` turns
   them into the one response envelope (`ErrorResponse`, declared on
   `v1_router` as every operation's `default` response) and logs them. A

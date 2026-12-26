@@ -116,16 +116,11 @@ export interface paths {
         put?: never;
         /**
          * Logout User
-         * @description Revoke one refresh token belonging to the caller.
+         * @description End the session the refresh cookie names, and drop the cookie.
          *
-         *     Deliberately tolerant of expiry, unlike `/auth/refresh`: the point here is
-         *     to remove the row, and refusing to delete an expired token would strand it
-         *     in the table forever with no way for the client to clean it up.
-         *
-         *     A token may only be revoked by its owner - otherwise any authenticated
-         *     caller can end anyone else's session by presenting their token. "Unknown"
-         *     and "not yours" answer identically, so the endpoint cannot be used to probe
-         *     which tokens exist; only the log tells them apart.
+         *     No access token is required: the cookie is the proof of the session, so
+         *     logging out works even after the access token has expired. Idempotent -
+         *     204 whatever the cookie held, or if there was none (ADR-0007).
          */
         post: operations["logout_user_api_v1_auth_logout_post"];
         delete?: never;
@@ -939,11 +934,6 @@ export interface components {
             /** Reported Booked */
             reported_booked: string | null;
         };
-        /** RefreshTokenRequest */
-        RefreshTokenRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
         /** ReimbursementCreate */
         ReimbursementCreate: {
             /** Note */
@@ -1014,12 +1004,16 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "pending_refund" | "foreign_product";
-        /** TokenResponse */
+        /**
+         * TokenResponse
+         * @description What a page may hold: the short-lived access token, nothing more.
+         *
+         *     The refresh token is never part of a body: it travels only as an httpOnly
+         *     cookie the page's scripts cannot read (ADR-0007).
+         */
         TokenResponse: {
             /** Access Token */
             access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
             /**
              * Token Type
              * @default bearer
@@ -1489,20 +1483,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
             /** @description Any error: the envelope with a stable `code`. */
             default: {
@@ -1522,11 +1510,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshTokenRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -12,6 +12,8 @@ import it (`make architecture` enforces both).
   `TransactionType`, `SkipReason`, ... Domain words follow `GLOSSARY.md`.
   `CATEGORISABLE_TYPES` is the one rule for which types can carry a
   Category: test with `in`, filter with `.in_()`, never restate the list.
+  `API_V1` is the API's path prefix: `app.main` mounts the API there and the
+  refresh cookie's `Path` is built from it.
 - `exceptions.py` — every typed error, on one of three planes (`UploadError`,
   `RowError`, `InvariantError`) or plain `AppError`.
 - `logging.py`, `security.py`, `database.py` — structlog setup, hashing and

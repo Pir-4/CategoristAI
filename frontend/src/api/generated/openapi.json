@@ -1113,20 +1113,6 @@
         "title": "ReconciliationResponse",
         "type": "object"
       },
-      "RefreshTokenRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "refresh_token": {
-            "title": "Refresh Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "refresh_token"
-        ],
-        "title": "RefreshTokenRequest",
-        "type": "object"
-      },
       "ReimbursementCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1265,13 +1251,10 @@
         "type": "string"
       },
       "TokenResponse": {
+        "description": "What a page may hold: the short-lived access token, nothing more.\n\nThe refresh token is never part of a body: it travels only as an httpOnly\ncookie the page's scripts cannot read (ADR-0007).",
         "properties": {
           "access_token": {
             "title": "Access Token",
-            "type": "string"
-          },
-          "refresh_token": {
-            "title": "Refresh Token",
             "type": "string"
           },
           "token_type": {
@@ -1281,8 +1264,7 @@
           }
         },
         "required": [
-          "access_token",
-          "refresh_token"
+          "access_token"
         ],
         "title": "TokenResponse",
         "type": "object"
@@ -2154,25 +2136,10 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Revoke one refresh token belonging to the caller.\n\nDeliberately tolerant of expiry, unlike `/auth/refresh`: the point here is\nto remove the row, and refusing to delete an expired token would strand it\nin the table forever with no way for the client to clean it up.\n\nA token may only be revoked by its owner - otherwise any authenticated\ncaller can end anyone else's session by presenting their token. \"Unknown\"\nand \"not yours\" answer identically, so the endpoint cannot be used to probe\nwhich tokens exist; only the log tells them apart.",
+        "description": "End the session the refresh cookie names, and drop the cookie.\n\nNo access token is required: the cookie is the proof of the session, so\nlogging out works even after the access token has expired. Idempotent -\n204 whatever the cookie held, or if there was none (ADR-0007).",
         "operationId": "logout_user_api_v1_auth_logout_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "default": {
@@ -2186,11 +2153,6 @@
             "description": "Any error: the envelope with a stable `code`."
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "summary": "Logout User",
         "tags": [
           "auth"
@@ -2200,16 +2162,6 @@
     "/api/v1/auth/refresh": {
       "post": {
         "operationId": "refresh_token_api_v1_auth_refresh_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {

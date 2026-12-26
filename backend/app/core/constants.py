@@ -1,5 +1,10 @@
 from enum import StrEnum, auto
 
+# The whole API lives under one prefix so a same-origin single-page app owns
+# every other path (`/accounts` the page never collides with the endpoint).
+# `app.main` mounts the API here; the refresh cookie's `Path` is built from it.
+API_V1 = "/api/v1"
+
 
 class AppMode(StrEnum):
     DEV = "development"

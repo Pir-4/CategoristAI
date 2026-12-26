@@ -11,12 +11,11 @@ class LoginRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    """What a page may hold: the short-lived access token, nothing more.
+
+    The refresh token is never part of a body: it travels only as an httpOnly
+    cookie the page's scripts cannot read (ADR-0007).
+    """
+
     token_type: str = "bearer"
     access_token: str
-    refresh_token: str
-
-
-class RefreshTokenRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    refresh_token: str

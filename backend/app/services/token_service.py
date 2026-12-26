@@ -54,14 +54,24 @@ async def find_refresh_token(
 
 
 async def require_refresh_token(
-    session: AsyncSession, token: str
+    session: AsyncSession, token: str | None
 ) -> RefreshToken:
     """Return a usable refresh token or raise.
 
-    Both rejections are the caller's problem, not a bug: an unknown token
-    (never issued, already rotated, or logged out) and an expired one. They
-    get different codes so the client knows whether to re-login.
+    Every rejection is the caller's problem, not a bug: no token at all (the
+    cookie is missing), an unknown one (never issued, already rotated, or
+    logged out) and an expired one. The first two are the same refusal; an
+    expired token gets its own code so the client knows why it must re-login.
     """
+    if token is None:
+        error = InvalidRefreshTokenError()
+        logger.warning(
+            "auth.refresh_token.rejected",
+            reason="missing",
+            **error.log_fields(),
+        )
+        raise error
+
     token_fp = fingerprint(token)
     db_token = await find_refresh_token(session, token)
 
@@ -100,3 +110,33 @@ async def delete_refresh_token(session: AsyncSession, token: RefreshToken):
         user_id=user_id,
         token_fp=token_fp,
     )
+
+
+async def revoke_refresh_token(
+    session: AsyncSession, token: str | None
+) -> None:
+    """End the session the token names, if there is one; never refuse.
+
+    Logout is idempotent (ADR-0007): a missing cookie or a token the server
+    does not know ends in the same place as a real logout, so neither is an
+    error, and only the log tells the outcomes apart. Expiry is deliberately
+    ignored, unlike `require_refresh_token`: the point is to remove the row,
+    and refusing an expired token would strand it in the table forever.
+
+    There is no ownership check: the token comes from an httpOnly cookie, and
+    a page cannot present another User's cookie.
+    """
+    if token is None:
+        logger.info("auth.logout.skipped", reason="no_cookie")
+        return
+
+    token_fp = fingerprint(token)
+    db_token = await find_refresh_token(session, token)
+    if db_token is None:
+        logger.info("auth.logout.skipped", reason="unknown", token_fp=token_fp)
+        return
+
+    # No access token on this request, so nothing bound the caller yet.
+    structlog.contextvars.bind_contextvars(user_id=str(db_token.user_id))
+    await delete_refresh_token(session, db_token)
+    logger.info("auth.logout.completed", token_fp=token_fp)

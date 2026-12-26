@@ -1,35 +1,35 @@
 import time
+from datetime import timedelta
+from typing import Annotated
 
 import structlog
-from fastapi import Depends
+from fastapi import Cookie, Depends, Response, status
 from fastapi.routing import APIRouter
 
-from app.api.dependencies import get_current_user
 from app.core import (
+    API_V1,
     AsyncSession,
     burn_password_time_async,
     create_access_token,
     elapsed_ms,
     fingerprint,
     get_session,
+    settings,
     verify_password_async,
 )
 from app.core.exceptions import (
     InvalidCredentialsError,
-    InvalidRefreshTokenError,
     LoginAlreadyTakenError,
 )
-from app.models import User
 from app.schemas import (
     LoginRequest,
-    RefreshTokenRequest,
     TokenResponse,
     UserCreate,
 )
 from app.services.token_service import (
     delete_refresh_token,
-    find_refresh_token,
     require_refresh_token,
+    revoke_refresh_token,
     save_refresh_token,
 )
 from app.services.user_service import (
@@ -43,10 +43,56 @@ logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# The refresh token lives in this cookie and in no body (ADR-0007).
+REFRESH_COOKIE = "refresh_token"
+# Sent back only to the auth endpoints, not with every API call.
+REFRESH_COOKIE_PATH = f"{API_V1}{router.prefix}"
+
+# The cookie the browser holds, read by name. `None` when there is none.
+# Kept out of the OpenAPI document: the browser sends it by itself and a page
+# cannot set it, so a generated client must not offer it as a parameter.
+RefreshCookie = Annotated[
+    str | None, Cookie(alias=REFRESH_COOKIE, include_in_schema=False)
+]
+
+
+def _write_refresh_cookie(response: Response, value: str, max_age: int) -> None:
+    """The one place the refresh cookie's attributes are written.
+
+    `HttpOnly`: no script reads it. `Secure`, always, with no setting to turn
+    it off - a switch is how an insecure cookie one day reaches the deployed
+    app; browsers accept a `Secure` cookie from http://localhost. `Strict`:
+    another site cannot make the browser send it. Clearing goes through here
+    too, because a browser drops a cookie only when path and flags match the
+    ones it was set with.
+    """
+    response.set_cookie(
+        REFRESH_COOKIE,
+        value,
+        max_age=max_age,
+        path=REFRESH_COOKIE_PATH,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    # Max-Age matches the token row, so the cookie and the token it names
+    # expire together; each rotation starts the lifetime again.
+    lifetime = timedelta(days=settings.security.refresh_token_expire_days)
+    _write_refresh_cookie(response, token, int(lifetime.total_seconds()))
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    _write_refresh_cookie(response, "", max_age=0)
+
 
 @router.post("/register")
 async def register_user(
-    user: UserCreate, session: AsyncSession = Depends(get_session)
+    user: UserCreate,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     started = time.perf_counter()
     logger.info("auth.register.started", login=user.login)
@@ -66,18 +112,21 @@ async def register_user(
 
     access_token = create_access_token({"sub": str(new_user.id)})
     refresh_token = await save_refresh_token(session, new_user.id)
+    _set_refresh_cookie(response, refresh_token)
     logger.info(
         "auth.register.completed",
         user_id=str(new_user.id),
         login=new_user.login,
         duration_ms=elapsed_ms(started),
     )
-    return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+    return TokenResponse(access_token=access_token)
 
 
 @router.post("/login")
 async def login_user(
-    r_login: LoginRequest, session: AsyncSession = Depends(get_session)
+    r_login: LoginRequest,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     """Authenticate a user.
 
@@ -118,66 +167,44 @@ async def login_user(
     structlog.contextvars.bind_contextvars(user_id=str(user.id))
     access_token = create_access_token({"sub": str(user.id)})
     refresh_token = await save_refresh_token(session, user.id)
+    _set_refresh_cookie(response, refresh_token)
     logger.info(
         "auth.login.succeeded",
         user_id=str(user.id),
         login=user.login,
         duration_ms=elapsed_ms(started),
     )
-    return TokenResponse(access_token=access_token, refresh_token=refresh_token)
+    return TokenResponse(access_token=access_token)
 
 
-@router.post("/logout")
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout_user(
-    r_refresh_token: RefreshTokenRequest,
-    current_user: User = Depends(get_current_user),
+    presented: RefreshCookie = None,
     session: AsyncSession = Depends(get_session),
-):
-    """Revoke one refresh token belonging to the caller.
+) -> Response:
+    """End the session the refresh cookie names, and drop the cookie.
 
-    Deliberately tolerant of expiry, unlike `/auth/refresh`: the point here is
-    to remove the row, and refusing to delete an expired token would strand it
-    in the table forever with no way for the client to clean it up.
-
-    A token may only be revoked by its owner - otherwise any authenticated
-    caller can end anyone else's session by presenting their token. "Unknown"
-    and "not yours" answer identically, so the endpoint cannot be used to probe
-    which tokens exist; only the log tells them apart.
+    No access token is required: the cookie is the proof of the session, so
+    logging out works even after the access token has expired. Idempotent -
+    204 whatever the cookie held, or if there was none (ADR-0007).
     """
-    started = time.perf_counter()
-    token_fp = fingerprint(r_refresh_token.refresh_token)
-    db_rf_token = await find_refresh_token(
-        session, r_refresh_token.refresh_token
-    )
-
-    if db_rf_token is None or db_rf_token.user_id != current_user.id:
-        error = InvalidRefreshTokenError()
-        logger.warning(
-            "auth.logout.rejected",
-            reason="unknown" if db_rf_token is None else "not_owner",
-            token_fp=token_fp,
-            duration_ms=elapsed_ms(started),
-            **error.log_fields(),
-        )
-        raise error
-
-    await delete_refresh_token(session, db_rf_token)
-    logger.info("auth.logout.completed", duration_ms=elapsed_ms(started))
-    return {"message": "Successfully logged out"}
+    await revoke_refresh_token(session, presented)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(response)
+    return response
 
 
 @router.post("/refresh")
 async def refresh_token(
-    r_refresh_token: RefreshTokenRequest,
+    response: Response,
+    presented: RefreshCookie = None,
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     started = time.perf_counter()
-    presented_fp = fingerprint(r_refresh_token.refresh_token)
+    presented_fp = fingerprint(presented) if presented is not None else None
     logger.info("auth.refresh.started", token_fp=presented_fp)
 
-    db_rf_token = await require_refresh_token(
-        session, r_refresh_token.refresh_token
-    )
+    db_rf_token = await require_refresh_token(session, presented)
     user_id = db_rf_token.user_id
     structlog.contextvars.bind_contextvars(user_id=str(user_id))
 
@@ -185,6 +212,7 @@ async def refresh_token(
     await delete_refresh_token(session, db_rf_token)
     new_refresh_token = await save_refresh_token(session, user_id)
     access_token = create_access_token({"sub": str(user_id)})
+    _set_refresh_cookie(response, new_refresh_token)
 
     logger.info(
         "auth.refresh.completed",
@@ -193,6 +221,4 @@ async def refresh_token(
         rotated_to_fp=fingerprint(new_refresh_token),
         duration_ms=elapsed_ms(started),
     )
-    return TokenResponse(
-        access_token=access_token, refresh_token=new_refresh_token
-    )
+    return TokenResponse(access_token=access_token)
