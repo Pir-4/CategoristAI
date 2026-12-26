@@ -1,11 +1,13 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.user import Password
+
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     login: str = Field(min_length=1, max_length=30, title="User login")
-    password: str = Field(min_length=5, title="User password")
+    password: Password = Field(title="User password")
 
 
 class TokenResponse(BaseModel):

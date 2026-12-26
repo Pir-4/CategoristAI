@@ -24,6 +24,7 @@ from app.core.logging import (
     setup_logging,
 )
 from app.core.security import (
+    BCRYPT_MAX_PASSWORD_BYTES,
     burn_password_time,
     burn_password_time_async,
     create_access_token,
@@ -39,6 +40,7 @@ from app.core.security import (
 __all__ = [
     "settings",
     "get_session",
+    "BCRYPT_MAX_PASSWORD_BYTES",
     "burn_password_time",
     "burn_password_time_async",
     "hash_password",
