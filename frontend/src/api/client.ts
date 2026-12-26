@@ -1,34 +1,12 @@
-// The one hand-written module between the app and the API: it creates the
-// client, attaches the bearer token and turns a failed call into an ApiError.
-// Everything else calls `api.GET("/api/v1/...")` and never builds a URL itself.
-// Types come from ./generated (`make client`); never edit those files by hand.
+// The API's vocabulary: the generated types, the error envelope and `unwrap`,
+// which turns a failed call into an ApiError. The client itself, and the
+// access token it carries, belong to the session (./session.ts); the app
+// imports both from ./index.ts. Types come from ./generated (`make client`);
+// never edit those files by hand.
 
-import createClient, { type Middleware } from "openapi-fetch";
-import type { components, paths } from "./generated/schema";
+import type { components } from "./generated/schema";
 
 export type Schemas = components["schemas"];
-
-// Paths in the generated types already start with /api/v1, and the app is
-// served from the same origin as the API (ADR-0006), so no base URL.
-export const api = createClient<paths>();
-
-// In memory only, by design until the real login branch decides where the
-// token lives: a page reload logs out.
-let accessToken: string | null = null;
-
-export function setAccessToken(token: string): void {
-  accessToken = token;
-}
-
-const bearerAuth: Middleware = {
-  onRequest({ request }) {
-    if (accessToken !== null) {
-      request.headers.set("Authorization", `Bearer ${accessToken}`);
-    }
-    return request;
-  },
-};
-api.use(bearerAuth);
 
 // The backend's error envelope: every operation declares it as its `default`
 // response, so its type, `code` values included, comes from the generated
@@ -36,7 +14,7 @@ api.use(bearerAuth);
 // (a proxy's 502 page) is not the envelope whatever the types say.
 export type ErrorEnvelope = Schemas["ErrorResponse"];
 
-function isErrorEnvelope(body: unknown): body is ErrorEnvelope {
+export function isErrorEnvelope(body: unknown): body is ErrorEnvelope {
   if (typeof body !== "object" || body === null) {
     return false;
   }
@@ -70,4 +48,29 @@ export async function unwrap<T>(call: Promise<ApiResult<T>>): Promise<T> {
     throw new ApiError(response.status, error);
   }
   return data as T;
+}
+
+const VALIDATION_FAILED: Schemas["ErrorCode"] = "request_validation_failed";
+
+/**
+ * A 422's messages, keyed by the request body field each one names, for a
+ * form to show beside its fields. The length rules live in the Pydantic
+ * schemas only; this is how a form learns them. Nothing for any other error.
+ */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.envelope?.code !== VALIDATION_FAILED) {
+    return {};
+  }
+  const errors = error.envelope.details?.errors;
+  if (!Array.isArray(errors)) {
+    return {};
+  }
+  const byField: Record<string, string> = {};
+  for (const item of errors as { loc?: unknown; msg?: unknown }[]) {
+    const [where, field] = Array.isArray(item.loc) ? item.loc : [];
+    if (where === "body" && typeof field === "string" && typeof item.msg === "string") {
+      byField[field] ??= item.msg;
+    }
+  }
+  return byField;
 }

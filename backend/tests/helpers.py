@@ -15,7 +15,10 @@ The split the suite follows:
 
 import uuid
 from dataclasses import dataclass
+from http.cookies import Morsel, SimpleCookie
 from uuid import UUID
+
+from tests.test_data.users import REFRESH_COOKIE
 
 # Everything the suite creates carries this prefix, so any row that ever
 # escapes the rollback is obvious and findable with one query.
@@ -24,7 +27,9 @@ AUTO_TEST_PREFIX = "auto_test_"
 # The origin the in-process test client talks to. The `client` fixture puts
 # the API prefix after it; a test that must reach a path outside the API
 # writes an absolute URL on this origin, which bypasses that prefix.
-TEST_ORIGIN = "http://test"
+# https, not http: the refresh cookie is `Secure`, and over http the client
+# stores it but never sends it back (ADR-0007).
+TEST_ORIGIN = "https://test"
 
 
 def auto_test_name(width: int = 8) -> str:
@@ -45,6 +50,30 @@ def error_envelope(response) -> dict:
 
 def auth_headers(access_token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {access_token}"}
+
+
+def refresh_cookie_header(refresh_token: str) -> dict[str, str]:
+    """Present one specific refresh token, whatever the client's jar holds.
+
+    An explicit `Cookie` header wins over the jar, so a test can replay an
+    old, foreign or expired token without clearing the jar first.
+    """
+    return {"Cookie": f"{REFRESH_COOKIE}={refresh_token}"}
+
+
+def refresh_cookie(response) -> Morsel | None:
+    """The refresh-token `Set-Cookie` of a response, parsed; None if unset.
+
+    Parsed rather than read from `response.cookies`, which keeps only the
+    value: the attributes (HttpOnly, Secure, SameSite, Path, Max-Age) are
+    what the tests are about.
+    """
+    for header in response.headers.get_list("set-cookie"):
+        parsed: SimpleCookie = SimpleCookie()
+        parsed.load(header)
+        if REFRESH_COOKIE in parsed:
+            return parsed[REFRESH_COOKIE]
+    return None
 
 
 @dataclass(frozen=True)

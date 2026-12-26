@@ -13,6 +13,12 @@ from app.core.exceptions import InvalidTokenError, TokenExpiredError
 
 logger = structlog.get_logger(__name__)
 
+# bcrypt reads at most 72 bytes of input; since 5.0 the library raises on
+# anything longer instead of truncating it silently. Every request schema that
+# accepts a password must enforce this limit, so a long password is a 422,
+# never an exception out of `hash_password`.
+BCRYPT_MAX_PASSWORD_BYTES = 72
+
 
 def hash_password(plain: str) -> str:
     b_plain = plain.encode("utf-8")

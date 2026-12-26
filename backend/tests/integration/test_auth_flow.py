@@ -16,8 +16,18 @@ from httpx import AsyncClient
 from app.core import ErrorCode, settings
 from app.core.security import create_access_token
 from app.services.token_service import find_refresh_token
-from tests.helpers import auth_headers, auto_test_login, error_envelope
-from tests.test_data.users import DEFAULT_PASSWORD, USER_READ_FIELDS
+from tests.helpers import (
+    auth_headers,
+    auto_test_login,
+    error_envelope,
+    refresh_cookie,
+    refresh_cookie_header,
+)
+from tests.test_data.users import (
+    DEFAULT_PASSWORD,
+    REFRESH_COOKIE_PATH,
+    USER_READ_FIELDS,
+)
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -30,8 +40,15 @@ async def _login(client: AsyncClient, login: str, password: str):
     )
 
 
-async def _refresh(client: AsyncClient, token: str):
-    return await client.post("/auth/refresh", json={"refresh_token": token})
+async def _present(client: AsyncClient, path: str, token: str | None):
+    """POST to a cookie-authenticated endpoint with exactly this token.
+
+    `None` sends no cookie at all: the jar is emptied first.
+    """
+    if token is None:
+        client.cookies.clear()
+        return await client.post(path)
+    return await client.post(path, headers=refresh_cookie_header(token))
 
 
 async def _expire_refresh_token(session, token: str) -> None:
@@ -51,20 +68,21 @@ async def test_register_then_login_yields_a_working_access_token(
 ):
     """One pass over the wiring: register, log in, use the token.
 
-    Registration and login must both hand out a pair of tokens, and the
-    access token must resolve back to the caller's own profile.
+    Registration and login must both start a session, and the access token
+    must resolve back to the caller's own profile.
     """
     # 1. Register.
     user = await register_user()
 
-    # 2. Log in: a fresh pair of tokens comes back.
+    # 2. Log in: a fresh session starts.
     logged_in = await _login(client, user.login, DEFAULT_PASSWORD)
     assert logged_in.status_code == 200, logged_in.text
     tokens = logged_in.json()
     assert tokens["token_type"] == "bearer"
-    assert tokens["access_token"] and tokens["refresh_token"]
     # A fresh login must not reuse the token issued at registration.
-    assert tokens["refresh_token"] != user.refresh_token
+    cookie = refresh_cookie(logged_in)
+    assert cookie is not None
+    assert cookie.value != user.refresh_token
 
     # 3. Use the access token: it resolves to the caller's own profile.
     me = await client.get(
@@ -73,6 +91,47 @@ async def test_register_then_login_yields_a_working_access_token(
     assert me.status_code == 200, me.text
     assert me.json()["login"] == user.login
     assert set(me.json()) == USER_READ_FIELDS
+
+
+@pytest.mark.parametrize("path", ["/auth/register", "/auth/login"])
+async def test_the_refresh_token_is_set_as_a_locked_down_cookie_not_in_the_body(
+    client: AsyncClient, register_user, path: str
+):
+    """The refresh token never reaches the page's scripts (ADR-0007).
+
+    It is the long-lived credential: with rotation, whoever reads it keeps
+    the session. So it travels only as an httpOnly cookie, sent back only
+    over HTTPS, only by same-site requests and only to the auth endpoints,
+    and it lives exactly as long as the token row it names.
+    """
+    # Given credentials for sign-up, or for a User who already exists.
+    if path == "/auth/register":
+        payload = {"login": auto_test_login(), "password": DEFAULT_PASSWORD}
+    else:
+        user = await register_user()
+        payload = {"login": user.login, "password": DEFAULT_PASSWORD}
+
+    # When they are sent.
+    response = await client.post(path, json=payload)
+    assert response.status_code == 200, response.text
+
+    # Then the body holds the access token only...
+    assert set(response.json()) == {"token_type", "access_token"}
+
+    # ...and the refresh token is a cookie no script can read.
+    cookie = refresh_cookie(response)
+    assert cookie is not None
+    assert cookie.value
+    assert cookie["httponly"] is True
+    assert cookie["secure"] is True
+    assert cookie["samesite"].lower() == "strict"
+    assert cookie["path"] == REFRESH_COOKIE_PATH
+    assert (
+        int(cookie["max-age"])
+        == timedelta(
+            days=settings.security.refresh_token_expire_days
+        ).total_seconds()
+    )
 
 
 async def test_register_rejects_a_duplicate_login(
@@ -139,7 +198,7 @@ async def test_login_failures_are_indistinguishable_by_body_and_timing(
 # ---------------------------------------------------------------------------
 
 
-async def test_refresh_rotates_the_token_and_retires_the_presented_one(
+async def test_refresh_rotates_the_cookie_and_retires_the_presented_token(
     client: AsyncClient, register_user
 ):
     """Rotation: the presented token must die as the new one is issued.
@@ -147,51 +206,57 @@ async def test_refresh_rotates_the_token_and_retires_the_presented_one(
     If the old token keeps working, a stolen refresh token stays valid for
     its whole lifetime no matter how often the real client refreshes.
     """
-    # 1. Register.
+    # 1. Register: the client keeps the refresh cookie, as a browser does.
     user = await register_user()
 
-    # 2. Refresh: a new token replaces the presented one.
-    rotated = await _refresh(client, user.refresh_token)
+    # 2. Refresh with what the jar holds: a new cookie replaces the old one,
+    #    and the body still carries no refresh token.
+    rotated = await client.post("/auth/refresh")
     assert rotated.status_code == 200, rotated.text
-    new_token = rotated.json()["refresh_token"]
-    assert new_token != user.refresh_token
+    assert set(rotated.json()) == {"token_type", "access_token"}
+    new_cookie = refresh_cookie(rotated)
+    assert new_cookie is not None
+    assert new_cookie.value != user.refresh_token
 
     # 3. Present the old token again: it is dead.
-    reused = await _refresh(client, user.refresh_token)
+    reused = await _present(client, "/auth/refresh", user.refresh_token)
     assert reused.status_code == 401
     assert reused.json()["code"] == ErrorCode.REFRESH_TOKEN_INVALID
 
-    # 4. Refresh with the new token: it works.
+    # 4. Refresh with the jar again: it now holds the new token, which works.
     # The replacement is usable, so the rejection above is about the old
     # token and not about refresh being broken altogether.
-    assert (await _refresh(client, new_token)).status_code == 200
+    assert (await client.post("/auth/refresh")).status_code == 200
 
 
-@pytest.mark.parametrize("case", ["unknown", "expired"])
-async def test_refresh_rejects_unknown_and_expired_tokens_with_distinct_codes(
+@pytest.mark.parametrize("case", ["missing", "unknown", "expired"])
+async def test_refresh_refuses_a_missing_unknown_or_expired_token(
     client: AsyncClient, register_user, session, case
 ):
     """An expired refresh token is not an invalid one.
 
-    Both are 401, but the client has to tell "you have been logged out" from
+    All are 401, but the client has to tell "you have been logged out" from
     "this token was never yours"; the code is the only thing that carries it.
+    No cookie at all is the same refusal as an unknown token.
     """
     expected = {
+        "missing": ErrorCode.REFRESH_TOKEN_INVALID,
         "unknown": ErrorCode.REFRESH_TOKEN_INVALID,
         "expired": ErrorCode.TOKEN_EXPIRED,
     }[case]
 
-    # Given a token that was never issued, or one that has expired.
+    # Given no cookie, a token that was never issued, or one that expired.
+    token: str | None = None
     if case == "unknown":
         token = "auto_test_never_issued_token"
-    else:
+    elif case == "expired":
         token = (await register_user()).refresh_token
         await _expire_refresh_token(session, token)
 
     # When it is presented to /auth/refresh.
-    response = await _refresh(client, token)
+    response = await _present(client, "/auth/refresh", token)
 
-    # Then both are 401, each with its own code.
+    # Then each is 401 with its own code.
     assert response.status_code == 401
     assert response.json()["code"] == expected
     assert response.headers["WWW-Authenticate"] == "Bearer"
@@ -202,77 +267,46 @@ async def test_refresh_rejects_unknown_and_expired_tokens_with_distinct_codes(
 # ---------------------------------------------------------------------------
 
 
-async def test_logout_revokes_the_callers_refresh_token(
-    client: AsyncClient, register_user
+@pytest.mark.parametrize("case", ["live", "expired", "unknown", "missing"])
+async def test_logout_ends_the_session_whatever_the_cookie_holds(
+    client: AsyncClient, register_user, session, case
 ):
-    """Logout revokes the caller's refresh token: it no longer refreshes."""
-    # Given a logged-in user.
-    user = await register_user()
+    """Logout needs no access token and never fails.
 
-    # When they log out with their refresh token.
-    response = await client.post(
-        "/auth/logout",
-        json={"refresh_token": user.refresh_token},
-        headers=user.headers,
-    )
-    assert response.status_code == 200, response.text
-
-    # Then the token no longer refreshes.
-    after = await _refresh(client, user.refresh_token)
-    assert after.status_code == 401
-    assert after.json()["code"] == ErrorCode.REFRESH_TOKEN_INVALID
-
-
-async def test_logout_revokes_an_expired_token(
-    client: AsyncClient, register_user, session
-):
-    """Expiry must not block logout.
-
-    The expiry check belongs on /auth/refresh. Refusing to delete an expired
-    token here strands the row in the table with no way to clean it up.
+    The cookie is the proof of the session, so the button works even after
+    the access token has expired. Whatever the cookie names - a live token,
+    an expired one, nothing the server knows, or no cookie at all - the
+    answer is 204 and the browser is told to drop the cookie. A token that
+    exists is deleted, expired or not: refusing an expired one would strand
+    its row with no way to clean it up.
     """
-    # Given a user whose refresh token has expired.
+    # Given a cookie in the state the case names.
     user = await register_user()
-    await _expire_refresh_token(session, user.refresh_token)
+    if case == "expired":
+        await _expire_refresh_token(session, user.refresh_token)
+    token = {
+        "live": user.refresh_token,
+        "expired": user.refresh_token,
+        "unknown": "auto_test_never_issued_token",
+        "missing": None,
+    }[case]
 
-    # When they log out with it.
-    response = await client.post(
-        "/auth/logout",
-        json={"refresh_token": user.refresh_token},
-        headers=user.headers,
-    )
+    # When it is presented to /auth/logout, with no access token.
+    response = await _present(client, "/auth/logout", token)
 
-    # Then the logout still succeeds.
-    assert response.status_code == 200, response.text
+    # Then the answer is an empty 204 that clears the cookie on its path.
+    assert response.status_code == 204, response.text
+    assert response.content == b""
+    cleared = refresh_cookie(response)
+    assert cleared is not None
+    assert int(cleared["max-age"]) == 0
+    assert cleared["path"] == REFRESH_COOKIE_PATH
 
-
-async def test_logout_cannot_revoke_another_users_token(
-    client: AsyncClient, register_user
-):
-    """A refresh token may only be revoked by the user it belongs to.
-
-    Presenting someone else's token must be rejected *and* leave that token
-    usable - otherwise any authenticated caller can end anyone's session.
-    """
-    # Given a victim and an attacker, both logged in.
-    victim = await register_user()
-    attacker = await register_user()
-
-    # When the attacker presents the victim's refresh token to logout.
-    response = await client.post(
-        "/auth/logout",
-        json={"refresh_token": victim.refresh_token},
-        headers=attacker.headers,
-    )
-    # Then it is refused like an unknown token...
-    assert response.status_code == 401
-    # Same answer as an unknown token: the endpoint must not double as a
-    # probe for which tokens exist.
-    assert response.json()["code"] == ErrorCode.REFRESH_TOKEN_INVALID
-
-    # And the victim's token still works.
-    survived = await _refresh(client, victim.refresh_token)
-    assert survived.status_code == 200, survived.text
+    # And a token that existed is gone from the table. Read back from the
+    # database, not through /auth/refresh: an endpoint that stopped reading
+    # the cookie would refuse the token there too, and hide the miss.
+    if case in ("live", "expired"):
+        assert await find_refresh_token(session, user.refresh_token) is None
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +400,8 @@ async def test_bearer_rejections_carry_distinct_codes(
         ("/auth/register", {"password": "sup3rs3cret"}),
         # The password itself is what failed: the rejected value is the secret.
         ("/auth/register", {"login": "auto_test_x", "password": "sup3"}),
-        ("/auth/login", {"login": "auto_test_x", "password": "sup3"}),
+        # Login has no minimum; over bcrypt's 72 bytes is what it refuses.
+        ("/auth/login", {"login": "auto_test_x", "password": "s" * 73}),
     ],
 )
 async def test_validation_error_never_echoes_the_password(

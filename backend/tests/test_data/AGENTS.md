@@ -18,7 +18,7 @@ which rules keep the data trustworthy.
 | `transaction_cases.py` | which types may be filed, and what the uncategorised queue holds | `FILEABLE`, `QueueCase` |
 | `category_cases.py` | when a Category name is taken: archived holders, case, surrounding whitespace | `NameCase` (a claim on the holder's name, written by `spelled()`) |
 | `ledger.py` | seed shapes the fixtures store | `SEED_*` constants |
-| `users.py` | user and auth payloads | `DEFAULT_PASSWORD`, `USER_READ_FIELDS` |
+| `users.py` | user and auth payloads | `DEFAULT_PASSWORD`, `USER_READ_FIELDS`, `REFRESH_COOKIE`, `REFRESH_COOKIE_PATH` |
 
 **Case tables.** `ACCOUNT_CASES` and `SAVING_CASES` are built from sections
 (`_CLASSIFICATION`, `_BANK_STATE`, `_MONEY_FORMATS`, `_DATES`, `_FAILURES`,

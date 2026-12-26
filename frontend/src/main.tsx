@@ -3,16 +3,48 @@ import "@mantine/notifications/styles.css";
 
 import { MantineProvider } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
-import { LoginPage } from "./LoginPage";
+import { queryClient, session } from "./api";
+import { LoginPage } from "./pages/LoginPage";
+import { SignUpPage } from "./pages/SignUpPage";
+import { WelcomePage } from "./pages/WelcomePage";
+import { Protected, PublicOnly, SessionGate } from "./routes";
+import { Shell } from "./Shell";
 
-const queryClient = new QueryClient();
+// One refresh decides whether a session survives from before the reload.
+void session.restore();
 
-const router = createBrowserRouter([{ path: "/", element: <LoginPage /> }]);
+const router = createBrowserRouter([
+  {
+    element: <SessionGate />,
+    children: [
+      {
+        element: <PublicOnly />,
+        children: [
+          { path: "/login", element: <LoginPage /> },
+          { path: "/register", element: <SignUpPage /> },
+        ],
+      },
+      {
+        // Every other route is protected and rendered inside the shell.
+        element: <Protected />,
+        children: [
+          {
+            element: <Shell />,
+            children: [
+              { index: true, element: <WelcomePage /> },
+              { path: "*", element: <Navigate to="/" replace /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);
 
 const root = document.getElementById("root");
 if (root === null) {

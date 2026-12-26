@@ -6,7 +6,12 @@ from fastapi import FastAPI
 from app.api import v1_router
 from app.api.errors import register_exception_handlers
 from app.api.middleware import RequestContextMiddleware
-from app.core import configure_third_party_loggers, settings, setup_logging
+from app.core import (
+    API_V1,
+    configure_third_party_loggers,
+    settings,
+    setup_logging,
+)
 
 setup_logging()
 
@@ -23,11 +28,9 @@ async def lifespan(app: FastAPI):
     logger.info("app.shutdown")
 
 
-# The whole API lives under one prefix so a same-origin single-page app owns
-# every other path (`/accounts` the page never collides with the endpoint).
-# Its documentation too: FastAPI serves it at the root unless told otherwise,
-# and the Swagger OAuth2 redirect does not follow `docs_url` by itself.
-API_V1 = "/api/v1"
+# The API lives under `API_V1`, and so does its documentation: FastAPI serves
+# it at the root unless told otherwise, and the Swagger OAuth2 redirect does
+# not follow `docs_url` by itself.
 
 app = FastAPI(
     title="CategoristAI",

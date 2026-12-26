@@ -3,7 +3,7 @@ from app.schemas.accounts import (
     AccountResponse,
     AccountUpdate,
 )
-from app.schemas.auth import LoginRequest, RefreshTokenRequest, TokenResponse
+from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.balances import BalanceResponse, TotalBalanceResponse
 from app.schemas.batches import (
     BatchResponse,
@@ -41,7 +41,6 @@ __all__ = [
     "UserUpdate",
     "LoginRequest",
     "TokenResponse",
-    "RefreshTokenRequest",
     "CategoryCreate",
     "CategoryUpdate",
     "CategoryResponse",

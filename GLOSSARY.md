@@ -5,6 +5,13 @@ with AI, and answers what the money was spent on and how much of it is left.
 
 ## Language
 
+### People
+
+**User**:
+A person who signs in with a login of their own. Every Account and Category belongs to
+exactly one User, and no User sees another User's data.
+_Avoid_: account (for this meaning), profile, member
+
 ### Accounts
 
 **Account**:

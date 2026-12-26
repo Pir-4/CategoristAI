@@ -1,5 +1,5 @@
 .PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck architecture lock-check privacy-check check golden tickets \
-	web-install web-dev web-build web-typecheck web-lint web-fix client client-check
+	web-install web-dev web-build web-typecheck web-lint web-fix web-test client client-check
 
 # The backend is a standalone uv project in backend/: every Python tool runs
 # from there, where its pyproject.toml, uv.lock and imports resolve. Targets
@@ -83,7 +83,7 @@ privacy-check: ## Fail unless git ignores the owner's real statements
 			"the real statements could be committed. Fix .gitignore."; \
 		exit 1; }
 
-check: lock-check privacy-check lint architecture typecheck coverage web-typecheck web-build client-check ## Everything CI checks, locally, both halves
+check: lock-check privacy-check lint architecture typecheck coverage web-typecheck web-test web-build client-check ## Everything CI checks, locally, both halves
 
 # --- Frontend (frontend/, pnpm) ---------------------------------------------
 
@@ -106,6 +106,9 @@ web-lint: web-install ## Biome check (lint + format + imports), no changes
 
 web-fix: web-install ## Biome check --write
 	@$(FRONTEND) pnpm fix
+
+web-test: web-install ## Vitest, once (frontend unit tests)
+	@$(FRONTEND) pnpm test
 
 # The API client is generated from the backend's OpenAPI (ADR-0006): the
 # document is exported from the app without starting the server, then

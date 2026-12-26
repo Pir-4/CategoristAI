@@ -36,6 +36,7 @@ from tests.helpers import (
     RegisteredUser,
     auto_test_login,
     auto_test_name,
+    refresh_cookie,
 )
 from tests.test_data.ledger import (
     SEED_AMOUNT,
@@ -224,6 +225,9 @@ def register_user(client: AsyncClient, session: AsyncSession):
     flushed, not committed, so it dies with the test transaction, and the
     already-issued access token stays valid: the role is read from the
     database on every request.
+
+    Like a browser, the client keeps the refresh cookie the registration set:
+    a bare `client.post("/auth/refresh")` presents the latest user's token.
     """
 
     async def create(
@@ -237,6 +241,8 @@ def register_user(client: AsyncClient, session: AsyncSession):
         )
         assert response.status_code == 200, response.text
         body = response.json()
+        cookie = refresh_cookie(response)
+        assert cookie is not None, response.headers
 
         db_user = await get_user_by_login(session, login)
         assert db_user is not None
@@ -249,7 +255,7 @@ def register_user(client: AsyncClient, session: AsyncSession):
             password=password,
             user_id=db_user.id,
             access_token=body["access_token"],
-            refresh_token=body["refresh_token"],
+            refresh_token=cookie.value,
         )
 
     return create

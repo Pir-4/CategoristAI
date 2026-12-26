@@ -48,10 +48,22 @@ def test_user_read_exposes_only_public_fields():
         # A no-op patch is allowed: every field is optional.
         (UserUpdate, {}, True),
         # --- defensive guards, not seen in real data ---
-        # A four-character password must not be accepted anywhere.
+        # A four-character password must never be set.
         (UserCreate, {"login": "auto_test_x", "password": "1234"}, False),
-        (LoginRequest, {"login": "auto_test_x", "password": "1234"}, False),
         (UserUpdate, {"password": "1234"}, False),
+        # Login checks no password rule of its own: a short password is a
+        # wrong one (401), and a sign-up minimum raised later must not lock
+        # out Users whose passwords met the old one.
+        (LoginRequest, {"login": "auto_test_x", "password": "1234"}, True),
+        # bcrypt refuses more than 72 bytes: without this guard the request
+        # reaches the hash and answers 500. The limit counts UTF-8 bytes.
+        (UserCreate, {"login": "auto_test_x", "password": "a" * 72}, True),
+        (UserCreate, {"login": "auto_test_x", "password": "a" * 73}, False),
+        (LoginRequest, {"login": "auto_test_x", "password": "a" * 73}, False),
+        (UserUpdate, {"password": "a" * 73}, False),
+        # 37 characters, 74 bytes: the row that tells a byte limit from a
+        # character limit.
+        (UserCreate, {"login": "auto_test_x", "password": "ж" * 37}, False),
         # users.login is String(30); a longer value would be truncated or
         # rejected by the database instead of by validation.
         (UserCreate, {"login": "a" * 31, "password": "12345"}, False),
