@@ -20,13 +20,19 @@ def _fits_bcrypt(password: str) -> str:
     return password
 
 
-# Every schema that accepts a password uses this one type, so the rules a
-# password must meet cannot drift between sign-up, login and update.
+# A password being set (sign-up, update): the product's minimum and what
+# bcrypt can hash. One type, so the two schemas cannot drift apart.
 Password = Annotated[
     str,
     Field(min_length=5),
     AfterValidator(_fits_bcrypt),
 ]
+
+# A password being checked (login): only what bcrypt can hash. The minimum is
+# a rule for choosing a password, not for presenting one: a short password is
+# simply a wrong one (401), and a minimum raised later must not lock out the
+# Users whose passwords met the old one.
+PresentedPassword = Annotated[str, AfterValidator(_fits_bcrypt)]
 
 
 class UserCreate(BaseModel):

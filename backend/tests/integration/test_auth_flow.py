@@ -400,7 +400,8 @@ async def test_bearer_rejections_carry_distinct_codes(
         ("/auth/register", {"password": "sup3rs3cret"}),
         # The password itself is what failed: the rejected value is the secret.
         ("/auth/register", {"login": "auto_test_x", "password": "sup3"}),
-        ("/auth/login", {"login": "auto_test_x", "password": "sup3"}),
+        # Login has no minimum; over bcrypt's 72 bytes is what it refuses.
+        ("/auth/login", {"login": "auto_test_x", "password": "s" * 73}),
     ],
 )
 async def test_validation_error_never_echoes_the_password(

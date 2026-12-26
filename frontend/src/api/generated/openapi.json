@@ -807,7 +807,6 @@
             "type": "string"
           },
           "password": {
-            "minLength": 5,
             "title": "User password",
             "type": "string"
           }
