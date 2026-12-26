@@ -66,16 +66,25 @@ nothing goes to `localStorage`. The `api` client attaches it.
   token, so a second refresh sent alongside would end the session. The auth
   endpoints use a client of their own, without the token or the renewal.
 - **The end.** A refresh _refused_ with a 401, and `session.logOut()` whatever
-  the backend answers, clear the token and the whole query cache and set the
-  status to `signedOut`; the app sends the User to Log in. A refresh that fails
-  otherwise (a 502 during a restart) fails only its request: the session stays.
+  the backend answers, clear the token and the whole query cache. A refusal
+  sets `signedOut`, and Log in remembers the page (`?next=`); Log out sets
+  `loggedOut`, and Log in remembers nothing for the next person at the
+  browser. A refresh that fails otherwise (a 502 during a restart) fails only
+  its request: the session stays.
   `logOut` waits for a refresh in flight, so it revokes the cookie that refresh
   sets, and rejects only when the backend could not be reached (the cookie then
   survives); the local session is cleared either way.
 - **Reading it.** `useSessionStatus()` is the one source for the route guards
   and the header. `session.logIn` / `session.signUp` throw an `ApiError` for
-  the form to show. `nextPath(next)` (`src/nextPath.ts`) is where to go after
-  them: an in-app path, or `/`.
+  the form to show. A form places it with `placeError` (`src/pages/
+  formErrors.ts`): a 422's messages (`fieldErrors`) beside the fields it shows,
+  anything else in its Alert.
+- **Routes.** Every redirect is in `src/routes.tsx`, decided by the status
+  alone: `SessionGate` shows the loader while `restoring`, `Protected` sends a
+  User without a session to Log in, `PublicOnly` sends a signed-in one on to
+  `nextPath(next)` (`src/nextPath.ts`: an in-app path, or `/`). Forms and
+  buttons change the session, never the location. A new protected screen is a
+  child route of the `Shell` in `src/main.tsx`.
 
 ## UI
 

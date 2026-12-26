@@ -49,3 +49,28 @@ export async function unwrap<T>(call: Promise<ApiResult<T>>): Promise<T> {
   }
   return data as T;
 }
+
+const VALIDATION_FAILED: Schemas["ErrorCode"] = "request_validation_failed";
+
+/**
+ * A 422's messages, keyed by the request body field each one names, for a
+ * form to show beside its fields. The length rules live in the Pydantic
+ * schemas only; this is how a form learns them. Nothing for any other error.
+ */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.envelope?.code !== VALIDATION_FAILED) {
+    return {};
+  }
+  const errors = error.envelope.details?.errors;
+  if (!Array.isArray(errors)) {
+    return {};
+  }
+  const byField: Record<string, string> = {};
+  for (const item of errors as { loc?: unknown; msg?: unknown }[]) {
+    const [where, field] = Array.isArray(item.loc) ? item.loc : [];
+    if (where === "body" && typeof field === "string" && typeof item.msg === "string") {
+      byField[field] ??= item.msg;
+    }
+  }
+  return byField;
+}

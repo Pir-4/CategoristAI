@@ -280,7 +280,7 @@ describe("the end of a session", () => {
       // Then the endpoint was asked, and nothing of the session is left behind:
       // not the status, not the token, not the data they saw.
       expect(backend.count("POST /auth/logout")).toBe(1);
-      expect(session.getStatus()).toBe("signedOut");
+      expect(session.getStatus()).toBe("loggedOut");
       expect(queryClient.getQueryCache().getAll()).toEqual([]);
       await session.api.GET("/api/v1/users/me");
       expect(backend.lastBearer("GET /users/me")).toBeNull();
@@ -316,7 +316,7 @@ describe("the end of a session", () => {
 
     // Then the logout went out after the refresh, and the User is logged out.
     expect(logoutWaited).toBe(true);
-    expect(session.getStatus()).toBe("signedOut");
+    expect(session.getStatus()).toBe("loggedOut");
   });
 
   it("does not renew a session that ended while a request was in flight", async () => {
@@ -338,7 +338,7 @@ describe("the end of a session", () => {
     // Then that late expiry does not refresh the ended session back to life.
     expect(response.status).toBe(401);
     expect(backend.count("POST /auth/refresh")).toBe(0);
-    expect(session.getStatus()).toBe("signedOut");
+    expect(session.getStatus()).toBe("loggedOut");
   });
 });
 

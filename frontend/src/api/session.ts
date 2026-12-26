@@ -10,8 +10,13 @@ import createClient from "openapi-fetch";
 import { isErrorEnvelope, type Schemas, unwrap } from "./client";
 import type { paths } from "./generated/schema";
 
-/** `restoring` until the first refresh has answered: the app shows a loader. */
-export type SessionStatus = "restoring" | "signedIn" | "signedOut";
+/**
+ * `restoring` until the first refresh has answered: the app shows a loader.
+ * `signedOut`: there is no session, or it could not be renewed - Log in may
+ * return the User where they were. `loggedOut`: the User ended it - nothing of
+ * where they were is kept for whoever uses the browser next.
+ */
+export type SessionStatus = "restoring" | "signedIn" | "signedOut" | "loggedOut";
 
 type Fetch = (request: Request) => Promise<Response>;
 
@@ -53,11 +58,11 @@ export function createSession({ fetch, baseUrl, queryClient }: SessionDeps) {
   }
 
   /** The one way a session ends: no token, no cached data, and the app told. */
-  function signOut(): void {
+  function signOut(ending: "signedOut" | "loggedOut" = "signedOut"): void {
     generation += 1;
     accessToken = null;
     queryClient.clear();
-    setStatus("signedOut");
+    setStatus(ending);
   }
 
   // The auth endpoints go through a client of their own, with no access
@@ -169,7 +174,7 @@ export function createSession({ fetch, baseUrl, queryClient }: SessionDeps) {
       try {
         await auth.POST("/api/v1/auth/logout");
       } finally {
-        signOut();
+        signOut("loggedOut");
       }
     },
   };

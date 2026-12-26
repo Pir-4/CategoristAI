@@ -5,7 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { createSession, type SessionStatus } from "./session";
 
-export { ApiError, type ErrorEnvelope, type Schemas, unwrap } from "./client";
+export { ApiError, type ErrorEnvelope, fieldErrors, type Schemas, unwrap } from "./client";
 export type { SessionStatus } from "./session";
 
 export const queryClient = new QueryClient();
