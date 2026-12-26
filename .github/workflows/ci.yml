@@ -126,6 +126,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build
       # The client drift check exports OpenAPI from the backend, so it needs uv
       # and the backend project.

@@ -11,7 +11,7 @@ import {
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type Schemas, setAccessToken, unwrap } from "./api/client";
+import { api, type Schemas, session, unwrap } from "./api";
 
 // The smoke form of the Phase 3 scaffold: proves proxy, generated client,
 // TanStack Query, Mantine and the backend's error envelope work together.
@@ -22,8 +22,7 @@ export function LoginPage() {
   });
 
   const loginMutation = useMutation({
-    mutationFn: (body: Schemas["LoginRequest"]) => unwrap(api.POST("/api/v1/auth/login", { body })),
-    onSuccess: (tokens) => setAccessToken(tokens.access_token),
+    mutationFn: (body: Schemas["LoginRequest"]) => session.logIn(body),
     onError: (error) =>
       notifications.show({ color: "red", title: "Login failed", message: error.message }),
   });

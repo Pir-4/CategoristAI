@@ -13,9 +13,9 @@ same origin as the API (ADR-0006, `docs/adr/`, local). The root `AGENTS.md`
 Every command runs from the root through Make (`make help`): `make web-dev`
 serves the app on http://localhost:5173 and forwards `/api` to the backend
 (`make run`, port 8000), so both must be up. `make web-lint`, `make web-fix`,
-`make web-typecheck` and `make web-build` each run the `pnpm` script of the
-same name from `package.json`, the same command CI's `web` job runs; `make
-check` runs them with the backend's gates.
+`make web-typecheck`, `make web-test` and `make web-build` each run the `pnpm`
+script of the same name from `package.json`, the same command CI's `web` job
+runs; `make check` runs them with the backend's gates.
 
 Versions are pinned: Node exactly in `.nvmrc` (CI installs that one; `engines`
 accepts any 22 from 22.22, which React Router needs), pnpm in `packageManager`
@@ -34,12 +34,13 @@ change the backend schema and run `make client`; commit what it regenerates.
 differs from what the backend generates. After a schema change, `make
 web-typecheck` names every screen that read the old shape.
 
-`src/api/client.ts` is the one hand-written module between the app and the API:
-the `api` client (typed by path: `api.GET("/api/v1/users/me")`), the bearer
-token, and `unwrap`, which returns a call's data or throws an `ApiError` carrying
-the backend's error envelope. Every API call goes through `api` and `unwrap`,
-inside a TanStack Query `useQuery` or `useMutation`. Show `error.message` to the
-user: it is the backend's own message.
+`src/api/` is the one hand-written area between the app and the API, and the
+app imports it through `src/api/index.ts` only: the `api` client (typed by path:
+`api.GET("/api/v1/users/me")`), `unwrap`, which returns a call's data or throws
+an `ApiError` carrying the backend's error envelope, the `session` and the
+`queryClient`. Every API call goes through `api` and `unwrap`, inside a TanStack
+Query `useQuery` or `useMutation`. Show `error.message` to the user: it is the
+backend's own message.
 
 The error envelope (`code`, `message`, `request_id`, `details`) is generated
 like every other type: `Schemas["ErrorResponse"]`, declared by the backend as
@@ -47,8 +48,34 @@ every operation's `default` response. To react to one kind of refusal, branch
 on `error.envelope?.code`: it is typed as the union of the backend's
 `ErrorCode` values, so a renamed code fails the type check.
 
-The access token lives in memory only, until the login branch decides where it
-belongs: a page reload logs out, by design.
+## The session
+
+`src/api/session.ts` owns the session (ADR-0007, `docs/adr/`, local). The
+refresh token is an httpOnly cookie the page never sees: the backend sets it,
+the browser sends it to `/api/v1/auth/*`. The access token lives in the
+session's memory and nowhere else: no screen reads, stores or sends it, and
+nothing goes to `localStorage`. The `api` client attaches it.
+
+- **Restore.** On start the app calls `session.restore()`: one refresh decides
+  whether a session survives a reload. Until it answers the status is
+  `restoring`, and the app must show a loader then, not a page. A backend that
+  fails or cannot be reached ends it as `signedOut`.
+- **Renewal.** A 401 whose envelope `code` is `token_expired` refreshes the
+  access token and retries the request, once. Any other 401 is final.
+  Concurrent expiries share one refresh: rotation deletes the presented refresh
+  token, so a second refresh sent alongside would end the session. The auth
+  endpoints use a client of their own, without the token or the renewal.
+- **The end.** A refresh _refused_ with a 401, and `session.logOut()` whatever
+  the backend answers, clear the token and the whole query cache and set the
+  status to `signedOut`; the app sends the User to Log in. A refresh that fails
+  otherwise (a 502 during a restart) fails only its request: the session stays.
+  `logOut` waits for a refresh in flight, so it revokes the cookie that refresh
+  sets, and rejects only when the backend could not be reached (the cookie then
+  survives); the local session is cleared either way.
+- **Reading it.** `useSessionStatus()` is the one source for the route guards
+  and the header. `session.logIn` / `session.signUp` throw an `ApiError` for
+  the form to show. `nextPath(next)` (`src/nextPath.ts`) is where to go after
+  them: an in-app path, or `/`.
 
 ## UI
 
@@ -64,5 +91,13 @@ up, show a UI change working with a screenshot and the network log rather than
 asserting it. Playwright writes its files to `.playwright-mcp/` at the root
 (gitignored); screenshots go there too, by a relative file name.
 
-There are no automated frontend tests yet: they arrive with the first real
-frontend logic.
+## Tests
+
+`make web-test` runs Vitest once (`pnpm test`; in `make check` and CI's `web`
+job). Tests sit beside what they test (`session.test.ts`) and go through its
+public interface. Only `fetch` is replaced, because it is the network: a test
+builds a small fake backend that answers like the real one and then reads which
+requests reached it (`src/api/session.test.ts`). The standard is the backend's
+`docs/testing.md`: the fewest tests that catch a regression, each proven by
+breaking the code on purpose. Screens have no automated tests: check them in a
+browser.
