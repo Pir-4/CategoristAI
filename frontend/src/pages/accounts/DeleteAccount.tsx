@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { ApiError } from "../../api";
+import { ErrorText, useMessages } from "../../i18n";
 import { type Account, useDeleteAccount, useUpdateAccount } from "./queries";
 
 /**
@@ -7,6 +8,7 @@ import { type Account, useDeleteAccount, useUpdateAccount } from "./queries";
  * refusal is shown and, while the Account is open, closing it is offered.
  */
 export function DeleteAccount({ account, onDone }: { account: Account; onDone: () => void }) {
+  const { cancel, deleteAccount } = useMessages();
   const remove = useDeleteAccount();
   const close = useUpdateAccount();
   const hasUploads =
@@ -16,20 +18,18 @@ export function DeleteAccount({ account, onDone }: { account: Account; onDone: (
 
   return (
     <Stack>
-      <Text>
-        “{account.name}” will be deleted together with its opening balance. This cannot be undone.
-      </Text>
+      <Text>{deleteAccount.warning(account.name)}</Text>
       {error && (
         <Alert
           color="red"
-          title={close.error ? "Could not close the account" : "Could not delete the account"}
+          title={close.error ? deleteAccount.closeFailed : deleteAccount.deleteFailed}
         >
-          {error.message}
+          <ErrorText of={error} />
         </Alert>
       )}
       <Group justify="flex-end">
         <Button variant="default" onClick={onDone}>
-          Cancel
+          {cancel}
         </Button>
         {hasUploads ? (
           account.is_active && (
@@ -39,7 +39,7 @@ export function DeleteAccount({ account, onDone }: { account: Account; onDone: (
                 close.mutate({ id: account.id, is_active: false }, { onSuccess: onDone })
               }
             >
-              Close account instead
+              {deleteAccount.closeInstead}
             </Button>
           )
         ) : (
@@ -48,7 +48,7 @@ export function DeleteAccount({ account, onDone }: { account: Account; onDone: (
             loading={remove.isPending}
             onClick={() => remove.mutate(account.id, { onSuccess: onDone })}
           >
-            Delete
+            {deleteAccount.confirm}
           </Button>
         )}
       </Group>

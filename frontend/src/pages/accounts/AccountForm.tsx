@@ -13,6 +13,7 @@ import {
 import { useForm } from "@mantine/form";
 import { type ReactNode, useState } from "react";
 import type { Schemas } from "../../api";
+import { ErrorText, Message, useMessages } from "../../i18n";
 import { placeError } from "../formErrors";
 import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
 
@@ -38,8 +39,6 @@ const FIELDS = [
   "opening_balance",
   "opening_balance_date",
 ] as const;
-
-const FIXED = "Cannot be changed later.";
 
 /** A bank's `alias_pattern`, filled in. */
 function fillPattern(pattern: string, currency: string, name: string): string {
@@ -73,6 +72,7 @@ export function AccountForm({
   onSaved,
   onCancel,
 }: AccountFormProps) {
+  const { cancel, accounts: labels, accountForm: text } = useMessages();
   const form = useForm<AccountValues>({
     initialValues: {
       name: account?.name ?? "",
@@ -88,17 +88,24 @@ export function AccountForm({
     // Only what is missing. Lengths and bounds are the backend's rules, and
     // its messages come back beside the fields.
     validate: {
-      name: (value) => (value === "" ? "Enter a name" : null),
-      institution: (value) => (value === null ? "Pick a bank" : null),
-      product: (value) => (value === null ? "Pick a product" : null),
-      currency: (value) => (value === null ? "Pick a currency" : null),
+      name: (value) => (value === "" ? <Message of={(m) => m.accountForm.nameMissing} /> : null),
+      institution: (value) =>
+        value === null ? <Message of={(m) => m.accountForm.bankMissing} /> : null,
+      product: (value) =>
+        value === null ? <Message of={(m) => m.accountForm.productMissing} /> : null,
+      currency: (value) =>
+        value === null ? <Message of={(m) => m.accountForm.currencyMissing} /> : null,
       opening_balance: (value, { hasOpeningBalance }) =>
-        hasOpeningBalance && value === "" ? "Enter the balance" : null,
+        hasOpeningBalance && value === "" ? (
+          <Message of={(m) => m.accountForm.openingBalanceMissing} />
+        ) : null,
       opening_balance_date: (value, { hasOpeningBalance }) =>
-        hasOpeningBalance && value === "" ? "Enter the date" : null,
+        hasOpeningBalance && value === "" ? (
+          <Message of={(m) => m.accountForm.openingDateMissing} />
+        ) : null,
     },
   });
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<Error | null>(null);
   const create = useCreateAccount();
   const update = useUpdateAccount();
 
@@ -162,26 +169,22 @@ export function AccountForm({
     <form noValidate onSubmit={form.onSubmit(submit, () => setFormError(null))}>
       <Stack>
         {formError && (
-          <Alert color="red" title="Could not save the account">
-            {formError}
+          <Alert color="red" title={text.saveFailed}>
+            <ErrorText of={formError} />
           </Alert>
         )}
         <TextInput
-          label="Name"
-          description="Your own label. You can change it at any time."
+          label={labels.name}
+          description={text.nameHint}
           withAsterisk
           data-autofocus
           {...form.getInputProps("name")}
         />
-        {nameTaken && (
-          <Alert color="yellow">
-            You already have an open account called “{name}”. You can still save this one.
-          </Alert>
-        )}
+        {nameTaken && <Alert color="yellow">{text.nameTaken(name)}</Alert>}
         <Select
-          label="Bank"
-          description={FIXED}
-          placeholder="Pick a bank"
+          label={labels.bank}
+          description={text.fixed}
+          placeholder={text.bankMissing}
           withAsterisk
           allowDeselect={false}
           disabled={account !== null}
@@ -193,9 +196,9 @@ export function AccountForm({
           }}
         />
         <Select
-          label="Product"
-          description={`What the bank calls this kind of account. ${FIXED}`}
-          placeholder={bank ? "Pick a product" : "Pick a bank first"}
+          label={labels.product}
+          description={`${text.productHint} ${text.fixed}`}
+          placeholder={bank ? text.productMissing : text.bankFirst}
           withAsterisk
           allowDeselect={false}
           disabled={account !== null || !bank}
@@ -203,9 +206,9 @@ export function AccountForm({
           {...form.getInputProps("product")}
         />
         <Select
-          label="Currency"
-          description={FIXED}
-          placeholder={bank ? "Pick a currency" : "Pick a bank first"}
+          label={labels.currency}
+          description={text.fixed}
+          placeholder={bank ? text.currencyMissing : text.bankFirst}
           withAsterisk
           allowDeselect={false}
           disabled={account !== null || !bank}
@@ -213,53 +216,47 @@ export function AccountForm({
           {...form.getInputProps("currency")}
         />
         <TagsInput
-          label="Aliases"
+          label={text.aliases}
           description={
             <>
-              How statements of your other accounts name this one. A transfer that mentions an alias
-              counts as moving your own money, not as spending. Press Enter after each. Optional.
+              {text.aliasesHint}
               {bank && bankPattern && (
                 <Example>
-                  A pocket: its name in the app, written the way {bank.name} does, such as “
-                  {fillPattern(bankPattern, "GBP", "Savings")}”.
+                  {text.pocketExample(bank.name, fillPattern(bankPattern, "GBP", "Savings"))}
                 </Example>
               )}
-              <Example>
-                A personal account: its owner’s name as the bank has it, such as “Alex Example”.
-              </Example>
-              <Example>
-                A joint account: copy its label from a statement that shows a transfer to it.
-              </Example>
-              An alias affects later uploads only: add it before you upload a statement.
+              <Example>{text.personalExample}</Example>
+              <Example>{text.jointExample}</Example>
+              {text.aliasesLater}
             </>
           }
           // Enter ends an alias, a comma does not: a bank's label may hold one.
           splitChars={[]}
           {...form.getInputProps("aliases")}
         />
-        {suggestion && !values.aliases.includes(suggestion) && (
+        {bank && suggestion && !values.aliases.includes(suggestion) && (
           <Group gap="xs">
-            <Text size="sm">{bank?.name} probably calls it</Text>
+            <Text size="sm">{text.probablyCalled(bank.name)}</Text>
             <Button
               size="compact-sm"
               variant="light"
               onClick={() => form.setFieldValue("aliases", [...values.aliases, suggestion])}
             >
-              Add “{suggestion}”
+              {text.addAlias(suggestion)}
             </Button>
           </Group>
         )}
         {account === null && (
           <Switch
-            label="My statement does not start from the day the account was opened"
+            label={text.midLife}
             {...form.getInputProps("hasOpeningBalance", { type: "checkbox" })}
           />
         )}
         {values.hasOpeningBalance && (
           <>
             <NumberInput
-              label="Opening balance"
-              description="The balance just before the first row of your statement. Below zero if the account was overdrawn."
+              label={text.openingBalance}
+              description={text.openingBalanceHint}
               withAsterisk
               hideControls
               decimalScale={2}
@@ -267,8 +264,8 @@ export function AccountForm({
             />
             <TextInput
               type="date"
-              label="Opening balance date"
-              description="The date of that first row."
+              label={text.openingDate}
+              description={text.openingDateHint}
               withAsterisk
               {...form.getInputProps("opening_balance_date")}
             />
@@ -276,10 +273,10 @@ export function AccountForm({
         )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onCancel}>
-            Cancel
+            {cancel}
           </Button>
           <Button type="submit" loading={create.isPending || update.isPending}>
-            {account ? "Save" : "Add account"}
+            {account ? text.save : labels.add}
           </Button>
         </Group>
       </Stack>

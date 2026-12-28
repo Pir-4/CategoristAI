@@ -39,8 +39,8 @@ app imports it through `src/api/index.ts` only: the `api` client (typed by path:
 `api.GET("/api/v1/users/me")`), `unwrap`, which returns a call's data or throws
 an `ApiError` carrying the backend's error envelope, the `session` and the
 `queryClient`. Every API call goes through `api` and `unwrap`, inside a TanStack
-Query `useQuery` or `useMutation`. Show `error.message` to the user: it is the
-backend's own message.
+Query `useQuery` or `useMutation`. Show a failure with `<ErrorText of={error} />`
+(see "Languages"), never `error.message`: that one is English only.
 
 The error envelope (`code`, `message`, `request_id`, `details`) is generated
 like every other type: `Schemas["ErrorResponse"]`, declared by the backend as
@@ -54,7 +54,7 @@ on `error.envelope?.code`: it is typed as the union of the backend's
 refresh token is an httpOnly cookie the page never sees: the backend sets it,
 the browser sends it to `/api/v1/auth/*`. The access token lives in the
 session's memory and nowhere else: no screen reads, stores or sends it, and
-nothing goes to `localStorage`. The `api` client attaches it.
+no part of the session goes to `localStorage`. The `api` client attaches it.
 
 - **Restore.** On start the app calls `session.restore()`: one refresh decides
   whether a session survives a reload. Until it answers the status is
@@ -92,7 +92,27 @@ nothing goes to `localStorage`. The `api` client attaches it.
 
 Reach for a Mantine component (https://mantine.dev/core/package/) before
 writing markup or CSS of your own; the owner assembles screens from it and does
-not maintain hand-written styling. User-facing text is in English.
+not maintain hand-written styling.
+
+## Languages
+
+The UI speaks English and Russian (`src/i18n/`). The choice is kept in
+`localStorage`, on the device rather than on the User, because Log in needs it
+before anyone signed in. Without one the browser's languages decide.
+
+- **No text in a component.** It goes into `src/i18n/en.ts` and is read with
+  `useMessages()`. `Messages` is that object's type, so a text missing from
+  `ru.ts` fails `make web-typecheck`. A text with a value in it is a function.
+- **A text kept in state is an element, not a string**: a form's `validate` and
+  a notification use `<Message of={(m) => …} />`, a failure `<ErrorText>`. A
+  string would stay in the language it was made in when the User switches.
+- **The backend stays English.** A refusal is translated by its `code`, a 422
+  by the rule it names (`type`, with the numbers in `ctx`), in `ru.ts` under
+  `errors`. Anything not listed there shows the backend's English text, and
+  nothing fails: a new screen adds the codes and rules its requests can answer.
+- **Not translated:** what a bank or the User named (a Product, an Alias, an
+  Account's name). The Russian words for the glossary's terms are at the top of
+  `ru.ts`.
 
 ## Checking it in a browser
 

@@ -16,6 +16,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useState } from "react";
+import { ErrorText, useMessages } from "../../i18n";
 import { AccountForm } from "./AccountForm";
 import { DeleteAccount } from "./DeleteAccount";
 import { type Account, useAccounts, useInstitutions, useUpdateAccount } from "./queries";
@@ -41,6 +42,7 @@ function usePanel<T>(initial: T) {
 
 /** The User's Accounts: the list, and the panels that add, edit and delete. */
 export function AccountsPage() {
+  const { accounts: text, deleteAccount, tryAgain } = useMessages();
   const accounts = useAccounts();
   const institutions = useInstitutions();
   const setActive = useUpdateAccount();
@@ -58,16 +60,16 @@ export function AccountsPage() {
 
   if (accounts.data === undefined) {
     return accounts.error ? (
-      <Alert color="red" title="Could not load your accounts">
+      <Alert color="red" title={text.loadFailed}>
         <Stack align="flex-start">
-          {accounts.error.message}
+          <ErrorText of={accounts.error} />
           <Button
             size="xs"
             variant="default"
             loading={accounts.isFetching}
             onClick={() => accounts.refetch()}
           >
-            Try again
+            {tryAgain}
           </Button>
         </Stack>
       </Alert>
@@ -83,16 +85,16 @@ export function AccountsPage() {
   const bankName = (account: Account) =>
     institutions.data?.find((each) => each.institution === account.institution)?.name ??
     account.institution;
-  const addButton = <Button onClick={() => openPanel(form, null)}>Add account</Button>;
+  const addButton = <Button onClick={() => openPanel(form, null)}>{text.add}</Button>;
 
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Accounts</Title>
+        <Title order={2}>{text.title}</Title>
         {all.length > 0 && (
           <Group>
             <Switch
-              label="Show closed"
+              label={text.showClosed}
               checked={showClosed}
               onChange={(event) => setShowClosed(event.currentTarget.checked)}
             />
@@ -104,31 +106,23 @@ export function AccountsPage() {
       {setActive.error && (
         <Alert
           color="red"
-          title={`Could not ${setActive.variables?.is_active ? "reopen" : "close"} “${
-            all.find((account) => account.id === setActive.variables?.id)?.name ?? "the account"
-          }”`}
+          title={(setActive.variables?.is_active ? text.reopenFailed : text.closeFailed)(
+            all.find((account) => account.id === setActive.variables?.id)?.name,
+          )}
           withCloseButton
           onClose={() => setActive.reset()}
         >
-          {setActive.error.message}
+          <ErrorText of={setActive.error} />
         </Alert>
       )}
 
       {all.length === 0 && (
-        <EmptyState
-          py="xl"
-          title="No accounts yet"
-          description="Add the first account you want to track: a current account, or a single savings pocket."
-        >
+        <EmptyState py="xl" title={text.none} description={text.noneHint}>
           <EmptyState.Actions>{addButton}</EmptyState.Actions>
         </EmptyState>
       )}
       {all.length > 0 && shown.length === 0 && (
-        <EmptyState
-          py="xl"
-          title="All your accounts are closed"
-          description="Turn on “Show closed” to look back at them or reopen one."
-        />
+        <EmptyState py="xl" title={text.allClosed} description={text.allClosedHint} />
       )}
       {shown.length > 0 && (
         // A long name scrolls the table, never the page.
@@ -136,11 +130,11 @@ export function AccountsPage() {
           <Table verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Bank</Table.Th>
-                <Table.Th>Product</Table.Th>
-                <Table.Th>Currency</Table.Th>
-                <Table.Th aria-label="Actions" />
+                <Table.Th>{text.name}</Table.Th>
+                <Table.Th>{text.bank}</Table.Th>
+                <Table.Th>{text.product}</Table.Th>
+                <Table.Th>{text.currency}</Table.Th>
+                <Table.Th aria-label={text.actions} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -151,7 +145,7 @@ export function AccountsPage() {
                       {account.name}
                       {!account.is_active && (
                         <Badge color="gray" variant="light" size="sm" miw="max-content">
-                          Closed
+                          {text.closed}
                         </Badge>
                       )}
                     </Group>
@@ -165,23 +159,25 @@ export function AccountsPage() {
                         <ActionIcon
                           variant="subtle"
                           color="gray"
-                          aria-label={`Actions for ${account.name}`}
+                          aria-label={text.actionsFor(account.name)}
                           loading={setActive.isPending && setActive.variables.id === account.id}
                         >
                           ⋯
                         </ActionIcon>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        <Menu.Item onClick={() => openPanel(form, account)}>Edit</Menu.Item>
+                        <Menu.Item onClick={() => openPanel(form, account)}>
+                          {text.editAction}
+                        </Menu.Item>
                         <Menu.Item
                           onClick={() =>
                             setActive.mutate({ id: account.id, is_active: !account.is_active })
                           }
                         >
-                          {account.is_active ? "Close" : "Reopen"}
+                          {account.is_active ? text.closeAction : text.reopenAction}
                         </Menu.Item>
                         <Menu.Item color="red" onClick={() => openPanel(deletion, account)}>
-                          Delete
+                          {text.deleteAction}
                         </Menu.Item>
                       </Menu.Dropdown>
                     </Menu>
@@ -197,7 +193,7 @@ export function AccountsPage() {
         opened={form.opened}
         onClose={form.close}
         position="right"
-        title={form.about ? "Edit account" : "Add account"}
+        title={form.about ? text.edit : text.add}
         // Light enough to keep reading the list beside the panel.
         overlayProps={{ backgroundOpacity: 0.15 }}
       >
@@ -211,15 +207,15 @@ export function AccountsPage() {
             onCancel={form.close}
           />
         ) : institutions.error ? (
-          <Alert color="red" title="Could not load the banks">
-            {institutions.error.message}
+          <Alert color="red" title={text.banksLoadFailed}>
+            <ErrorText of={institutions.error} />
           </Alert>
         ) : (
           <Loader />
         )}
       </Drawer>
 
-      <Modal opened={deletion.opened} onClose={deletion.close} title="Delete account" centered>
+      <Modal opened={deletion.opened} onClose={deletion.close} title={deleteAccount.title} centered>
         {deletion.about && (
           <DeleteAccount key={deletion.key} account={deletion.about} onDone={deletion.close} />
         )}
