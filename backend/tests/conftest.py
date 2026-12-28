@@ -104,13 +104,14 @@ def account_factory(auth_client: AsyncClient):
         aliases: list[str] | None = None,
         currency: str = str(SEED_CURRENCY),
         product: str = SEED_PRODUCT,
+        institution: str = str(SEED_INSTITUTION),
         opening_balance: str | None = None,
         opening_balance_date: str | None = None,
         expect_status: int = 200,
     ) -> dict:
         payload = {
             "name": name or auto_test_name(6),
-            "institution": "revolut",
+            "institution": institution,
             "aliases": aliases or [],
             "currency": currency,
             "product": product,

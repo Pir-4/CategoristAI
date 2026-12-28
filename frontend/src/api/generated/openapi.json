@@ -768,6 +768,42 @@
         "title": "Institution",
         "type": "string"
       },
+      "InstitutionResponse": {
+        "description": "One supported bank and what an account there can be.",
+        "properties": {
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/Currency"
+            },
+            "title": "Currencies",
+            "type": "array"
+          },
+          "institution": {
+            "$ref": "#/components/schemas/Institution",
+            "description": "What to send as an account's `institution`."
+          },
+          "name": {
+            "description": "The bank's name, for display.",
+            "title": "Name",
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductResponse"
+            },
+            "title": "Products",
+            "type": "array"
+          }
+        },
+        "required": [
+          "institution",
+          "name",
+          "currencies",
+          "products"
+        ],
+        "title": "InstitutionResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -787,6 +823,20 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "ProductResponse": {
+        "properties": {
+          "name": {
+            "description": "What to send as an account's `product`.",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProductResponse",
         "type": "object"
       },
       "PurchaseCreate": {
@@ -1801,6 +1851,7 @@
   "paths": {
     "/api/v1/accounts": {
       "get": {
+        "description": "Every account, closed ones included (`is_active: false`), by name\nregardless of case, then oldest first.",
         "operationId": "get_accounts_api_v1_accounts_get",
         "responses": {
           "200": {
@@ -2472,6 +2523,47 @@
         "summary": "Update Category",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/v1/institutions": {
+      "get": {
+        "description": "Every supported bank, with the choices an account there can be\ncreated with.",
+        "operationId": "get_institutions_api_v1_institutions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InstitutionResponse"
+                  },
+                  "title": "Response Get Institutions Api V1 Institutions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Institutions",
+        "tags": [
+          "institutions"
         ]
       }
     },

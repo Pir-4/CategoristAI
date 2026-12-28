@@ -4,7 +4,13 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core import BankState, SkipReason, TransactionType
+from app.core import (
+    BankState,
+    Currency,
+    Institution,
+    SkipReason,
+    TransactionType,
+)
 from app.core.exceptions import (
     DescriptionRuleMissingError,
     SavingAmountMissingError,
@@ -15,7 +21,7 @@ from app.core.exceptions import (
 )
 from app.models import Transaction
 
-from .base import StatementFormat
+from .base import InstitutionSpec, Product, StatementFormat
 from .rows import CsvRow
 
 MERCHANT_MAX_LENGTH = 150
@@ -147,11 +153,6 @@ class RevolutSavingRow(BaseModel):
         return re.sub(r"[^\d.]", "", v)
 
 
-PRODUCTS: frozenset[str] = frozenset({"Current", "Savings"})
-"""The containers Revolut exports, spelled exactly as the export spells them:
-the product filter is a literal comparison against the file's own column."""
-
-
 class RevolutAccountFormat(StatementFormat):
     """The account export: every Product of the account in one file, with a
     State and a running Balance per row."""
@@ -250,9 +251,14 @@ class RevolutSavingFormat(StatementFormat):
         )
 
 
-FORMATS: tuple[type[StatementFormat], ...] = (
-    RevolutAccountFormat,
-    RevolutSavingFormat,
+SPEC = InstitutionSpec(
+    institution=Institution.REVOLUT,
+    name="Revolut",
+    currencies=(Currency.GBP, Currency.EUR, Currency.USD),
+    # Spelled exactly as the export spells them: the product filter is a
+    # literal comparison against the file's own column.
+    products=(Product("Current"), Product("Savings")),
+    formats=(RevolutAccountFormat, RevolutSavingFormat),
 )
 
 

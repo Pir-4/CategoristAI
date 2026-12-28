@@ -83,8 +83,10 @@ nothing goes to `localStorage`. The `api` client attaches it.
   alone: `SessionGate` shows the loader while `restoring`, `Protected` sends a
   User without a session to Log in, `PublicOnly` sends a signed-in one on to
   `nextPath(next)` (`src/nextPath.ts`: an in-app path, or `/`). Forms and
-  buttons change the session, never the location. A new protected screen is a
-  child route of the `Shell` in `src/main.tsx`.
+  buttons change the session, never the location. `/` leads to `/accounts`,
+  the first page of the side navigation. A new protected screen is a child
+  route of the `Shell` in `src/main.tsx`, and an entry in its `PAGES`
+  (`src/Shell.tsx`) if it belongs in the navigation.
 
 ## UI
 

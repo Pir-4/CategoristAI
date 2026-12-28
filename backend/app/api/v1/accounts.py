@@ -39,6 +39,8 @@ async def get_accounts(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[AccountResponse]:
+    """Every account, closed ones included (`is_active: false`), by name
+    regardless of case, then oldest first."""
     accounts = await ownership.owned_accounts(session, user)
     return [AccountResponse.model_validate(a) for a in accounts]
 

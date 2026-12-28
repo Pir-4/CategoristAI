@@ -9,9 +9,9 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { queryClient, session } from "./api";
+import { AccountsPage } from "./pages/accounts/AccountsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
-import { WelcomePage } from "./pages/WelcomePage";
 import { Protected, PublicOnly, SessionGate } from "./routes";
 import { Shell } from "./Shell";
 
@@ -36,7 +36,8 @@ const router = createBrowserRouter([
           {
             element: <Shell />,
             children: [
-              { index: true, element: <WelcomePage /> },
+              { index: true, element: <Navigate to="/accounts" replace /> },
+              { path: "/accounts", element: <AccountsPage /> },
               { path: "*", element: <Navigate to="/" replace /> },
             ],
           },

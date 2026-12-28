@@ -14,7 +14,7 @@ same error, and every copy of that translation is a place to forget it.
 from uuid import UUID
 
 import structlog
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -39,9 +39,12 @@ logger = structlog.get_logger(__name__)
 
 
 async def owned_accounts(session: AsyncSession, user: User) -> list[Account]:
-    """Every Account this user owns."""
+    """Every Account this user owns, closed ones included, by name
+    regardless of case, then oldest first: names may repeat."""
     result = await session.execute(
-        select(Account).where(Account.user_id == user.id)
+        select(Account)
+        .where(Account.user_id == user.id)
+        .order_by(func.lower(Account.name), Account.created_at)
     )
     accounts = list(result.scalars().all())
     logger.debug("accounts.listed", count=len(accounts))

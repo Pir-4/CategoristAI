@@ -11,7 +11,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Accounts */
+        /**
+         * Get Accounts
+         * @description Every account, closed ones included (`is_active: false`), by name
+         *     regardless of case, then oldest first.
+         */
         get: operations["get_accounts_api_v1_accounts_get"];
         put?: never;
         /** Create Account */
@@ -223,6 +227,27 @@ export interface paths {
         head?: never;
         /** Update Category */
         patch: operations["update_category_api_v1_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/institutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Institutions
+         * @description Every supported bank, with the choices an account there can be
+         *     created with.
+         */
+        get: operations["get_institutions_api_v1_institutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/reimbursements": {
@@ -812,12 +837,37 @@ export interface components {
          * @enum {string}
          */
         Institution: "revolut";
+        /**
+         * InstitutionResponse
+         * @description One supported bank and what an account there can be.
+         */
+        InstitutionResponse: {
+            /** Currencies */
+            currencies: components["schemas"]["Currency"][];
+            /** @description What to send as an account's `institution`. */
+            institution: components["schemas"]["Institution"];
+            /**
+             * Name
+             * @description The bank's name, for display.
+             */
+            name: string;
+            /** Products */
+            products: components["schemas"]["ProductResponse"][];
+        };
         /** LoginRequest */
         LoginRequest: {
             /** User login */
             login: string;
             /** User password */
             password: string;
+        };
+        /** ProductResponse */
+        ProductResponse: {
+            /**
+             * Name
+             * @description What to send as an account's `product`.
+             */
+            name: string;
         };
         /** PurchaseCreate */
         PurchaseCreate: {
@@ -1709,6 +1759,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_institutions_api_v1_institutions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstitutionResponse"][];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

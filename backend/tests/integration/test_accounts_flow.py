@@ -1,4 +1,4 @@
-"""The /accounts endpoints end to end: ownership, names, partial edits.
+"""The /accounts endpoints end to end: ownership, names, partial edits, order.
 
 Every failure is pinned by its `code`, not by its status alone - a 404 that
 started meaning something else would otherwise pass unnoticed. The second user
@@ -6,10 +6,15 @@ is registered through the real endpoint and creates their own account, so
 "another user's account" is genuinely another user's, not a hand-written row.
 """
 
+from datetime import UTC, datetime
+from uuid import UUID
+
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ErrorCode
+from app.models import Account
 from tests.helpers import RegisteredUser, auto_test_name
 from tests.test_data.ledger import SEED_CURRENCY, SEED_PRODUCT
 
@@ -175,3 +180,39 @@ async def test_listing_accounts_returns_only_the_callers_own(
     listed = {account["id"] for account in response.json()}
     assert mine["id"] in listed
     assert theirs.json()["id"] not in listed
+
+
+async def test_accounts_are_listed_by_name_then_age(
+    auth_client: AsyncClient, account_factory, session: AsyncSession
+):
+    """The list keeps one order: by name whatever its case, and accounts
+    sharing a name oldest first, so nothing moves between two visits."""
+    # Given accounts whose names differ in case only, among another's,
+    # created in none of the orders the list could be mistaken for.
+    seeds = [
+        ("auto_test_b", 1),
+        ("auto_test_a", 4),
+        ("AUTO_TEST_A", 3),
+        ("auto_test_a", 2),
+    ]
+    b, newest_a, middle_a, oldest_a = [
+        (await account_factory(name=name))["id"] for name, _ in seeds
+    ]
+    # One transaction, one now(): the ages have to be set apart by hand.
+    ages = zip([b, newest_a, middle_a, oldest_a], seeds, strict=True)
+    for account_id, (_, year) in ages:
+        stored = await session.get_one(Account, UUID(account_id))
+        stored.created_at = datetime(2020 + year, 1, 1, tzinfo=UTC)
+    await session.flush()
+
+    # When the accounts are listed.
+    response = await auth_client.get("/accounts")
+
+    # Then case plays no part, and age settles a shared name.
+    assert response.status_code == 200, response.text
+    assert [account["id"] for account in response.json()] == [
+        oldest_a,
+        middle_a,
+        newest_a,
+        b,
+    ]

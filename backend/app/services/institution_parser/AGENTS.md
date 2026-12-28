@@ -3,7 +3,8 @@
 Turns the rows of a statement into unsaved Transactions. Pure: no session, no
 web framework (`make architecture`). Its interface is
 `parse_statement(parsed_csv, account) -> ParseOutcome`, plus `products_for`
-for validating an Account's Product at creation.
+for validating an Account's Product at creation and `supported_institutions`,
+which `GET /institutions` offers to the UI. All three read one registry.
 
 ## How it is built
 
@@ -12,17 +13,28 @@ for validating an Account's Product at creation.
   `parse_rows` owns the loop, the row bookkeeping (`raw_data`,
   `statement_position`) and the three-tier `except` — the reference
   implementation for any loop over user data.
-- `factory.py` — picks the institution's format from the header, once per
-  file; an unknown header fails the file once, not every row.
+  Also `InstitutionSpec` and `Product`, what a bank declares about itself.
+- `factory.py` — the registry of banks (`_INSTITUTIONS`); picks the
+  institution's format from the header, once per file; an unknown header
+  fails the file once, not every row.
 - `revolut.py` — two formats (account export, savings-vault export), their
-  row models and Revolut's `PRODUCTS`, spelled exactly as the export spells
-  them.
+  row models and Revolut's `SPEC`.
 
 ## Adding a bank or a format
 
 1. A row model (pydantic, field aliases = the file's column names) and a
    `StatementFormat` subclass in the institution's own module.
-2. Register its `PRODUCTS` and `FORMATS` in `factory.py`.
+2. For a bank: a member of the `Institution` enum, and a `SPEC` in its module,
+   added to `_INSTITUTIONS` in `factory.py`. The UI's form needs no edit. The
+   `SPEC` declares:
+   - `institution` and `name` — the enum value and the bank's display name;
+   - `currencies` — what the form offers. Creation accepts any `Currency`, so a
+     bank that lacks one of them needs that check added with it;
+   - `products` — each `name` spelled exactly as the export's own column
+     spells it;
+   - `formats` — its `StatementFormat`s, tried in order.
+
+   For a new format of a known bank: add it to that bank's `formats`.
 3. Row cases in a table like `tests/test_data/revolut_cases.py`, and a golden
    statement for anything only a whole file shows (`tests/test_data/AGENTS.md`).
 

@@ -1,10 +1,11 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 import structlog
 from pydantic import BaseModel, ValidationError
 
-from app.core import ErrorCode, SkipReason, settings
+from app.core import Currency, ErrorCode, Institution, SkipReason, settings
 from app.core.exceptions import RowError, UploadError
 from app.models import Account, Transaction
 from app.schemas.upload import UploadIssue
@@ -42,6 +43,14 @@ def format_validation_error(exc: ValidationError) -> tuple[str, str | None]:
             first_field = location
         parts.append(f"{location}: {error['msg']}")
     return "; ".join(parts), first_field
+
+
+@dataclass(frozen=True, slots=True)
+class Product:
+    """One of an institution's own containers (GLOSSARY: Product)."""
+
+    name: str
+    """Spelled exactly as the export spells it: rows are filtered by it."""
 
 
 class StatementFormat(ABC):
@@ -84,6 +93,21 @@ class StatementFormat(ABC):
     def to_transaction(self, row: CsvRow) -> Transaction:
         """Validate the row and map it to an unsaved Transaction. `raw_data`
         and `statement_position` are filled in by `parse_rows`."""
+
+
+@dataclass(frozen=True, slots=True)
+class InstitutionSpec:
+    """Everything one bank declares: what an Account there can be, and how
+    its statements are read. Creating an Account, the choices the UI offers
+    and the import all read this one object."""
+
+    institution: Institution
+    name: str
+    """What the owner knows the bank as."""
+
+    currencies: tuple[Currency, ...]
+    products: tuple[Product, ...]
+    formats: tuple[type[StatementFormat], ...]
 
 
 def parse_rows(
