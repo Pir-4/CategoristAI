@@ -1,17 +1,21 @@
-"""Closing and reopening an Account (GLOSSARY: Account).
+"""Closing, reopening and deleting an Account (GLOSSARY: Account).
 
-Closing hides an Account and keeps its history. Each refusal is pinned by its
-`code`.
+Closing hides an Account and keeps its history; deleting undoes one created
+by mistake. Each refusal is pinned by its `code`.
 
-The row lock closing and uploading share is not covered: every test
+The row lock closing, deleting and uploading share is not covered: every test
 here runs on one connection, so two transactions cannot race. It was shown by
 a local probe instead - an accepted gap.
 """
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ErrorCode, TransactionType
+from app.models import Transaction
+from tests.helpers import RegisteredUser
 from tests.test_data.golden import golden_file
 from tests.test_data.revolut_cases import (
     ACCOUNT_HEADER,
@@ -127,3 +131,75 @@ async def test_a_transfer_to_a_closed_account_is_still_internal(
     assert uploaded.status_code == 200, uploaded.text
     [transfer] = uploaded.json()["transactions"]
     assert transfer["transaction_type"] == TransactionType.INTERNAL_TRANSFER
+
+
+async def test_a_mistaken_account_is_deleted_with_its_opening_balance(
+    auth_client: AsyncClient, account_factory, session: AsyncSession
+):
+    """A wrong currency or Product is not permanent, and a trial upload that
+    was thrown away does not make it so."""
+    # Given an account with an opening balance and a discarded draft.
+    account = await account_factory(
+        opening_balance="250.00", opening_balance_date="2026-01-01"
+    )
+    batch_id = await _draft(auth_client, account["id"])
+    discarded = await auth_client.delete(f"/uploads/{batch_id}")
+    assert discarded.status_code == 200, discarded.text
+
+    # When it is deleted.
+    deleted = await auth_client.delete(f"/accounts/{account['id']}")
+
+    # Then it is gone from the list, and nothing of it is left behind.
+    assert deleted.status_code == 204, deleted.text
+    listed = await auth_client.get("/accounts")
+    assert listed.json() == []
+    left = await session.scalar(
+        select(func.count())
+        .select_from(Transaction)
+        .where(Transaction.account_id == account["id"])
+    )
+    assert left == 0
+
+
+@pytest.mark.parametrize("batch", ["draft", "confirmed"])
+async def test_an_account_with_uploads_cannot_be_deleted(
+    auth_client: AsyncClient, account_factory, batch: str
+):
+    """History is never lost to a misclick: such an account is closed."""
+    # Given an account with one upload, a draft or already history.
+    account = await account_factory()
+    batch_id = await _draft(auth_client, account["id"])
+    if batch == "confirmed":
+        confirmed = await auth_client.post(
+            f"/uploads/{batch_id}/confirm", json={"available_balance": "0.00"}
+        )
+        assert confirmed.status_code == 200, confirmed.text
+
+    # When it is deleted.
+    refused = await auth_client.delete(f"/accounts/{account['id']}")
+
+    # Then it is refused, and the account is still there.
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == ErrorCode.ACCOUNT_HAS_UPLOADS
+    listed = await auth_client.get("/accounts")
+    assert [each["id"] for each in listed.json()] == [account["id"]]
+
+
+async def test_another_users_account_cannot_be_deleted(
+    auth_client: AsyncClient, account_factory, register_user
+):
+    """It answers like a missing one: a 403 would confirm the id exists."""
+    # Given an account of mine.
+    account = await account_factory()
+
+    # When another user deletes it.
+    other: RegisteredUser = await register_user()
+    response = await auth_client.delete(
+        f"/accounts/{account['id']}", headers=other.headers
+    )
+
+    # Then it is not found, and mine is still there.
+    assert response.status_code == 404, response.text
+    assert response.json()["code"] == ErrorCode.ACCOUNT_NOT_FOUND
+    listed = await auth_client.get("/accounts")
+    assert [each["id"] for each in listed.json()] == [account["id"]]

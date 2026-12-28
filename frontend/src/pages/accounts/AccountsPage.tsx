@@ -9,6 +9,7 @@ import {
   Group,
   Loader,
   Menu,
+  Modal,
   Stack,
   Switch,
   Table,
@@ -16,6 +17,7 @@ import {
 } from "@mantine/core";
 import { useState } from "react";
 import { AccountForm } from "./AccountForm";
+import { DeleteAccount } from "./DeleteAccount";
 import { type Account, useAccounts, useInstitutions, useUpdateAccount } from "./queries";
 
 /**
@@ -37,20 +39,21 @@ function usePanel<T>(initial: T) {
   };
 }
 
-/** The User's Accounts: the list, and the panels that add and edit. */
+/** The User's Accounts: the list, and the panels that add, edit and delete. */
 export function AccountsPage() {
   const accounts = useAccounts();
   const institutions = useInstitutions();
   const setActive = useUpdateAccount();
   const [showClosed, setShowClosed] = useState(false);
   const form = usePanel<Account | null>(null);
+  const deletion = usePanel<Account | null>(null);
 
   // A refusal to close is about that attempt: the next action dismisses it.
-  function openForm(account: Account | null) {
+  function openPanel(panel: typeof form, account: Account | null) {
     if (setActive.isError) {
       setActive.reset();
     }
-    form.open(account);
+    panel.open(account);
   }
 
   if (accounts.data === undefined) {
@@ -80,7 +83,7 @@ export function AccountsPage() {
   const bankName = (account: Account) =>
     institutions.data?.find((each) => each.institution === account.institution)?.name ??
     account.institution;
-  const addButton = <Button onClick={() => openForm(null)}>Add account</Button>;
+  const addButton = <Button onClick={() => openPanel(form, null)}>Add account</Button>;
 
   return (
     <Stack>
@@ -169,13 +172,16 @@ export function AccountsPage() {
                         </ActionIcon>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        <Menu.Item onClick={() => openForm(account)}>Edit</Menu.Item>
+                        <Menu.Item onClick={() => openPanel(form, account)}>Edit</Menu.Item>
                         <Menu.Item
                           onClick={() =>
                             setActive.mutate({ id: account.id, is_active: !account.is_active })
                           }
                         >
                           {account.is_active ? "Close" : "Reopen"}
+                        </Menu.Item>
+                        <Menu.Item color="red" onClick={() => openPanel(deletion, account)}>
+                          Delete
                         </Menu.Item>
                       </Menu.Dropdown>
                     </Menu>
@@ -212,6 +218,12 @@ export function AccountsPage() {
           <Loader />
         )}
       </Drawer>
+
+      <Modal opened={deletion.opened} onClose={deletion.close} title="Delete account" centered>
+        {deletion.about && (
+          <DeleteAccount key={deletion.key} account={deletion.about} onDone={deletion.close} />
+        )}
+      </Modal>
     </Stack>
   );
 }

@@ -36,7 +36,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Account
+         * @description Undo an account created by mistake, its Opening Balance included.
+         *     Refused once a statement was uploaded to it: close it instead.
+         */
+        delete: operations["delete_account_api_v1_accounts__account_id__delete"];
         options?: never;
         head?: never;
         /** Update Account */
@@ -813,7 +818,7 @@ export interface components {
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "opening_balance_incomplete" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.
@@ -1382,6 +1387,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AccountResponse"];
                 };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_account_api_v1_accounts__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Any error: the envelope with a stable `code`. */
             default: {

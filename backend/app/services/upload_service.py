@@ -127,7 +127,7 @@ async def create_draft(
     """Parse a statement into a new Draft on this account.
 
     The account stays locked until the Draft is committed: it cannot be
-    closed under an upload that has already checked it is open.
+    closed or deleted under an upload that has already checked it is open.
     """
     started = time.perf_counter()
     account = await owned_account(session, user, account_id, for_update=True)

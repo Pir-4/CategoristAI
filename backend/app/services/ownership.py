@@ -60,9 +60,9 @@ async def owned_account(
 ) -> Account:
     """One of this user's Accounts. Raises AccountNotFoundError.
 
-    `for_update` locks the row until the caller commits. Closing and
-    uploading each check a state the other one changes, so each takes it
-    before checking: two of them at once cannot both pass.
+    `for_update` locks the row until the caller commits. Closing, deleting
+    and uploading each check a state another of them changes, so each takes
+    it before checking: two of them at once cannot both pass.
     """
     query = select(Account).where(
         Account.user_id == user.id, Account.id == account_id

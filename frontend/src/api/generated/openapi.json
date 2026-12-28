@@ -683,6 +683,7 @@
           "account_product_unknown",
           "account_closed",
           "account_has_open_draft",
+          "account_has_uploads",
           "opening_balance_incomplete",
           "balance_currency_mismatch",
           "batch_not_found",
@@ -1951,6 +1952,46 @@
       }
     },
     "/api/v1/accounts/{account_id}": {
+      "delete": {
+        "description": "Undo an account created by mistake, its Opening Balance included.\nRefused once a statement was uploaded to it: close it instead.",
+        "operationId": "delete_account_api_v1_accounts__account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Account",
+        "tags": [
+          "accounts"
+        ]
+      },
       "patch": {
         "operationId": "update_account_api_v1_accounts__account_id__patch",
         "parameters": [

@@ -270,6 +270,21 @@ class AccountHasOpenDraftError(AppError):
     )
 
 
+class AccountHasUploadsError(AppError):
+    """Deleting an Account a statement was uploaded to.
+
+    Deletion undoes an Account created by mistake; one with an Upload Batch,
+    draft or confirmed, holds history, and is closed instead.
+    """
+
+    code = ErrorCode.ACCOUNT_HAS_UPLOADS
+    http_status = 409
+    message = (
+        "This account has uploaded statements, so it cannot be deleted. "
+        "A closed account keeps its history."
+    )
+
+
 class IncompleteOpeningBalanceError(AppError):
     """An opening figure without its date, or a date without its figure.
 

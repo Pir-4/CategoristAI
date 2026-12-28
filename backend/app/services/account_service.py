@@ -5,15 +5,17 @@ from decimal import Decimal
 from uuid import UUID
 
 import structlog
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BankState, TransactionType, elapsed_ms
 from app.core.exceptions import (
     AccountHasOpenDraftError,
+    AccountHasUploadsError,
     IncompleteOpeningBalanceError,
     UnknownAccountProductError,
 )
-from app.models import Account, Transaction, User
+from app.models import Account, Transaction, UploadBatch, User
 from app.schemas import AccountCreate, AccountUpdate
 from app.services.institution_parser import products_for
 from app.services.ownership import owned_account
@@ -184,3 +186,38 @@ async def update_account(
         duration_ms=elapsed_ms(started),
     )
     return account
+
+
+async def delete_account(
+    session: AsyncSession, user: User, account_id: UUID
+) -> None:
+    """Delete an Account created by mistake, Opening Balance and all.
+
+    Refused once the Account has any Upload Batch, draft or confirmed.
+    Discarding a Draft deletes its Batch, so a trial upload that was thrown
+    away does not count.
+    """
+    started = time.perf_counter()
+    logger.info("account.delete.started")
+    account = await owned_account(session, user, account_id, for_update=True)
+
+    uploaded = await session.execute(
+        select(UploadBatch.id)
+        .where(UploadBatch.account_id == account_id)
+        .limit(1)
+    )
+    if uploaded.scalar_one_or_none() is not None:
+        raise AccountHasUploadsError(account_id=str(account_id))
+
+    # Only the Opening Balance, the one row an Account without uploads can
+    # hold. Anything else would be history this function must not touch: the
+    # foreign key then fails the delete loudly instead of losing it.
+    await session.execute(
+        delete(Transaction).where(
+            Transaction.account_id == account_id,
+            Transaction.transaction_type == TransactionType.OPENING_BALANCE,
+        )
+    )
+    await session.delete(account)
+    await session.commit()
+    logger.info("account.deleted", duration_ms=elapsed_ms(started))

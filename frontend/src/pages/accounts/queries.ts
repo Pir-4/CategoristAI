@@ -50,3 +50,9 @@ export function useUpdateAccount() {
     ),
   );
 }
+
+export function useDeleteAccount() {
+  return useAccountWrite((id: string) =>
+    unwrap(api.DELETE("/api/v1/accounts/{account_id}", { params: { path: { account_id: id } } })),
+  );
+}
