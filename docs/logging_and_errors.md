@@ -331,12 +331,12 @@ does **not** log it as well: `raise` is the whole of it.
 
 ```python
 # Wrong: one refusal, two warnings, and a counter that doubles.
-error = AccountNameAlreadyTakenError(name=data.name)
-logger.warning("account.create.rejected", **error.log_fields())
+error = CategoryNameAlreadyTakenError(name=data.name)
+logger.warning("category.create.rejected", **error.log_fields())
 raise error
 
 # Right: the handler logs it, with everything in the context.
-raise AccountNameAlreadyTakenError(name=data.name) from ex
+raise CategoryNameAlreadyTakenError(name=data.name) from ex
 ```
 
 So whatever identifies the input — the row number, the id, the conflicting

@@ -40,7 +40,6 @@ def _account(tracked: TrackedAccount) -> Account:
     second thing to keep in step with the model."""
     return Account(
         institution=Institution.REVOLUT,
-        institution_acc_name=tracked.institution_acc_name,
         aliases=list(tracked.aliases),
         product=TARGET_PRODUCT,
         currency=TARGET_CURRENCY,

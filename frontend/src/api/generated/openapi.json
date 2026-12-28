@@ -5,10 +5,10 @@
         "additionalProperties": false,
         "properties": {
           "aliases": {
-            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal.",
+            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.",
             "items": {
               "maxLength": 100,
-              "minLength": 1,
+              "minLength": 3,
               "type": "string"
             },
             "title": "Aliases",
@@ -21,15 +21,10 @@
           "institution": {
             "$ref": "#/components/schemas/Institution"
           },
-          "institution_acc_name": {
-            "description": "Name used by the institution in transaction descriptions to identify this account (e.g. 'GBP Savings')",
-            "maxLength": 100,
-            "title": "Institution account name",
-            "type": "string"
-          },
           "name": {
+            "description": "Your own label. Two accounts may share one; it is never used to recognise the account in a statement.",
             "maxLength": 30,
-            "minLength": 5,
+            "minLength": 1,
             "title": "Account name",
             "type": "string"
           },
@@ -73,7 +68,6 @@
         "required": [
           "name",
           "institution",
-          "institution_acc_name",
           "currency",
           "product"
         ],
@@ -100,10 +94,6 @@
           "institution": {
             "$ref": "#/components/schemas/Institution"
           },
-          "institution_acc_name": {
-            "title": "Institution Acc Name",
-            "type": "string"
-          },
           "is_active": {
             "title": "Is Active",
             "type": "boolean"
@@ -121,7 +111,6 @@
           "id",
           "name",
           "institution",
-          "institution_acc_name",
           "aliases",
           "currency",
           "product",
@@ -138,7 +127,7 @@
               {
                 "items": {
                   "maxLength": 100,
-                  "minLength": 1,
+                  "minLength": 3,
                   "type": "string"
                 },
                 "type": "array"
@@ -147,29 +136,8 @@
                 "type": "null"
               }
             ],
-            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal.",
+            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.",
             "title": "Aliases"
-          },
-          "institution": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Institution"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "institution_acc_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Institution Acc Name"
           },
           "is_active": {
             "anyOf": [
@@ -185,6 +153,10 @@
           "name": {
             "anyOf": [
               {
+                "description": "Your own label. Two accounts may share one; it is never used to recognise the account in a statement.",
+                "maxLength": 30,
+                "minLength": 1,
+                "title": "Account name",
                 "type": "string"
               },
               {
@@ -707,7 +679,6 @@
           "transaction_persist_failed",
           "duplicate_identity_in_batch",
           "account_not_found",
-          "account_name_already_taken",
           "account_product_unknown",
           "opening_balance_incomplete",
           "balance_currency_mismatch",

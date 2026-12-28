@@ -5,12 +5,10 @@ from decimal import Decimal
 from uuid import UUID
 
 import structlog
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BankState, TransactionType, elapsed_ms
 from app.core.exceptions import (
-    AccountNameAlreadyTakenError,
     IncompleteOpeningBalanceError,
     UnknownAccountProductError,
 )
@@ -56,12 +54,9 @@ async def create_account(
     user: User,
     data: AccountCreate,
 ) -> Account:
-    """Create an account. Name uniqueness is decided by the database.
+    """Create an account, with its Opening Balance when one is stated.
 
-    A pre-check would not hold - two concurrent requests both pass it - so the
-    unique constraint on (user_id, name) is what actually decides, and the
-    IntegrityError is translated here instead of reaching the client as a 500
-    with a stacktrace.
+    The name is the owner's label and may repeat, so nothing here can clash.
     """
     started = time.perf_counter()
     # user_id comes from contextvars (bound by get_current_user).
@@ -69,7 +64,6 @@ async def create_account(
         "account.create.started",
         name=data.name,
         institution=str(data.institution),
-        institution_acc_name=data.institution_acc_name,
         # A count, not the names: an alias is often a person's name.
         alias_count=len(data.aliases),
         currency=str(data.currency),
@@ -104,37 +98,27 @@ async def create_account(
         user_id=user.id,
         name=data.name,
         institution=data.institution,
-        institution_acc_name=data.institution_acc_name,
         aliases=data.aliases,
         currency=data.currency,
         product=data.product,
     )
     session.add(new_account)
 
-    try:
-        # Flushed before the opening transaction is built: the primary key is
-        # a Python-side column default, so `new_account.id` is still None
-        # until the INSERT is emitted, and the transaction's FK would be too.
-        await session.flush()
-        if opening_amount is not None and opening_date is not None:
-            session.add(
-                build_opening_transaction(
-                    account_id=new_account.id,
-                    amount=opening_amount,
-                    # Midnight: balances are answered at end-of-day
-                    # granularity, so the anchor is in effect for the whole
-                    # of its own day.
-                    applies_from=datetime.combine(
-                        opening_date, time_of_day.min
-                    ),
-                )
+    # Flushed before the opening transaction is built: the primary key is a
+    # Python-side column default, so `new_account.id` is still None until the
+    # INSERT is emitted, and the transaction's FK would be too.
+    await session.flush()
+    if opening_amount is not None and opening_date is not None:
+        session.add(
+            build_opening_transaction(
+                account_id=new_account.id,
+                amount=opening_amount,
+                # Midnight: balances are answered at end-of-day granularity,
+                # so the anchor is in effect for the whole of its own day.
+                applies_from=datetime.combine(opening_date, time_of_day.min),
             )
-        await session.commit()
-    except IntegrityError as ex:
-        await session.rollback()
-        # The only constraint reachable here is (user_id, name): the user_id
-        # FK is satisfied by the authenticated caller.
-        raise AccountNameAlreadyTakenError(name=data.name) from ex
+        )
+    await session.commit()
 
     await session.refresh(new_account)
     logger.info(
@@ -180,12 +164,7 @@ async def update_account(
     for key, value in payload.items():
         setattr(account, key, value)
 
-    try:
-        await session.commit()
-    except IntegrityError as ex:
-        await session.rollback()
-        raise AccountNameAlreadyTakenError(name=payload.get("name")) from ex
-
+    await session.commit()
     await session.refresh(account)
     logger.info(
         "account.updated",

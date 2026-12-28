@@ -44,7 +44,6 @@ from tests.test_data.ledger import (
     SEED_CURRENCY,
     SEED_FEE,
     SEED_INSTITUTION,
-    SEED_INSTITUTION_ACC_NAME,
     SEED_PRODUCT,
     SEED_START_DATE,
     SEED_TRANSACTION_TYPE,
@@ -101,8 +100,8 @@ async def auth_client(client: AsyncClient):
 @pytest.fixture
 def account_factory(auth_client: AsyncClient):
     async def create(
-        institution_acc_name: str = SEED_INSTITUTION_ACC_NAME,
         name: str | None = None,
+        aliases: list[str] | None = None,
         currency: str = str(SEED_CURRENCY),
         product: str = SEED_PRODUCT,
         opening_balance: str | None = None,
@@ -112,7 +111,7 @@ def account_factory(auth_client: AsyncClient):
         payload = {
             "name": name or auto_test_name(6),
             "institution": "revolut",
-            "institution_acc_name": institution_acc_name,
+            "aliases": aliases or [],
             "currency": currency,
             "product": product,
         }
@@ -180,7 +179,6 @@ def transaction_factory(session: AsyncSession):
                 user_id=user_id,
                 name=auto_test_name(6),
                 institution=SEED_INSTITUTION,
-                institution_acc_name=SEED_INSTITUTION_ACC_NAME,
                 currency=currency,
                 product=SEED_PRODUCT,
             )

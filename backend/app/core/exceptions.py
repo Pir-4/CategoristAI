@@ -231,14 +231,6 @@ class AccountNotFoundError(AppError):
     message = "Account not found"
 
 
-class AccountNameAlreadyTakenError(AppError):
-    """Violates the (user_id, name) unique constraint on accounts."""
-
-    code = ErrorCode.ACCOUNT_NAME_ALREADY_TAKEN
-    http_status = 409
-    message = "You already have an account with this name"
-
-
 class UnknownAccountProductError(AppError):
     """The product is not one this institution exports.
 

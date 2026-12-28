@@ -78,16 +78,6 @@ SAVINGS_VAULT, GENERAL_VAULT = "savings_vault", "general_vault"
 ROLES = (PERSONAL, JOINT, SAVINGS_VAULT, GENERAL_VAULT)
 VAULT_LABELS = {SAVINGS_VAULT: "GBP Savings", GENERAL_VAULT: "GBP General"}
 
-# What the household's Accounts are called. The vaults keep the bank's
-# generic names, which personal-export transfers mention; the two current
-# accounts get names no description contains and are recognised by their
-# aliases instead (ACCOUNT_ALIASES).
-ACCOUNT_NAMES = {
-    PERSONAL: "auto_test_personal",
-    JOINT: "auto_test_joint",
-    SAVINGS_VAULT: "GBP Savings",
-    GENERAL_VAULT: "GBP General",
-}
 CURRENT, SAVINGS = "Current", "Savings"
 
 ACCOUNT_HEADER = [
@@ -124,8 +114,14 @@ JOINT_LABEL = "Joint Example"
 
 # The names other statements use for an Account (ADR-0004): the joint export
 # names the personal account by its owner, the personal export names the
-# joint account by its label. A transfer to the spouse stays external.
-ACCOUNT_ALIASES = {PERSONAL: (OWNER,), JOINT: (JOINT_LABEL,)}
+# joint account by its label and the vaults by the bank's generic names. A
+# transfer to the spouse stays external.
+ACCOUNT_ALIASES = {
+    PERSONAL: (OWNER,),
+    JOINT: (JOINT_LABEL,),
+    SAVINGS_VAULT: (VAULT_LABELS[SAVINGS_VAULT],),
+    GENERAL_VAULT: (VAULT_LABELS[GENERAL_VAULT],),
+}
 COMPANIES = [
     "Example Payroll Ltd",
     "Example Services Ltd",
@@ -1058,17 +1054,16 @@ def _person_free(text: str) -> bool:
 
 
 def classify(role: str, row: dict[str, str]) -> str:
-    """The app's rule, restated: a transfer naming another Account, by its
-    name or an alias, is internal; the file's own Account is never the
-    other end."""
+    """The app's rule, restated: a transfer naming another Account by an
+    alias is internal; the file's own Account is never the other end."""
     if row["Type"] == "Transfer":
-        names = [
-            name
+        aliases = [
+            alias
             for other in ROLES
             if other != role
-            for name in (ACCOUNT_NAMES[other], *ACCOUNT_ALIASES.get(other, ()))
+            for alias in ACCOUNT_ALIASES[other]
         ]
-        internal = any(name in row["Description"] for name in names)
+        internal = any(alias in row["Description"] for alias in aliases)
         return "internal_transfer" if internal else "external_transfer"
     if row["Type"] == "Charge":
         return "expense"
@@ -1172,7 +1167,7 @@ def render_toml(currency: str, files: dict[str, Expected]) -> str:
         "# scripts/regenerate_golden.py from the private exports - do not",
         "# edit by hand; regenerate. Figures are read from the CSVs below",
         "# (their Balance column and rows), never from app code. The",
-        "# current accounts' aliases make transfers between them internal.",
+        "# Accounts' aliases make transfers between them internal.",
         "",
     ]
     products = {
@@ -1185,12 +1180,7 @@ def render_toml(currency: str, files: dict[str, Expected]) -> str:
         lines += [
             f"[accounts.{role}]",
             'institution = "revolut"',
-            f'institution_acc_name = "{ACCOUNT_NAMES[role]}"',
-            *(
-                [f"aliases = {_toml_strings(ACCOUNT_ALIASES[role])}"]
-                if role in ACCOUNT_ALIASES
-                else []
-            ),
+            f"aliases = {_toml_strings(ACCOUNT_ALIASES[role])}",
             f'product = "{products[role]}"',
             f'currency = "{currency}"',
             "",

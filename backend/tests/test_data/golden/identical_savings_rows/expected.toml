@@ -6,7 +6,6 @@
 
 [accounts.vault]
 institution = "revolut"
-institution_acc_name = "GBP Savings"
 product = "Savings"
 currency = "GBP"
 

@@ -493,18 +493,16 @@ export interface components {
         AccountCreate: {
             /**
              * Aliases
-             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal.
+             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.
              */
             aliases?: string[];
             /** @description What this account is held in. Accounts in different currencies are never totalled together. */
             currency: components["schemas"]["Currency"];
             institution: components["schemas"]["Institution"];
             /**
-             * Institution account name
-             * @description Name used by the institution in transaction descriptions to identify this account (e.g. 'GBP Savings')
+             * Account name
+             * @description Your own label. Two accounts may share one; it is never used to recognise the account in a statement.
              */
-            institution_acc_name: string;
-            /** Account name */
             name: string;
             /**
              * Opening balance
@@ -533,8 +531,6 @@ export interface components {
              */
             id: string;
             institution: components["schemas"]["Institution"];
-            /** Institution Acc Name */
-            institution_acc_name: string;
             /** Is Active */
             is_active: boolean;
             /** Name */
@@ -546,12 +542,9 @@ export interface components {
         AccountUpdate: {
             /**
              * Aliases
-             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal.
+             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.
              */
             aliases?: string[] | null;
-            institution?: components["schemas"]["Institution"] | null;
-            /** Institution Acc Name */
-            institution_acc_name?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -792,7 +785,7 @@ export interface components {
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_name_already_taken" | "account_product_unknown" | "opening_balance_incomplete" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "opening_balance_incomplete" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.

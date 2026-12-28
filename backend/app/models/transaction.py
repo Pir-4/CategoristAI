@@ -41,19 +41,21 @@ class Account(BaseModel):
     """
 
     __tablename__ = "accounts"
-    __table_args__ = (UniqueConstraint("user_id", "name"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(30))
-    institution_acc_name: Mapped[str] = mapped_column(String(100))
+    """The owner's own label. Free to change and to repeat, and never used to
+    recognise the Account in a statement: `aliases` does that."""
+
     aliases: Mapped[list[str]] = mapped_column(
         ARRAY(String(100)), server_default=text("'{}'")
     )
     """The names other statements use for this account (ADR-0004): the joint
     export names the personal account by its owner, the personal export names
-    the joint account by a label of its own. A transfer naming one of these,
-    or `institution_acc_name`, in another Account's statement is internal.
+    the joint account by a label of its own. A transfer naming one of these
+    in another Account's statement is internal. The only thing an Account is
+    recognised by; two Accounts may share one.
 
     The empty-array server default is what lets an INSERT that does not know
     this column - older code, raw SQL - keep working."""

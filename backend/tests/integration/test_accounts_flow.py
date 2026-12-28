@@ -1,4 +1,4 @@
-"""The /accounts endpoints end to end: ownership, uniqueness, partial edits.
+"""The /accounts endpoints end to end: ownership, names, partial edits.
 
 Every failure is pinned by its `code`, not by its status alone - a 404 that
 started meaning something else would otherwise pass unnoticed. The second user
@@ -11,11 +11,7 @@ from httpx import AsyncClient
 
 from app.core import ErrorCode
 from tests.helpers import RegisteredUser, auto_test_name
-from tests.test_data.ledger import (
-    SEED_CURRENCY,
-    SEED_INSTITUTION_ACC_NAME,
-    SEED_PRODUCT,
-)
+from tests.test_data.ledger import SEED_CURRENCY, SEED_PRODUCT
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -27,8 +23,6 @@ RENAMED = "auto_test_renamed"
 # values, so this must read as "change nothing" - exactly like `{}`.
 ALL_FIELDS_NULL = {
     "name": None,
-    "institution": None,
-    "institution_acc_name": None,
     "aliases": None,
     "is_active": None,
 }
@@ -38,40 +32,60 @@ def account_payload(name: str) -> dict:
     return {
         "name": name,
         "institution": "revolut",
-        "institution_acc_name": SEED_INSTITUTION_ACC_NAME,
         "currency": str(SEED_CURRENCY),
         "product": SEED_PRODUCT,
     }
 
 
-@pytest.mark.parametrize("operation", ["create", "rename"])
-async def test_a_taken_account_name_is_rejected_on_create_and_rename(
-    auth_client: AsyncClient, account_factory, operation: str
+async def test_two_accounts_may_share_a_name(
+    auth_client: AsyncClient, account_factory
 ):
-    """Name uniqueness is decided by the database, on both write paths.
+    """The name is the owner's own label: nothing recognises an Account by
+    it, so repeating one never blocks them, on either write path."""
+    # Given an account.
+    first = await account_factory()
 
-    There is no pre-check to rely on - two concurrent requests would both pass
-    one - so the IntegrityError from (user_id, name) has to come back as a 409
-    with a code, never as a 500 with a stacktrace.
-    """
-    # Given an account whose name is taken.
-    taken = await account_factory()
+    # When another is created with its name, and a third is renamed to it.
+    second = await account_factory(name=first["name"])
+    third = await account_factory()
+    renamed = await auth_client.patch(
+        f"/accounts/{third['id']}", json={"name": first["name"]}
+    )
 
-    # When another account claims the name, on either write path.
-    if operation == "create":
-        response = await auth_client.post(
-            "/accounts", json=account_payload(taken["name"])
-        )
-    else:
-        other = await account_factory()
-        response = await auth_client.patch(
-            f"/accounts/{other['id']}", json={"name": taken["name"]}
-        )
+    # Then all three stand, told apart by id alone.
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == second["name"] == first["name"]
+    assert len({first["id"], second["id"], third["id"]}) == 3
 
-    # Then the database's refusal comes back as a coded 409.
-    assert response.status_code == 409, response.text
-    assert response.json()["code"] == ErrorCode.ACCOUNT_NAME_ALREADY_TAKEN
-    assert "Traceback" not in response.json()["message"]
+
+@pytest.mark.parametrize(
+    ("label", "body"),
+    [
+        # Spaces alone: stripped first, so nothing is left.
+        ("blank_name", {"name": "   "}),
+        # One more than the column holds: this was a 500 on a rename.
+        ("name_of_31_characters", {"name": "x" * 31}),
+        # Two characters once stripped: found in too many descriptions.
+        ("short_alias", {"aliases": [" ab "]}),
+        # Fixed at creation: the Product was validated against it.
+        ("institution", {"institution": "revolut"}),
+    ],
+)
+async def test_a_bad_account_edit_is_refused(
+    auth_client: AsyncClient, account_factory, label: str, body: dict
+):
+    """An edit is held to the rules of creation, or a rename would write
+    what creating refuses. Creation's own table is
+    `test_balance_flow.py::test_a_bad_account_field_is_refused`."""
+    # Given an account.
+    account = await account_factory()
+
+    # When an edit breaks one rule.
+    response = await auth_client.patch(f"/accounts/{account['id']}", json=body)
+
+    # Then it is refused as a bad request, not as a server error.
+    assert response.status_code == 422, f"{label}: {response.text}"
+    assert response.json()["code"] == ErrorCode.REQUEST_VALIDATION_FAILED
 
 
 @pytest.mark.parametrize(

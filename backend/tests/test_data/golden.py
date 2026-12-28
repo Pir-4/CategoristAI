@@ -17,7 +17,6 @@ Read, never written, by the tests. A new case is a new directory.
 
     [accounts.<key>]            # one per Account the files are read into
     institution = "revolut"
-    institution_acc_name = "..."
     aliases = ["..."]           # omitted: none (ADR-0004)
     product = "Current"         # or "Savings"
     currency = "GBP"
@@ -110,12 +109,11 @@ class GoldenFile:
         return self.expected
 
 
-def _account(spec: dict[str, Any]) -> Account:
+def _account(key: str, spec: dict[str, Any]) -> Account:
     # Real and unsaved: the seam needs no database.
     return Account(
-        name=f"auto_test_{spec['institution_acc_name']}",
+        name=f"auto_test_{key}",
         institution=Institution(spec["institution"]),
-        institution_acc_name=spec["institution_acc_name"],
         aliases=spec.get("aliases", []),
         product=spec["product"],
         currency=Currency(spec["currency"]),
@@ -183,7 +181,7 @@ def load_case(case: str) -> list[GoldenFile]:
     directory = GOLDEN_DIR / case
     expected = _expected(case)
     accounts = {
-        key: _account(spec) for key, spec in expected["accounts"].items()
+        key: _account(key, spec) for key, spec in expected["accounts"].items()
     }
     everyone = list(accounts.values())
     return [

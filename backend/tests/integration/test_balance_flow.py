@@ -20,7 +20,6 @@ from tests.helpers import auto_test_name
 from tests.test_data.golden import golden_file
 from tests.test_data.ledger import (
     SEED_CURRENCY,
-    SEED_INSTITUTION_ACC_NAME,
     SEED_PRODUCT,
 )
 from tests.test_data.statement_cases import TIED_BOOKING
@@ -421,12 +420,8 @@ async def test_two_savings_vaults_are_distinct_accounts(
     """An Account is one Product, so the bank's two vaults are two Accounts
     that the system can tell apart - and each carries its own balance."""
     # Given two vaults with the same name and product.
-    first = await account_factory(
-        institution_acc_name="GBP Savings", product="Savings"
-    )
-    second = await account_factory(
-        institution_acc_name="GBP Savings", product="Savings"
-    )
+    first = await account_factory(name="auto_test_vault", product="Savings")
+    second = await account_factory(name="auto_test_vault", product="Savings")
 
     # When accounts are listed.
     listed = await auth_client.get("/accounts")
@@ -466,10 +461,17 @@ async def test_two_savings_vaults_are_distinct_accounts(
             ErrorCode.ACCOUNT_PRODUCT_UNKNOWN,
         ),
         # An alias is matched as a substring of descriptions, so a blank one
-        # would be found in every transfer and make them all internal.
+        # would be found in every transfer and make them all internal, and
+        # one of a letter or two in most of them. Counted once stripped.
         (
-            "blank_alias",
-            {"aliases": ["   "]},
+            "short_alias",
+            {"aliases": [" ab "]},
+            ErrorCode.REQUEST_VALIDATION_FAILED,
+        ),
+        # The name is free text, but it has to be one: spaces are stripped.
+        (
+            "blank_name",
+            {"name": "   "},
             ErrorCode.REQUEST_VALIDATION_FAILED,
         ),
     ],
@@ -486,7 +488,6 @@ async def test_a_bad_account_field_is_refused(
         json={
             "name": auto_test_name(6),
             "institution": "revolut",
-            "institution_acc_name": SEED_INSTITUTION_ACC_NAME,
             "currency": str(SEED_CURRENCY),
             "product": SEED_PRODUCT,
             **payload,

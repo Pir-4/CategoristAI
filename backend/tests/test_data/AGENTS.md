@@ -29,8 +29,8 @@ an id, once committed, keeps its name — renaming one needs the reason in the
 commit message.
 
 **Accounts in row cases.** `UPLOAD_ACCOUNT` is the Account being uploaded
-into; `OTHER_ACCOUNTS` are the user's other tracked Accounts, whose names and
-aliases make a transfer internal (`GLOSSARY.md`: Alias, Internal Transfer). A case that needs a different
+into; `OTHER_ACCOUNTS` are the user's other tracked Accounts, whose aliases
+make a transfer internal (`GLOSSARY.md`: Alias, Internal Transfer). A case that needs a different
 set passes `other_accounts`.
 
 ## Golden statements
