@@ -223,16 +223,17 @@ async def test_discarding_a_draft_leaves_no_rows_behind(
 async def test_an_opening_balance_anchors_the_account_and_shows_in_history(
     auth_client: AsyncClient, account_factory
 ):
-    """An account adopted mid-life starts from the money it already held."""
-    # Given an account created with an opening balance.
+    """An account adopted mid-life starts from what it already held - here
+    a debt, which an overdrawn account is adopted with."""
+    # Given an account created with an opening balance below zero.
     account = await account_factory(
-        opening_balance="250.00", opening_balance_date="2026-01-01"
+        opening_balance="-250.00", opening_balance_date="2026-01-01"
     )
 
     # When its balance and its history are read.
     balance = await _balance(auth_client, account["id"])
     # Then the balance starts from that amount...
-    assert Decimal(balance["booked"]) == Decimal("250.00")
+    assert Decimal(balance["booked"]) == Decimal("-250.00")
 
     # And the history shows it as one Opening Balance row.
     listed = await auth_client.get("/transactions")
@@ -242,7 +243,7 @@ async def test_an_opening_balance_anchors_the_account_and_shows_in_history(
     # statistics can exclude without inspecting merchants or amounts.
     assert len(opening) == 1
     assert opening[0]["transaction_type"] == TransactionType.OPENING_BALANCE
-    assert Decimal(opening[0]["amount"]) == Decimal("250.00")
+    assert Decimal(opening[0]["amount"]) == Decimal("-250.00")
 
 
 async def test_an_opening_amount_without_its_date_is_refused(
@@ -472,6 +473,16 @@ async def test_two_savings_vaults_are_distinct_accounts(
         (
             "blank_name",
             {"name": "   "},
+            ErrorCode.REQUEST_VALIDATION_FAILED,
+        ),
+        # Eleven digits before the point; the stored amount holds ten. This
+        # was a 500 from the database.
+        (
+            "opening_balance_too_large",
+            {
+                "opening_balance": "99999999999.00",
+                "opening_balance_date": "2026-01-01",
+            },
             ErrorCode.REQUEST_VALIDATION_FAILED,
         ),
     ],

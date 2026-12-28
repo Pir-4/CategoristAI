@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Select, Stack, TextInput } from "@mantine/core";
+import { Alert, Button, Group, NumberInput, Select, Stack, Switch, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useState } from "react";
 import type { Schemas } from "../../api";
@@ -12,9 +12,19 @@ interface AccountValues {
   institution: Institution["institution"] | null;
   product: string | null;
   currency: Currency | null;
+  hasOpeningBalance: boolean;
+  opening_balance: number | string;
+  opening_balance_date: string;
 }
 
-const FIELDS = ["name", "institution", "product", "currency"] as const;
+const FIELDS = [
+  "name",
+  "institution",
+  "product",
+  "currency",
+  "opening_balance",
+  "opening_balance_date",
+] as const;
 
 const FIXED = "Cannot be changed later.";
 
@@ -34,6 +44,9 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
       product: null,
       // Never preselected: a wrong one is easy to save by not looking.
       currency: null,
+      hasOpeningBalance: false,
+      opening_balance: "",
+      opening_balance_date: "",
     },
     // Only what is missing. Lengths and bounds are the backend's rules, and
     // its messages come back beside the fields.
@@ -42,6 +55,10 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
       institution: (value) => (value === null ? "Pick a bank" : null),
       product: (value) => (value === null ? "Pick a product" : null),
       currency: (value) => (value === null ? "Pick a currency" : null),
+      opening_balance: (value, { hasOpeningBalance }) =>
+        hasOpeningBalance && value === "" ? "Enter the balance" : null,
+      opening_balance_date: (value, { hasOpeningBalance }) =>
+        hasOpeningBalance && value === "" ? "Enter the date" : null,
     },
   });
   const [formError, setFormError] = useState<string | null>(null);
@@ -55,17 +72,23 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
     (each) => each.is_active && each.name.trim().toLowerCase() === name.toLowerCase(),
   );
 
-  function submit({ institution, product, currency, name }: AccountValues) {
+  function submit({ institution, product, currency, ...rest }: AccountValues) {
     setFormError(null);
     if (institution === null || product === null || currency === null) {
       return; // `validate` has already said so beside the field.
     }
     create.mutate(
       {
-        name,
+        name: rest.name,
         institution,
         product,
         currency,
+        ...(rest.hasOpeningBalance && {
+          // Text, not a float: the backend reads money as a decimal.
+          opening_balance: String(rest.opening_balance),
+          // The native input's own YYYY-MM-DD, never a Date: no time zone.
+          opening_balance_date: rest.opening_balance_date,
+        }),
       },
       // Per call, not on the hook: a panel already closed must not close the
       // next one when its answer arrives.
@@ -135,6 +158,29 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           data={bank?.currencies ?? []}
           {...form.getInputProps("currency")}
         />
+        <Switch
+          label="My statement does not start from the day the account was opened"
+          {...form.getInputProps("hasOpeningBalance", { type: "checkbox" })}
+        />
+        {values.hasOpeningBalance && (
+          <>
+            <NumberInput
+              label="Opening balance"
+              description="The balance just before the first row of your statement. Below zero if the account was overdrawn."
+              withAsterisk
+              hideControls
+              decimalScale={2}
+              {...form.getInputProps("opening_balance")}
+            />
+            <TextInput
+              type="date"
+              label="Opening balance date"
+              description="The date of that first row."
+              withAsterisk
+              {...form.getInputProps("opening_balance_date")}
+            />
+          </>
+        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onCancel}>
             Cancel

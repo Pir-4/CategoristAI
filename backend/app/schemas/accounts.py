@@ -28,6 +28,10 @@ Alias = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)
 ]
 
+# Bounded by the column, Numeric(12, 2). Signed: an account can be adopted
+# while overdrawn.
+OpeningBalance = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+
 ALIASES_DESCRIPTION = (
     "The names other statements use for this account, matched "
     "case-sensitively as part of a transfer's description: a pocket's name "
@@ -66,7 +70,7 @@ class AccountCreate(BaseModel):
         ),
     )
 
-    opening_balance: Decimal | None = Field(
+    opening_balance: OpeningBalance | None = Field(
         default=None,
         title="Opening balance",
         description=(
