@@ -95,9 +95,10 @@ not maintain hand-written styling. User-facing text is in English.
 ## Checking it in a browser
 
 `.mcp.json` at the root declares Playwright MCP (open pages, click, screenshot)
-and Chrome DevTools MCP (console, network). With `make run` and `make web-dev`
-up, show a UI change working with a screenshot and the network log rather than
-asserting it. Playwright writes its files to `.playwright-mcp/` at the root
+and Chrome DevTools MCP (console, network). Both run headless, and a check done
+any other way stays headless too: no window opens on the owner's screen. With
+`make run` and `make web-dev` up, show a UI change working with a screenshot
+and the network log rather than asserting it. Playwright writes its files to `.playwright-mcp/` at the root
 (gitignored); screenshots go there too, by a relative file name.
 
 ## Tests

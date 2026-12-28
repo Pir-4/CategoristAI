@@ -2,13 +2,14 @@
   "mcpServers": {
     "playwright": {
       "command": "npx",
-      "args": ["-y", "@playwright/mcp@0.0.88"]
+      "args": ["-y", "@playwright/mcp@0.0.88", "--headless"]
     },
     "chrome-devtools": {
       "command": "npx",
       "args": [
         "-y",
         "chrome-devtools-mcp@1.17.0",
+        "--headless",
         "--isolated",
         "--no-usage-statistics",
         "--no-performance-crux"
