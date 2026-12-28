@@ -13,22 +13,30 @@ function validationError(errors: unknown): ApiError {
 // A form shows a backend rule next to the field that broke it. The rules
 // live in the Pydantic schemas only; the form reads them from the 422.
 describe("fieldErrors", () => {
-  it("puts each message on the body field it names", () => {
+  it("puts each broken rule on the body field it names", () => {
     const error = validationError([
-      { type: "string_too_short", loc: ["body", "password"], msg: "Too short" },
+      {
+        type: "string_too_short",
+        loc: ["body", "password"],
+        msg: "Too short",
+        ctx: { min_length: 5 },
+      },
       { type: "string_too_long", loc: ["body", "login"], msg: "Too long" },
     ]);
 
-    expect(fieldErrors(error)).toEqual({ password: "Too short", login: "Too long" });
+    expect(fieldErrors(error)).toEqual({
+      password: { type: "string_too_short", msg: "Too short", ctx: { min_length: 5 } },
+      login: { type: "string_too_long", msg: "Too long", ctx: {} },
+    });
   });
 
-  it("keeps the first message when a field broke two rules", () => {
+  it("keeps the first rule when a field broke two rules", () => {
     const error = validationError([
       { type: "a", loc: ["body", "password"], msg: "First" },
       { type: "b", loc: ["body", "password"], msg: "Second" },
     ]);
 
-    expect(fieldErrors(error)).toEqual({ password: "First" });
+    expect(fieldErrors(error)).toMatchObject({ password: { msg: "First" } });
   });
 
   it.each([

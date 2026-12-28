@@ -1,12 +1,24 @@
-import { AppShell, Button, Group, Text, Title } from "@mantine/core";
+import { AppShell, Burger, Button, Group, NavLink, Stack, Text, Title } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation } from "@tanstack/react-query";
-import { Outlet } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { session } from "./api";
 import { useCurrentUser } from "./currentUser";
+import { Message, useMessages } from "./i18n";
+import { LanguageSwitch } from "./LanguageSwitch";
 
-/** Every protected page: the app's name, who is signed in, and Log out. */
+/** The side navigation, in order; `label` is its text in `messages.shell`. */
+const PAGES = [{ to: "/accounts", label: "accounts" }] as const;
+
+/**
+ * Every protected page: the app's name, who is signed in, Log out, and the
+ * side navigation with the language, folded behind a burger on a narrow screen.
+ */
 export function Shell() {
+  const { shell } = useMessages();
+  const { pathname } = useLocation();
+  const [navOpened, nav] = useDisclosure();
   const me = useCurrentUser();
   const logOut = useMutation({
     mutationFn: () => session.logOut(),
@@ -15,24 +27,59 @@ export function Shell() {
     onError: () =>
       notifications.show({
         color: "yellow",
-        title: "Logged out on this device only",
-        message: "The server could not be reached to end the session.",
+        title: <Message of={(m) => m.shell.loggedOutHereOnly} />,
+        message: <Message of={(m) => m.shell.loggedOutHereOnlyWhy} />,
       }),
   });
 
   return (
-    <AppShell header={{ height: 56 }} padding="md">
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !navOpened } }}
+      padding="md"
+    >
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Title order={3}>CategoristAI</Title>
-          <Group>
-            {me.data && <Text>{me.data.login}</Text>}
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap">
+            <Burger
+              opened={navOpened}
+              onClick={nav.toggle}
+              hiddenFrom="sm"
+              size="sm"
+              aria-label={shell.toggleNavigation}
+            />
+            <Title order={3}>CategoristAI</Title>
+          </Group>
+          <Group wrap="nowrap">
+            {/* No room for it beside the burger: the navigation shows it there. */}
+            {me.data && <Text visibleFrom="sm">{me.data.login}</Text>}
             <Button variant="default" loading={logOut.isPending} onClick={() => logOut.mutate()}>
-              Log out
+              {shell.logOut}
             </Button>
           </Group>
         </Group>
       </AppShell.Header>
+      <AppShell.Navbar p="xs">
+        {PAGES.map(({ to, label }) => (
+          <NavLink
+            key={to}
+            component={Link}
+            to={to}
+            label={shell[label]}
+            active={pathname.startsWith(to)}
+            onClick={nav.close}
+          />
+        ))}
+        {me.data && (
+          <Text hiddenFrom="sm" c="dimmed" p="sm">
+            {shell.signedInAs(me.data.login)}
+          </Text>
+        )}
+        {/* At the bottom, out of the pages' way. */}
+        <Stack mt="auto" p="xs">
+          <LanguageSwitch />
+        </Stack>
+      </AppShell.Navbar>
       <AppShell.Main>
         <Outlet />
       </AppShell.Main>

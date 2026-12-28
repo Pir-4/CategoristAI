@@ -6,7 +6,6 @@
 
 [accounts.current]
 institution = "revolut"
-institution_acc_name = "GBP Current"
 product = "Current"
 currency = "GBP"
 

@@ -15,26 +15,33 @@ from app.core.exceptions import (
 from app.models import Account
 
 from . import revolut
-from .base import StatementFormat, parse_rows
+from .base import InstitutionSpec, parse_rows
 from .rows import ParsedCsv, ParseOutcome
 
 logger = structlog.get_logger(__name__)
 
-_PRODUCTS: dict[Institution, frozenset[str]] = {
-    Institution.REVOLUT: revolut.PRODUCTS,
+_INSTITUTIONS: dict[Institution, InstitutionSpec] = {
+    spec.institution: spec for spec in (revolut.SPEC,)
 }
-
-_FORMATS: dict[Institution, tuple[type[StatementFormat], ...]] = {
-    Institution.REVOLUT: revolut.FORMATS,
-}
+"""Every supported bank. A new one is added here and nowhere else."""
 
 
-def _supported(institution: Institution) -> None:
-    if institution not in _FORMATS:
+def _spec(institution: Institution) -> InstitutionSpec:
+    if institution not in _INSTITUTIONS:
         raise UnsupportedInstitutionError(
             institution=str(institution),
-            supported=[str(name) for name in _FORMATS],
+            supported=[str(name) for name in _INSTITUTIONS],
         )
+    return _INSTITUTIONS[institution]
+
+
+def supported_institutions() -> list[InstitutionSpec]:
+    """Every bank an Account can be created at, with what it offers.
+
+    The same registry `products_for` and `parse_statement` read, so what a
+    form offers is what creating an Account accepts and an upload can read.
+    """
+    return list(_INSTITUTIONS.values())
 
 
 def products_for(institution: Institution) -> frozenset[str]:
@@ -44,8 +51,7 @@ def products_for(institution: Institution) -> frozenset[str]:
     institution's own vocabulary instead of in a global enum that every new
     bank would have to be added to.
     """
-    _supported(institution)
-    return _PRODUCTS[institution]
+    return frozenset(product.name for product in _spec(institution).products)
 
 
 def parse_statement(parsed_csv: ParsedCsv, account: Account) -> ParseOutcome:
@@ -54,8 +60,7 @@ def parse_statement(parsed_csv: ParsedCsv, account: Account) -> ParseOutcome:
     Raises UnsupportedInstitutionError or UnknownCsvFormatError for the file
     as a whole: an unrecognised header fails once, not once per row.
     """
-    _supported(account.institution)
-    formats = _FORMATS[account.institution]
+    formats = _spec(account.institution).formats
     statement_format = next(
         (each for each in formats if each.matches(parsed_csv.header)), None
     )

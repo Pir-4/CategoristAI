@@ -4,12 +4,14 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { type Schemas, session } from "../api";
+import { ErrorText, Message, useMessages } from "../i18n";
 import { AuthCard } from "./AuthCard";
 import { placeError } from "./formErrors";
 
 type SignUpValues = Schemas["UserCreate"] & { confirmation: string };
 
 export function SignUpPage() {
+  const { auth } = useMessages();
   const { search } = useLocation();
   const form = useForm<SignUpValues>({
     mode: "uncontrolled",
@@ -17,13 +19,13 @@ export function SignUpPage() {
     // Checked here only: the backend never sees the confirmation.
     validate: {
       confirmation: (value, values) =>
-        value === values.password ? null : "The passwords do not match",
+        value === values.password ? null : <Message of={(m) => m.auth.passwordsDiffer} />,
     },
   });
   // What no field can show goes to the form's Alert. Decided when the answer
   // arrives (a field error clears as the User types, and must not then turn
   // into an Alert), and cleared on every new submit.
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<Error | null>(null);
   // On success the session is signed in and the route guard leads on.
   const signUp = useMutation({
     mutationFn: ({ login, password }: SignUpValues) => session.signUp({ login, password }),
@@ -38,7 +40,7 @@ export function SignUpPage() {
   });
 
   return (
-    <AuthCard title="Sign up">
+    <AuthCard title={auth.signUpTitle}>
       <form
         onSubmit={form.onSubmit(
           (values) => {
@@ -50,38 +52,40 @@ export function SignUpPage() {
       >
         <Stack>
           {formError && (
-            <Alert color="red" title="Could not sign up">
-              {formError}
+            <Alert color="red" title={auth.signUpFailed}>
+              <ErrorText of={formError} />
             </Alert>
           )}
           <TextInput
-            label="Login"
+            label={auth.login}
             autoComplete="username"
             required
             key={form.key("login")}
             {...form.getInputProps("login")}
           />
           <PasswordInput
-            label="Password"
+            label={auth.password}
+            visibilityToggleButtonProps={{ "aria-label": auth.showPassword }}
             autoComplete="new-password"
             required
             key={form.key("password")}
             {...form.getInputProps("password")}
           />
           <PasswordInput
-            label="Confirm password"
+            label={auth.confirmPassword}
+            visibilityToggleButtonProps={{ "aria-label": auth.showPassword }}
             autoComplete="new-password"
             required
             key={form.key("confirmation")}
             {...form.getInputProps("confirmation")}
           />
           <Button type="submit" loading={signUp.isPending}>
-            Sign up
+            {auth.signUp}
           </Button>
           <Text size="sm" ta="center">
-            Already have a login?{" "}
+            {auth.haveLogin}{" "}
             <Anchor component={Link} to={`/login${search}`}>
-              Log in
+              {auth.logIn}
             </Anchor>
           </Text>
         </Stack>

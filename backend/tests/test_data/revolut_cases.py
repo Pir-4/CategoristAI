@@ -47,25 +47,23 @@ SAVING_HEADER = ["Date", "Description", "Money out", "Money in", "Balance"]
 
 @dataclass(frozen=True)
 class TrackedAccount:
-    """One of the user's Accounts, as far as classification cares: the name
-    the bank gives it and the names other statements use for it."""
+    """One of the user's Accounts, as far as classification cares: the names
+    other statements use for it."""
 
-    institution_acc_name: str
     aliases: tuple[str, ...] = ()
 
 
 # The Account a case's row is uploaded to. Its own alias appears in other
 # statements, never meaningfully in its own.
-UPLOAD_ACCOUNT = TrackedAccount("auto_test_current", aliases=("Alex Example",))
+UPLOAD_ACCOUNT = TrackedAccount(aliases=("Alex Example",))
 
 # The user's other Accounts. A Transfer whose description contains one of
-# their names or aliases is internal rather than external.
-_JOINT = TrackedAccount("auto_test_joint", aliases=("Joint Example",))
-OTHER_ACCOUNTS = (
-    TrackedAccount("GBP Savings"),
-    TrackedAccount("GBP General"),
-    _JOINT,
+# their aliases is internal rather than external.
+_VAULTS = (
+    TrackedAccount(aliases=("GBP Savings",)),
+    TrackedAccount(aliases=("GBP General",)),
 )
+OTHER_ACCOUNTS = (*_VAULTS, TrackedAccount(aliases=("Joint Example",)))
 
 # What the account being uploaded to is. Rows of any other Product are
 # dropped; a row in any other Currency aborts the file.
@@ -284,11 +282,7 @@ _CLASSIFICATION: list[RevolutCase] = [
         expect=Parsed(
             TransactionType.EXTERNAL_TRANSFER, merchant="Joint Example"
         ),
-        other_accounts=(
-            TrackedAccount("GBP Savings"),
-            TrackedAccount("GBP General"),
-            TrackedAccount(_JOINT.institution_acc_name),
-        ),
+        other_accounts=(*_VAULTS, TrackedAccount()),
     ),
     RevolutCase(
         # Money cannot move from an account to itself: the upload account's

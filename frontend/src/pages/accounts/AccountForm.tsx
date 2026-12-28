@@ -1,0 +1,285 @@
+import {
+  Alert,
+  Button,
+  Group,
+  NumberInput,
+  Select,
+  Stack,
+  Switch,
+  TagsInput,
+  Text,
+  TextInput,
+} from "@mantine/core";
+import { useForm } from "@mantine/form";
+import { type ReactNode, useState } from "react";
+import type { Schemas } from "../../api";
+import { ErrorText, Message, useMessages } from "../../i18n";
+import { placeError } from "../formErrors";
+import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
+
+type Currency = Schemas["Currency"];
+
+interface AccountValues {
+  name: string;
+  institution: Institution["institution"] | null;
+  product: string | null;
+  currency: Currency | null;
+  aliases: string[];
+  hasOpeningBalance: boolean;
+  opening_balance: number | string;
+  opening_balance_date: string;
+}
+
+const EDITABLE = ["name", "aliases"] as const;
+const FIELDS = [
+  ...EDITABLE,
+  "institution",
+  "product",
+  "currency",
+  "opening_balance",
+  "opening_balance_date",
+] as const;
+
+/** A bank's `alias_pattern`, filled in. */
+function fillPattern(pattern: string, currency: string, name: string): string {
+  // Functions, so that a `$&` in a name stays what the User typed.
+  return pattern.replace("{currency}", () => currency).replace("{name}", () => name);
+}
+
+/** One line of a field's description. A span: the description is a `<p>`, which holds no list. */
+function Example({ children }: { children: ReactNode }) {
+  return (
+    <Text span inherit display="block" my={4}>
+      • {children}
+    </Text>
+  );
+}
+
+interface AccountFormProps {
+  /** The Account being edited, or null to add one. */
+  account: Account | null;
+  accounts: Account[];
+  institutions: Institution[];
+  onSaved: () => void;
+  onCancel: () => void;
+}
+
+/** Adds an Account, or edits what can be changed on one. */
+export function AccountForm({
+  account,
+  accounts,
+  institutions,
+  onSaved,
+  onCancel,
+}: AccountFormProps) {
+  const { cancel, accounts: labels, accountForm: text } = useMessages();
+  const form = useForm<AccountValues>({
+    initialValues: {
+      name: account?.name ?? "",
+      institution: account?.institution ?? null,
+      product: account?.product ?? null,
+      // Never preselected: a wrong one is easy to save by not looking.
+      currency: account?.currency ?? null,
+      aliases: account?.aliases ?? [],
+      hasOpeningBalance: false,
+      opening_balance: "",
+      opening_balance_date: "",
+    },
+    // Only what is missing. Lengths and bounds are the backend's rules, and
+    // its messages come back beside the fields.
+    validate: {
+      name: (value) => (value === "" ? <Message of={(m) => m.accountForm.nameMissing} /> : null),
+      institution: (value) =>
+        value === null ? <Message of={(m) => m.accountForm.bankMissing} /> : null,
+      product: (value) =>
+        value === null ? <Message of={(m) => m.accountForm.productMissing} /> : null,
+      currency: (value) =>
+        value === null ? <Message of={(m) => m.accountForm.currencyMissing} /> : null,
+      opening_balance: (value, { hasOpeningBalance }) =>
+        hasOpeningBalance && value === "" ? (
+          <Message of={(m) => m.accountForm.openingBalanceMissing} />
+        ) : null,
+      opening_balance_date: (value, { hasOpeningBalance }) =>
+        hasOpeningBalance && value === "" ? (
+          <Message of={(m) => m.accountForm.openingDateMissing} />
+        ) : null,
+    },
+  });
+  const [formError, setFormError] = useState<Error | null>(null);
+  const create = useCreateAccount();
+  const update = useUpdateAccount();
+
+  const { values } = form;
+  const name = values.name.trim();
+  const bank = institutions.find((each) => each.institution === values.institution);
+  const product = bank?.products.find((each) => each.name === values.product);
+  const bankPattern = bank?.products.find((each) => each.alias_pattern !== null)?.alias_pattern;
+
+  const nameTaken = accounts.some(
+    (each) =>
+      each.is_active &&
+      each.id !== account?.id &&
+      each.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+  const suggestion =
+    product?.alias_pattern && name !== "" && values.currency !== null
+      ? fillPattern(product.alias_pattern, values.currency, name)
+      : null;
+
+  function submit({ institution, product, currency, ...rest }: AccountValues) {
+    setFormError(null);
+    // Per call, not on the hook: a panel already closed must not close the
+    // next one when its answer arrives.
+    const callbacks = {
+      onSuccess: onSaved,
+      onError: (error: Error) => {
+        const { byField, alert } = placeError(error, account ? EDITABLE : FIELDS, {
+          account_product_unknown: "product",
+        });
+        form.setErrors(byField);
+        setFormError(alert);
+      },
+    };
+    if (account) {
+      update.mutate({ id: account.id, name: rest.name, aliases: rest.aliases }, callbacks);
+      return;
+    }
+    if (institution === null || product === null || currency === null) {
+      return; // `validate` has already said so beside the field.
+    }
+    create.mutate(
+      {
+        name: rest.name,
+        aliases: rest.aliases,
+        institution,
+        product,
+        currency,
+        ...(rest.hasOpeningBalance && {
+          // Text, not a float: the backend reads money as a decimal.
+          opening_balance: String(rest.opening_balance),
+          // The native input's own YYYY-MM-DD, never a Date: no time zone.
+          opening_balance_date: rest.opening_balance_date,
+        }),
+      },
+      callbacks,
+    );
+  }
+
+  return (
+    <form noValidate onSubmit={form.onSubmit(submit, () => setFormError(null))}>
+      <Stack>
+        {formError && (
+          <Alert color="red" title={text.saveFailed}>
+            <ErrorText of={formError} />
+          </Alert>
+        )}
+        <TextInput
+          label={labels.name}
+          description={text.nameHint}
+          withAsterisk
+          data-autofocus
+          {...form.getInputProps("name")}
+        />
+        {nameTaken && <Alert color="yellow">{text.nameTaken(name)}</Alert>}
+        <Select
+          label={labels.bank}
+          description={text.fixed}
+          placeholder={text.bankMissing}
+          withAsterisk
+          allowDeselect={false}
+          disabled={account !== null}
+          data={institutions.map((each) => ({ value: each.institution, label: each.name }))}
+          {...form.getInputProps("institution")}
+          onChange={(value) => {
+            // What one bank offers says nothing about the next.
+            form.setValues({ institution: value, product: null, currency: null });
+          }}
+        />
+        <Select
+          label={labels.product}
+          description={`${text.productHint} ${text.fixed}`}
+          placeholder={bank ? text.productMissing : text.bankFirst}
+          withAsterisk
+          allowDeselect={false}
+          disabled={account !== null || !bank}
+          data={bank?.products.map((each) => each.name) ?? []}
+          {...form.getInputProps("product")}
+        />
+        <Select
+          label={labels.currency}
+          description={text.fixed}
+          placeholder={bank ? text.currencyMissing : text.bankFirst}
+          withAsterisk
+          allowDeselect={false}
+          disabled={account !== null || !bank}
+          data={bank?.currencies ?? []}
+          {...form.getInputProps("currency")}
+        />
+        <TagsInput
+          label={text.aliases}
+          description={
+            <>
+              {text.aliasesHint}
+              {bank && bankPattern && (
+                <Example>
+                  {text.pocketExample(bank.name, fillPattern(bankPattern, "GBP", "Savings"))}
+                </Example>
+              )}
+              <Example>{text.personalExample}</Example>
+              <Example>{text.jointExample}</Example>
+              {text.aliasesLater}
+            </>
+          }
+          // Enter ends an alias, a comma does not: a bank's label may hold one.
+          splitChars={[]}
+          {...form.getInputProps("aliases")}
+        />
+        {bank && suggestion && !values.aliases.includes(suggestion) && (
+          <Group gap="xs">
+            <Text size="sm">{text.probablyCalled(bank.name)}</Text>
+            <Button
+              size="compact-sm"
+              variant="light"
+              onClick={() => form.setFieldValue("aliases", [...values.aliases, suggestion])}
+            >
+              {text.addAlias(suggestion)}
+            </Button>
+          </Group>
+        )}
+        {account === null && (
+          <Switch
+            label={text.midLife}
+            {...form.getInputProps("hasOpeningBalance", { type: "checkbox" })}
+          />
+        )}
+        {values.hasOpeningBalance && (
+          <>
+            <NumberInput
+              label={text.openingBalance}
+              description={text.openingBalanceHint}
+              withAsterisk
+              hideControls
+              decimalScale={2}
+              {...form.getInputProps("opening_balance")}
+            />
+            <TextInput
+              type="date"
+              label={text.openingDate}
+              description={text.openingDateHint}
+              withAsterisk
+              {...form.getInputProps("opening_balance_date")}
+            />
+          </>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onCancel}>
+            {cancel}
+          </Button>
+          <Button type="submit" loading={create.isPending || update.isPending}>
+            {account ? text.save : labels.add}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}

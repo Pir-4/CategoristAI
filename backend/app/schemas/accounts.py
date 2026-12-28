@@ -7,35 +7,47 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core import Currency, Institution
 
-# One name another statement uses for an account. Stripped and non-empty:
-# the match is a substring test, so a blank alias would be found in every
-# description and turn every transfer internal.
-Alias = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+# The owner's own label. Bounded by the column, String(30), after stripping,
+# on both write paths: a name of spaces alone is refused, not stored.
+AccountName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+    Field(
+        title="Account name",
+        description=(
+            "Your own label. Two accounts may share one; it is never used to "
+            "recognise the account in a statement."
+        ),
+    ),
 ]
+
+# One name another statement uses for an account. Stripped, and at least
+# three characters: the match is a substring test, so a blank alias would be
+# found in every description, and one letter in almost every one.
+Alias = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)
+]
+
+# Bounded by the column, Numeric(12, 2). Signed: an account can be adopted
+# while overdrawn.
+OpeningBalance = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
 
 ALIASES_DESCRIPTION = (
     "The names other statements use for this account, matched "
-    "case-sensitively as part of a transfer's description: the joint "
+    "case-sensitively as part of a transfer's description: a pocket's name "
+    "after its currency ('GBP Savings'), the joint "
     "account's own label in the personal export ('Transfer to <label>'), "
     "or the owner's name in the joint export ('Transfer from <name>'). A "
-    "transfer naming another of your accounts this way is internal."
+    "transfer naming another of your accounts this way is internal. Applied "
+    "to later uploads only. Two accounts may share an alias."
 )
 
 
 class AccountCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=5, max_length=30, title="Account name")
+    name: AccountName
     institution: Institution
-    institution_acc_name: str = Field(
-        max_length=100,
-        title="Institution account name",
-        description=(
-            "Name used by the institution in transaction descriptions "
-            "to identify this account (e.g. 'GBP Savings')"
-        ),
-    )
     aliases: list[Alias] = Field(
         default_factory=list, title="Aliases", description=ALIASES_DESCRIPTION
     )
@@ -58,7 +70,7 @@ class AccountCreate(BaseModel):
         ),
     )
 
-    opening_balance: Decimal | None = Field(
+    opening_balance: OpeningBalance | None = Field(
         default=None,
         title="Opening balance",
         description=(
@@ -80,7 +92,6 @@ class AccountResponse(BaseModel):
     id: UUID
     name: str
     institution: Institution
-    institution_acc_name: str
     aliases: list[str]
     currency: Currency
     product: str
@@ -90,14 +101,21 @@ class AccountResponse(BaseModel):
 class AccountUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: str | None = None
-    institution: Institution | None = None
-    institution_acc_name: str | None = None
+    name: AccountName | None = None
     # The whole list: `[]` clears it, leaving it out keeps it.
     aliases: list[Alias] | None = Field(
         default=None, title="Aliases", description=ALIASES_DESCRIPTION
     )
-    is_active: bool | None = None
-    # currency and product are not editable: both are what already-imported
-    # rows were filtered and chained against, so changing either would make
-    # the account's existing history mean something different.
+    is_active: bool | None = Field(
+        default=None,
+        description=(
+            "false closes the account: it takes no uploads, keeps its "
+            "history, and is still recognised as the other end of a "
+            "transfer. Refused while a draft is open. true reopens it."
+        ),
+    )
+    # institution, currency and product are not editable: they are what
+    # already-imported rows were read, filtered and chained against, so
+    # changing one would make the account's existing history mean something
+    # different. The product is also validated against its institution only
+    # once, at creation.

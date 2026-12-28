@@ -39,8 +39,8 @@ app imports it through `src/api/index.ts` only: the `api` client (typed by path:
 `api.GET("/api/v1/users/me")`), `unwrap`, which returns a call's data or throws
 an `ApiError` carrying the backend's error envelope, the `session` and the
 `queryClient`. Every API call goes through `api` and `unwrap`, inside a TanStack
-Query `useQuery` or `useMutation`. Show `error.message` to the user: it is the
-backend's own message.
+Query `useQuery` or `useMutation`. Show a failure with `<ErrorText of={error} />`
+(see "Languages"), never `error.message`: that one is English only.
 
 The error envelope (`code`, `message`, `request_id`, `details`) is generated
 like every other type: `Schemas["ErrorResponse"]`, declared by the backend as
@@ -54,7 +54,7 @@ on `error.envelope?.code`: it is typed as the union of the backend's
 refresh token is an httpOnly cookie the page never sees: the backend sets it,
 the browser sends it to `/api/v1/auth/*`. The access token lives in the
 session's memory and nowhere else: no screen reads, stores or sends it, and
-nothing goes to `localStorage`. The `api` client attaches it.
+no part of the session goes to `localStorage`. The `api` client attaches it.
 
 - **Restore.** On start the app calls `session.restore()`: one refresh decides
   whether a session survives a reload. Until it answers the status is
@@ -83,21 +83,44 @@ nothing goes to `localStorage`. The `api` client attaches it.
   alone: `SessionGate` shows the loader while `restoring`, `Protected` sends a
   User without a session to Log in, `PublicOnly` sends a signed-in one on to
   `nextPath(next)` (`src/nextPath.ts`: an in-app path, or `/`). Forms and
-  buttons change the session, never the location. A new protected screen is a
-  child route of the `Shell` in `src/main.tsx`.
+  buttons change the session, never the location. `/` leads to `/accounts`,
+  the first page of the side navigation. A new protected screen is a child
+  route of the `Shell` in `src/main.tsx`, and an entry in its `PAGES`
+  (`src/Shell.tsx`) if it belongs in the navigation.
 
 ## UI
 
 Reach for a Mantine component (https://mantine.dev/core/package/) before
 writing markup or CSS of your own; the owner assembles screens from it and does
-not maintain hand-written styling. User-facing text is in English.
+not maintain hand-written styling.
+
+## Languages
+
+The UI speaks English and Russian (`src/i18n/`). The choice is kept in
+`localStorage`, on the device rather than on the User, because Log in needs it
+before anyone signed in. Without one the browser's languages decide.
+
+- **No text in a component.** It goes into `src/i18n/en.ts` and is read with
+  `useMessages()`. `Messages` is that object's type, so a text missing from
+  `ru.ts` fails `make web-typecheck`. A text with a value in it is a function.
+- **A text kept in state is an element, not a string**: a form's `validate` and
+  a notification use `<Message of={(m) => …} />`, a failure `<ErrorText>`. A
+  string would stay in the language it was made in when the User switches.
+- **The backend stays English.** A refusal is translated by its `code`, a 422
+  by the rule it names (`type`, with the numbers in `ctx`), in `ru.ts` under
+  `errors`. Anything not listed there shows the backend's English text, and
+  nothing fails: a new screen adds the codes and rules its requests can answer.
+- **Not translated:** what a bank or the User named (a Product, an Alias, an
+  Account's name). The Russian words for the glossary's terms are at the top of
+  `ru.ts`.
 
 ## Checking it in a browser
 
 `.mcp.json` at the root declares Playwright MCP (open pages, click, screenshot)
-and Chrome DevTools MCP (console, network). With `make run` and `make web-dev`
-up, show a UI change working with a screenshot and the network log rather than
-asserting it. Playwright writes its files to `.playwright-mcp/` at the root
+and Chrome DevTools MCP (console, network). Both run headless, and a check done
+any other way stays headless too: no window opens on the owner's screen. With
+`make run` and `make web-dev` up, show a UI change working with a screenshot
+and the network log rather than asserting it. Playwright writes its files to `.playwright-mcp/` at the root
 (gitignored); screenshots go there too, by a relative file name.
 
 ## Tests

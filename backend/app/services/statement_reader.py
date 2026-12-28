@@ -55,20 +55,21 @@ def _mark_internal_transfers(
     """Make a transfer internal when its other end is a tracked Account.
 
     ADR-0004: both ends must be Accounts the owner tracks, whoever legally
-    owns them, and the other end is recognised by any name it goes by - its
-    bank name or one of its Aliases - in the merchant. The upload account
-    itself is never the other end: money cannot move from an account to
-    itself, so its own alias in its own row - its owner's name, say - is a
-    person, not a pocket.
+    owns them, and the other end is recognised by one of its Aliases in the
+    merchant. A closed Account still counts: an old statement must import
+    the same way after its other end was closed. The upload account itself is
+    never the other end: money cannot move from an account to itself, so its
+    own alias in its own row - its owner's name, say - is a person, not a
+    pocket.
 
     Decided here rather than by each institution's format, because the rule
     is about the owner's Accounts, not about any bank's export.
     """
-    names = [
-        name
+    aliases = [
+        alias
         for other in accounts
         if other is not account
-        for name in (other.institution_acc_name, *other.aliases)
+        for alias in other.aliases
     ]
     for item in parsed:
         transaction = item.transaction
@@ -77,7 +78,7 @@ def _mark_internal_transfers(
             is not TransactionType.EXTERNAL_TRANSFER
         ):
             continue
-        if any(name in transaction.merchant for name in names):
+        if any(alias in transaction.merchant for alias in aliases):
             transaction.transaction_type = TransactionType.INTERNAL_TRANSFER
 
 

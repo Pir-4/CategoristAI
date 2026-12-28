@@ -5,10 +5,10 @@
         "additionalProperties": false,
         "properties": {
           "aliases": {
-            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal.",
+            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.",
             "items": {
               "maxLength": 100,
-              "minLength": 1,
+              "minLength": 3,
               "type": "string"
             },
             "title": "Aliases",
@@ -21,15 +21,10 @@
           "institution": {
             "$ref": "#/components/schemas/Institution"
           },
-          "institution_acc_name": {
-            "description": "Name used by the institution in transaction descriptions to identify this account (e.g. 'GBP Savings')",
-            "maxLength": 100,
-            "title": "Institution account name",
-            "type": "string"
-          },
           "name": {
+            "description": "Your own label. Two accounts may share one; it is never used to recognise the account in a statement.",
             "maxLength": 30,
-            "minLength": 5,
+            "minLength": 1,
             "title": "Account name",
             "type": "string"
           },
@@ -39,7 +34,7 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)",
                 "type": "string"
               },
               {
@@ -73,7 +68,6 @@
         "required": [
           "name",
           "institution",
-          "institution_acc_name",
           "currency",
           "product"
         ],
@@ -100,10 +94,6 @@
           "institution": {
             "$ref": "#/components/schemas/Institution"
           },
-          "institution_acc_name": {
-            "title": "Institution Acc Name",
-            "type": "string"
-          },
           "is_active": {
             "title": "Is Active",
             "type": "boolean"
@@ -121,7 +111,6 @@
           "id",
           "name",
           "institution",
-          "institution_acc_name",
           "aliases",
           "currency",
           "product",
@@ -138,7 +127,7 @@
               {
                 "items": {
                   "maxLength": 100,
-                  "minLength": 1,
+                  "minLength": 3,
                   "type": "string"
                 },
                 "type": "array"
@@ -147,29 +136,8 @@
                 "type": "null"
               }
             ],
-            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal.",
+            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.",
             "title": "Aliases"
-          },
-          "institution": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Institution"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "institution_acc_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Institution Acc Name"
           },
           "is_active": {
             "anyOf": [
@@ -180,11 +148,16 @@
                 "type": "null"
               }
             ],
+            "description": "false closes the account: it takes no uploads, keeps its history, and is still recognised as the other end of a transfer. Refused while a draft is open. true reopens it.",
             "title": "Is Active"
           },
           "name": {
             "anyOf": [
               {
+                "description": "Your own label. Two accounts may share one; it is never used to recognise the account in a statement.",
+                "maxLength": 30,
+                "minLength": 1,
+                "title": "Account name",
                 "type": "string"
               },
               {
@@ -707,8 +680,10 @@
           "transaction_persist_failed",
           "duplicate_identity_in_batch",
           "account_not_found",
-          "account_name_already_taken",
           "account_product_unknown",
+          "account_closed",
+          "account_has_open_draft",
+          "account_has_uploads",
           "opening_balance_incomplete",
           "balance_currency_mismatch",
           "batch_not_found",
@@ -797,6 +772,42 @@
         "title": "Institution",
         "type": "string"
       },
+      "InstitutionResponse": {
+        "description": "One supported bank and what an account there can be.",
+        "properties": {
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/Currency"
+            },
+            "title": "Currencies",
+            "type": "array"
+          },
+          "institution": {
+            "$ref": "#/components/schemas/Institution",
+            "description": "What to send as an account's `institution`."
+          },
+          "name": {
+            "description": "The bank's name, for display.",
+            "title": "Name",
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductResponse"
+            },
+            "title": "Products",
+            "type": "array"
+          }
+        },
+        "required": [
+          "institution",
+          "name",
+          "currencies",
+          "products"
+        ],
+        "title": "InstitutionResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -816,6 +827,33 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "ProductResponse": {
+        "properties": {
+          "alias_pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How this bank's statements usually name an account of this product, with `{currency}` and `{name}` to fill in; null where it has no convention. A suggestion to accept, not a fact.",
+            "title": "Alias Pattern"
+          },
+          "name": {
+            "description": "What to send as an account's `product`.",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "alias_pattern"
+        ],
+        "title": "ProductResponse",
         "type": "object"
       },
       "PurchaseCreate": {
@@ -1830,6 +1868,7 @@
   "paths": {
     "/api/v1/accounts": {
       "get": {
+        "description": "Every account, closed ones included (`is_active: false`), by name\nregardless of case, then oldest first.",
         "operationId": "get_accounts_api_v1_accounts_get",
         "responses": {
           "200": {
@@ -1913,6 +1952,46 @@
       }
     },
     "/api/v1/accounts/{account_id}": {
+      "delete": {
+        "description": "Undo an account created by mistake, its Opening Balance included.\nRefused once a statement was uploaded to it: close it instead.",
+        "operationId": "delete_account_api_v1_accounts__account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Account",
+        "tags": [
+          "accounts"
+        ]
+      },
       "patch": {
         "operationId": "update_account_api_v1_accounts__account_id__patch",
         "parameters": [
@@ -2501,6 +2580,47 @@
         "summary": "Update Category",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/v1/institutions": {
+      "get": {
+        "description": "Every supported bank, with the choices an account there can be\ncreated with.",
+        "operationId": "get_institutions_api_v1_institutions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InstitutionResponse"
+                  },
+                  "title": "Response Get Institutions Api V1 Institutions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Institutions",
+        "tags": [
+          "institutions"
         ]
       }
     },

@@ -50,14 +50,21 @@ export async function unwrap<T>(call: Promise<ApiResult<T>>): Promise<T> {
   return data as T;
 }
 
+/** One broken rule of a 422: Pydantic's id for it, its numbers, and its English text. */
+export interface FieldError {
+  type: string;
+  msg: string;
+  ctx: Record<string, unknown>;
+}
+
 const VALIDATION_FAILED: Schemas["ErrorCode"] = "request_validation_failed";
 
 /**
- * A 422's messages, keyed by the request body field each one names, for a
+ * A 422's errors, keyed by the request body field each one names, for a
  * form to show beside its fields. The length rules live in the Pydantic
  * schemas only; this is how a form learns them. Nothing for any other error.
  */
-export function fieldErrors(error: unknown): Record<string, string> {
+export function fieldErrors(error: unknown): Record<string, FieldError> {
   if (!(error instanceof ApiError) || error.envelope?.code !== VALIDATION_FAILED) {
     return {};
   }
@@ -65,11 +72,11 @@ export function fieldErrors(error: unknown): Record<string, string> {
   if (!Array.isArray(errors)) {
     return {};
   }
-  const byField: Record<string, string> = {};
-  for (const item of errors as { loc?: unknown; msg?: unknown }[]) {
+  const byField: Record<string, FieldError> = {};
+  for (const item of errors as (Partial<FieldError> & { loc?: unknown })[]) {
     const [where, field] = Array.isArray(item.loc) ? item.loc : [];
     if (where === "body" && typeof field === "string" && typeof item.msg === "string") {
-      byField[field] ??= item.msg;
+      byField[field] ??= { type: item.type ?? "", msg: item.msg, ctx: item.ctx ?? {} };
     }
   }
   return byField;

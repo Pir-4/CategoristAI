@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "./api";
 
-/** The signed-in User, from the current-user endpoint: the header and `/` share it. */
+/** The signed-in User, from the current-user endpoint: the header shows it. */
 export function useCurrentUser() {
   return useQuery({
     queryKey: ["users", "me"],

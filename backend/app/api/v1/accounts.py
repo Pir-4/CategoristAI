@@ -2,7 +2,7 @@ from datetime import date
 from uuid import UUID
 
 import structlog
-from fastapi import Depends, Query
+from fastapi import Depends, Query, Response, status
 from fastapi.routing import APIRouter
 
 from app.api.dependencies import get_current_user
@@ -39,6 +39,8 @@ async def get_accounts(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[AccountResponse]:
+    """Every account, closed ones included (`is_active: false`), by name
+    regardless of case, then oldest first."""
     accounts = await ownership.owned_accounts(session, user)
     return [AccountResponse.model_validate(a) for a in accounts]
 
@@ -55,6 +57,19 @@ async def update_account(
         session, user, account_id, data
     )
     return AccountResponse.model_validate(account)
+
+
+@router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    account_id: UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Undo an account created by mistake, its Opening Balance included.
+    Refused once a statement was uploaded to it: close it instead."""
+    structlog.contextvars.bind_contextvars(account_id=str(account_id))
+    await account_service.delete_account(session, user, account_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{account_id}/balance")

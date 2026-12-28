@@ -231,14 +231,6 @@ class AccountNotFoundError(AppError):
     message = "Account not found"
 
 
-class AccountNameAlreadyTakenError(AppError):
-    """Violates the (user_id, name) unique constraint on accounts."""
-
-    code = ErrorCode.ACCOUNT_NAME_ALREADY_TAKEN
-    http_status = 409
-    message = "You already have an account with this name"
-
-
 class UnknownAccountProductError(AppError):
     """The product is not one this institution exports.
 
@@ -250,6 +242,47 @@ class UnknownAccountProductError(AppError):
     code = ErrorCode.ACCOUNT_PRODUCT_UNKNOWN
     http_status = 422
     message = "This institution does not have a product by that name"
+
+
+class AccountClosedError(AppError):
+    """An upload to an Account its owner has closed.
+
+    409: reopening the Account makes the same request acceptable.
+    """
+
+    code = ErrorCode.ACCOUNT_CLOSED
+    http_status = 409
+    message = "This account is closed. Reopen it before uploading a statement."
+
+
+class AccountHasOpenDraftError(AppError):
+    """Closing an Account whose last upload is still a Draft.
+
+    The Draft would be stranded on an Account the owner no longer looks at.
+    The context names the Batch to go and deal with.
+    """
+
+    code = ErrorCode.ACCOUNT_HAS_OPEN_DRAFT
+    http_status = 409
+    message = (
+        "This account has an open draft. "
+        "Confirm or discard it before closing the account."
+    )
+
+
+class AccountHasUploadsError(AppError):
+    """Deleting an Account a statement was uploaded to.
+
+    Deletion undoes an Account created by mistake; one with an Upload Batch,
+    draft or confirmed, holds history, and is closed instead.
+    """
+
+    code = ErrorCode.ACCOUNT_HAS_UPLOADS
+    http_status = 409
+    message = (
+        "This account has uploaded statements, so it cannot be deleted. "
+        "A closed account keeps its history."
+    )
 
 
 class IncompleteOpeningBalanceError(AppError):

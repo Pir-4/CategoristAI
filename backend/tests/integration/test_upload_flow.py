@@ -51,7 +51,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
     imports nothing.
     """
     # 1. Upload every row case of the table as one statement.
-    account = await account_factory(institution_acc_name="GBP General")
+    account = await account_factory()
     csv_bytes = cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)
     expected = counts(ACCOUNT_CASES)
 

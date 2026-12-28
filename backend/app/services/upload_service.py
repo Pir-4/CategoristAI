@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BatchStatus, elapsed_ms
 from app.core.exceptions import (
+    AccountClosedError,
     BatchAlreadyConfirmedError,
     DraftAlreadyOpenError,
 )
@@ -84,7 +85,7 @@ class UploadDraft:
     has_internal_errors: bool
 
 
-async def _open_draft(
+async def open_draft(
     session: AsyncSession, account_id: UUID
 ) -> UploadBatch | None:
     """The account's unconfirmed batch, if it has one. Only ever called
@@ -123,14 +124,20 @@ async def create_draft(
     account_id: UUID,
     upload_file: UploadFile,
 ) -> UploadDraft:
-    """Parse a statement into a new Draft on this account."""
+    """Parse a statement into a new Draft on this account.
+
+    The account stays locked until the Draft is committed: it cannot be
+    closed or deleted under an upload that has already checked it is open.
+    """
     started = time.perf_counter()
-    account = await owned_account(session, user, account_id)
+    account = await owned_account(session, user, account_id, for_update=True)
+    if not account.is_active:
+        raise AccountClosedError(account_id=str(account_id))
 
     # Friendly refusal first - the database decides, but an IntegrityError
     # cannot say *which* draft is in the way, and that is what the owner
     # needs in order to go and deal with it.
-    existing = await _open_draft(session, account_id)
+    existing = await open_draft(session, account_id)
     if existing is not None:
         raise DraftAlreadyOpenError(batch_id=str(existing.id))
 

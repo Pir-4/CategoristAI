@@ -5,19 +5,21 @@ from decimal import Decimal
 from uuid import UUID
 
 import structlog
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BankState, TransactionType, elapsed_ms
 from app.core.exceptions import (
-    AccountNameAlreadyTakenError,
+    AccountHasOpenDraftError,
+    AccountHasUploadsError,
     IncompleteOpeningBalanceError,
     UnknownAccountProductError,
 )
-from app.models import Account, Transaction, User
+from app.models import Account, Transaction, UploadBatch, User
 from app.schemas import AccountCreate, AccountUpdate
 from app.services.institution_parser import products_for
 from app.services.ownership import owned_account
+from app.services.upload_service import open_draft
 
 logger = structlog.get_logger(__name__)
 
@@ -56,12 +58,9 @@ async def create_account(
     user: User,
     data: AccountCreate,
 ) -> Account:
-    """Create an account. Name uniqueness is decided by the database.
+    """Create an account, with its Opening Balance when one is stated.
 
-    A pre-check would not hold - two concurrent requests both pass it - so the
-    unique constraint on (user_id, name) is what actually decides, and the
-    IntegrityError is translated here instead of reaching the client as a 500
-    with a stacktrace.
+    The name is the owner's label and may repeat, so nothing here can clash.
     """
     started = time.perf_counter()
     # user_id comes from contextvars (bound by get_current_user).
@@ -69,7 +68,6 @@ async def create_account(
         "account.create.started",
         name=data.name,
         institution=str(data.institution),
-        institution_acc_name=data.institution_acc_name,
         # A count, not the names: an alias is often a person's name.
         alias_count=len(data.aliases),
         currency=str(data.currency),
@@ -104,37 +102,27 @@ async def create_account(
         user_id=user.id,
         name=data.name,
         institution=data.institution,
-        institution_acc_name=data.institution_acc_name,
         aliases=data.aliases,
         currency=data.currency,
         product=data.product,
     )
     session.add(new_account)
 
-    try:
-        # Flushed before the opening transaction is built: the primary key is
-        # a Python-side column default, so `new_account.id` is still None
-        # until the INSERT is emitted, and the transaction's FK would be too.
-        await session.flush()
-        if opening_amount is not None and opening_date is not None:
-            session.add(
-                build_opening_transaction(
-                    account_id=new_account.id,
-                    amount=opening_amount,
-                    # Midnight: balances are answered at end-of-day
-                    # granularity, so the anchor is in effect for the whole
-                    # of its own day.
-                    applies_from=datetime.combine(
-                        opening_date, time_of_day.min
-                    ),
-                )
+    # Flushed before the opening transaction is built: the primary key is a
+    # Python-side column default, so `new_account.id` is still None until the
+    # INSERT is emitted, and the transaction's FK would be too.
+    await session.flush()
+    if opening_amount is not None and opening_date is not None:
+        session.add(
+            build_opening_transaction(
+                account_id=new_account.id,
+                amount=opening_amount,
+                # Midnight: balances are answered at end-of-day granularity,
+                # so the anchor is in effect for the whole of its own day.
+                applies_from=datetime.combine(opening_date, time_of_day.min),
             )
-        await session.commit()
-    except IntegrityError as ex:
-        await session.rollback()
-        # The only constraint reachable here is (user_id, name): the user_id
-        # FK is satisfied by the authenticated caller.
-        raise AccountNameAlreadyTakenError(name=data.name) from ex
+        )
+    await session.commit()
 
     await session.refresh(new_account)
     logger.info(
@@ -158,13 +146,17 @@ async def update_account(
     account_id: UUID,
     data: AccountUpdate,
 ) -> Account:
-    """Apply a partial update. Raises AccountNotFoundError if there is none."""
+    """Apply a partial update. Raises AccountNotFoundError if there is none.
+
+    `is_active: false` closes the Account, refused while it has an open
+    Draft; `true` reopens it.
+    """
     started = time.perf_counter()
     payload = data.model_dump(exclude_none=True)
     changed_fields = sorted(payload)
     logger.info("account.update.started", fields=changed_fields)
 
-    account = await owned_account(session, user, account_id)
+    account = await owned_account(session, user, account_id, for_update=True)
 
     if not payload:
         # Nothing to apply - skip the commit and the refresh, and do not log
@@ -177,19 +169,55 @@ async def update_account(
         )
         return account
 
+    if payload.get("is_active") is False:
+        draft = await open_draft(session, account_id)
+        if draft is not None:
+            raise AccountHasOpenDraftError(batch_id=str(draft.id))
+
     for key, value in payload.items():
         setattr(account, key, value)
 
-    try:
-        await session.commit()
-    except IntegrityError as ex:
-        await session.rollback()
-        raise AccountNameAlreadyTakenError(name=payload.get("name")) from ex
-
+    await session.commit()
     await session.refresh(account)
     logger.info(
         "account.updated",
         fields=changed_fields,
+        is_active=account.is_active,
         duration_ms=elapsed_ms(started),
     )
     return account
+
+
+async def delete_account(
+    session: AsyncSession, user: User, account_id: UUID
+) -> None:
+    """Delete an Account created by mistake, Opening Balance and all.
+
+    Refused once the Account has any Upload Batch, draft or confirmed.
+    Discarding a Draft deletes its Batch, so a trial upload that was thrown
+    away does not count.
+    """
+    started = time.perf_counter()
+    logger.info("account.delete.started")
+    account = await owned_account(session, user, account_id, for_update=True)
+
+    uploaded = await session.execute(
+        select(UploadBatch.id)
+        .where(UploadBatch.account_id == account_id)
+        .limit(1)
+    )
+    if uploaded.scalar_one_or_none() is not None:
+        raise AccountHasUploadsError(account_id=str(account_id))
+
+    # Only the Opening Balance, the one row an Account without uploads can
+    # hold. Anything else would be history this function must not touch: the
+    # foreign key then fails the delete loudly instead of losing it.
+    await session.execute(
+        delete(Transaction).where(
+            Transaction.account_id == account_id,
+            Transaction.transaction_type == TransactionType.OPENING_BALANCE,
+        )
+    )
+    await session.delete(account)
+    await session.commit()
+    logger.info("account.deleted", duration_ms=elapsed_ms(started))

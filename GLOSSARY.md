@@ -17,7 +17,13 @@ _Avoid_: account (for this meaning), profile, member
 **Account**:
 One bank product, in one currency, at one institution, carrying a single unbroken
 balance chain of its own. A current account and each savings vault are separate
-Accounts even when the bank exports them in the same file.
+Accounts even when the bank exports them in the same file. Its name is the user's own
+label: free to choose and change, not necessarily unique, and never used to recognise the
+Account in a statement; an Alias does that. An Account no longer in use is
+closed, not deleted: it leaves the everyday list, keeps its history, is still recognised as
+the other end of an Internal Transfer, and can be reopened. Only an Account holding no
+imported Transactions can be deleted, together with its Opening Balance: that is how one
+created by mistake is undone.
 _Avoid_: wallet, statement, file
 
 **Product**:
@@ -137,7 +143,9 @@ _Avoid_: virtual transaction, virtual expense, split line
 **Alias**:
 A name under which other statements refer to an Account, such as the label a transfer
 into it carries, or the person a joint account's export names as the sender. It is how
-the other end of an Internal Transfer is recognised.
+the other end of an Internal Transfer is recognised. An Account has as many as its bank
+uses for it, or none. How a bank spells them is that bank's own convention.
+_Avoid_: institution account name, bank name (for this meaning)
 
 ### Ingestion
 

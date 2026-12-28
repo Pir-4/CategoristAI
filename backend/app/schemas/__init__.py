@@ -19,6 +19,7 @@ from app.schemas.categories import (
     CategoryUpdate,
 )
 from app.schemas.errors import ErrorResponse
+from app.schemas.institutions import InstitutionResponse, ProductResponse
 from app.schemas.reimbursements import (
     PurchaseCreate,
     PurchaseResponse,
@@ -47,6 +48,8 @@ __all__ = [
     "AccountCreate",
     "AccountResponse",
     "AccountUpdate",
+    "InstitutionResponse",
+    "ProductResponse",
     "UploadResult",
     "UploadCounters",
     "UploadIssue",
