@@ -14,7 +14,7 @@ import { useForm } from "@mantine/form";
 import { type ReactNode, useState } from "react";
 import type { Schemas } from "../../api";
 import { placeError } from "../formErrors";
-import { type Account, type Institution, useCreateAccount } from "./queries";
+import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
 
 type Currency = Schemas["Currency"];
 
@@ -29,9 +29,9 @@ interface AccountValues {
   opening_balance_date: string;
 }
 
+const EDITABLE = ["name", "aliases"] as const;
 const FIELDS = [
-  "name",
-  "aliases",
+  ...EDITABLE,
   "institution",
   "product",
   "currency",
@@ -57,22 +57,30 @@ function Example({ children }: { children: ReactNode }) {
 }
 
 interface AccountFormProps {
+  /** The Account being edited, or null to add one. */
+  account: Account | null;
   accounts: Account[];
   institutions: Institution[];
   onSaved: () => void;
   onCancel: () => void;
 }
 
-/** Adds an Account. */
-export function AccountForm({ accounts, institutions, onSaved, onCancel }: AccountFormProps) {
+/** Adds an Account, or edits what can be changed on one. */
+export function AccountForm({
+  account,
+  accounts,
+  institutions,
+  onSaved,
+  onCancel,
+}: AccountFormProps) {
   const form = useForm<AccountValues>({
     initialValues: {
-      name: "",
-      institution: null,
-      product: null,
+      name: account?.name ?? "",
+      institution: account?.institution ?? null,
+      product: account?.product ?? null,
       // Never preselected: a wrong one is easy to save by not looking.
-      currency: null,
-      aliases: [],
+      currency: account?.currency ?? null,
+      aliases: account?.aliases ?? [],
       hasOpeningBalance: false,
       opening_balance: "",
       opening_balance_date: "",
@@ -92,6 +100,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
   });
   const [formError, setFormError] = useState<string | null>(null);
   const create = useCreateAccount();
+  const update = useUpdateAccount();
 
   const { values } = form;
   const name = values.name.trim();
@@ -100,7 +109,10 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
   const bankPattern = bank?.products.find((each) => each.alias_pattern !== null)?.alias_pattern;
 
   const nameTaken = accounts.some(
-    (each) => each.is_active && each.name.trim().toLowerCase() === name.toLowerCase(),
+    (each) =>
+      each.is_active &&
+      each.id !== account?.id &&
+      each.name.trim().toLowerCase() === name.toLowerCase(),
   );
   const suggestion =
     product?.alias_pattern && name !== "" && values.currency !== null
@@ -109,6 +121,22 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
 
   function submit({ institution, product, currency, ...rest }: AccountValues) {
     setFormError(null);
+    // Per call, not on the hook: a panel already closed must not close the
+    // next one when its answer arrives.
+    const callbacks = {
+      onSuccess: onSaved,
+      onError: (error: Error) => {
+        const { byField, alert } = placeError(error, account ? EDITABLE : FIELDS, {
+          account_product_unknown: "product",
+        });
+        form.setErrors(byField);
+        setFormError(alert);
+      },
+    };
+    if (account) {
+      update.mutate({ id: account.id, name: rest.name, aliases: rest.aliases }, callbacks);
+      return;
+    }
     if (institution === null || product === null || currency === null) {
       return; // `validate` has already said so beside the field.
     }
@@ -126,18 +154,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           opening_balance_date: rest.opening_balance_date,
         }),
       },
-      // Per call, not on the hook: a panel already closed must not close the
-      // next one when its answer arrives.
-      {
-        onSuccess: onSaved,
-        onError: (error) => {
-          const { byField, alert } = placeError(error, FIELDS, {
-            account_product_unknown: "product",
-          });
-          form.setErrors(byField);
-          setFormError(alert);
-        },
-      },
+      callbacks,
     );
   }
 
@@ -167,6 +184,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           placeholder="Pick a bank"
           withAsterisk
           allowDeselect={false}
+          disabled={account !== null}
           data={institutions.map((each) => ({ value: each.institution, label: each.name }))}
           {...form.getInputProps("institution")}
           onChange={(value) => {
@@ -180,7 +198,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           placeholder={bank ? "Pick a product" : "Pick a bank first"}
           withAsterisk
           allowDeselect={false}
-          disabled={!bank}
+          disabled={account !== null || !bank}
           data={bank?.products.map((each) => each.name) ?? []}
           {...form.getInputProps("product")}
         />
@@ -190,7 +208,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           placeholder={bank ? "Pick a currency" : "Pick a bank first"}
           withAsterisk
           allowDeselect={false}
-          disabled={!bank}
+          disabled={account !== null || !bank}
           data={bank?.currencies ?? []}
           {...form.getInputProps("currency")}
         />
@@ -231,10 +249,12 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
             </Button>
           </Group>
         )}
-        <Switch
-          label="My statement does not start from the day the account was opened"
-          {...form.getInputProps("hasOpeningBalance", { type: "checkbox" })}
-        />
+        {account === null && (
+          <Switch
+            label="My statement does not start from the day the account was opened"
+            {...form.getInputProps("hasOpeningBalance", { type: "checkbox" })}
+          />
+        )}
         {values.hasOpeningBalance && (
           <>
             <NumberInput
@@ -258,8 +278,8 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           <Button variant="default" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" loading={create.isPending}>
-            Add account
+          <Button type="submit" loading={create.isPending || update.isPending}>
+            {account ? "Save" : "Add account"}
           </Button>
         </Group>
       </Stack>

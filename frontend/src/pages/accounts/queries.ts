@@ -42,3 +42,11 @@ export function useCreateAccount() {
     unwrap(api.POST("/api/v1/accounts", { body })),
   );
 }
+
+export function useUpdateAccount() {
+  return useAccountWrite(({ id, ...body }: Schemas["AccountUpdate"] & { id: string }) =>
+    unwrap(
+      api.PATCH("/api/v1/accounts/{account_id}", { params: { path: { account_id: id } }, body }),
+    ),
+  );
+}

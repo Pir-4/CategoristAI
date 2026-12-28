@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Alert,
   Button,
   Center,
@@ -6,6 +7,7 @@ import {
   EmptyState,
   Group,
   Loader,
+  Menu,
   Stack,
   Table,
   Title,
@@ -14,21 +16,30 @@ import { useState } from "react";
 import { AccountForm } from "./AccountForm";
 import { type Account, useAccounts, useInstitutions } from "./queries";
 
-/** `key` is new each time it opens, so a form never starts with the last one's values. */
-function usePanel() {
-  const [panel, setPanel] = useState({ opened: false, key: 0 });
+/**
+ * What a panel is about, kept while it slides away. `key` is new each time it
+ * opens, so a form never starts with the previous Account's values.
+ */
+interface Panel<T> {
+  opened: boolean;
+  key: number;
+  about: T;
+}
+
+function usePanel<T>(initial: T) {
+  const [panel, setPanel] = useState<Panel<T>>({ opened: false, key: 0, about: initial });
   return {
     ...panel,
-    open: () => setPanel(({ key }) => ({ opened: true, key: key + 1 })),
+    open: (about: T) => setPanel(({ key }) => ({ opened: true, key: key + 1, about })),
     close: () => setPanel((last) => ({ ...last, opened: false })),
   };
 }
 
-/** The User's Accounts: the list, and the panel that adds one. */
+/** The User's Accounts: the list, and the panels that add and edit. */
 export function AccountsPage() {
   const accounts = useAccounts();
   const institutions = useInstitutions();
-  const form = usePanel();
+  const form = usePanel<Account | null>(null);
 
   if (accounts.data === undefined) {
     return accounts.error ? (
@@ -56,7 +67,7 @@ export function AccountsPage() {
   const bankName = (account: Account) =>
     institutions.data?.find((each) => each.institution === account.institution)?.name ??
     account.institution;
-  const addButton = <Button onClick={form.open}>Add account</Button>;
+  const addButton = <Button onClick={() => form.open(null)}>Add account</Button>;
 
   return (
     <Stack>
@@ -84,6 +95,7 @@ export function AccountsPage() {
                 <Table.Th>Bank</Table.Th>
                 <Table.Th>Product</Table.Th>
                 <Table.Th>Currency</Table.Th>
+                <Table.Th aria-label="Actions" />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -93,6 +105,22 @@ export function AccountsPage() {
                   <Table.Td>{bankName(account)}</Table.Td>
                   <Table.Td>{account.product}</Table.Td>
                   <Table.Td>{account.currency}</Table.Td>
+                  <Table.Td ta="right">
+                    <Menu position="bottom-end">
+                      <Menu.Target>
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          aria-label={`Actions for ${account.name}`}
+                        >
+                          ⋯
+                        </ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item onClick={() => form.open(account)}>Edit</Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -104,13 +132,14 @@ export function AccountsPage() {
         opened={form.opened}
         onClose={form.close}
         position="right"
-        title="Add account"
+        title={form.about ? "Edit account" : "Add account"}
         // Light enough to keep reading the list beside the panel.
         overlayProps={{ backgroundOpacity: 0.15 }}
       >
         {institutions.data ? (
           <AccountForm
             key={form.key}
+            account={form.about}
             accounts={all}
             institutions={institutions.data}
             onSaved={form.close}
