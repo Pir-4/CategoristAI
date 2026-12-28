@@ -148,6 +148,7 @@
                 "type": "null"
               }
             ],
+            "description": "false closes the account: it takes no uploads, keeps its history, and is still recognised as the other end of a transfer. Refused while a draft is open. true reopens it.",
             "title": "Is Active"
           },
           "name": {
@@ -680,6 +681,8 @@
           "duplicate_identity_in_batch",
           "account_not_found",
           "account_product_unknown",
+          "account_closed",
+          "account_has_open_draft",
           "opening_balance_incomplete",
           "balance_currency_mismatch",
           "batch_not_found",

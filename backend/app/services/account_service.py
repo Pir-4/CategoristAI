@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import BankState, TransactionType, elapsed_ms
 from app.core.exceptions import (
+    AccountHasOpenDraftError,
     IncompleteOpeningBalanceError,
     UnknownAccountProductError,
 )
@@ -16,6 +17,7 @@ from app.models import Account, Transaction, User
 from app.schemas import AccountCreate, AccountUpdate
 from app.services.institution_parser import products_for
 from app.services.ownership import owned_account
+from app.services.upload_service import open_draft
 
 logger = structlog.get_logger(__name__)
 
@@ -142,13 +144,17 @@ async def update_account(
     account_id: UUID,
     data: AccountUpdate,
 ) -> Account:
-    """Apply a partial update. Raises AccountNotFoundError if there is none."""
+    """Apply a partial update. Raises AccountNotFoundError if there is none.
+
+    `is_active: false` closes the Account, refused while it has an open
+    Draft; `true` reopens it.
+    """
     started = time.perf_counter()
     payload = data.model_dump(exclude_none=True)
     changed_fields = sorted(payload)
     logger.info("account.update.started", fields=changed_fields)
 
-    account = await owned_account(session, user, account_id)
+    account = await owned_account(session, user, account_id, for_update=True)
 
     if not payload:
         # Nothing to apply - skip the commit and the refresh, and do not log
@@ -161,6 +167,11 @@ async def update_account(
         )
         return account
 
+    if payload.get("is_active") is False:
+        draft = await open_draft(session, account_id)
+        if draft is not None:
+            raise AccountHasOpenDraftError(batch_id=str(draft.id))
+
     for key, value in payload.items():
         setattr(account, key, value)
 
@@ -169,6 +180,7 @@ async def update_account(
     logger.info(
         "account.updated",
         fields=changed_fields,
+        is_active=account.is_active,
         duration_ms=elapsed_ms(started),
     )
     return account

@@ -86,6 +86,9 @@ class Account(BaseModel):
         DateTime(timezone=True), server_default=func.now()
     )
     is_active: Mapped[bool] = mapped_column(default=True)
+    """False once the owner has closed the Account (GLOSSARY: Account). It
+    then takes no uploads, but keeps its history and is still recognised as
+    the other end of an Internal Transfer."""
 
 
 class Category(BaseModel):

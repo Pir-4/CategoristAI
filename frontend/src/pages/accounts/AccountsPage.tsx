@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Alert,
+  Badge,
   Button,
   Center,
   Drawer,
@@ -9,12 +10,13 @@ import {
   Loader,
   Menu,
   Stack,
+  Switch,
   Table,
   Title,
 } from "@mantine/core";
 import { useState } from "react";
 import { AccountForm } from "./AccountForm";
-import { type Account, useAccounts, useInstitutions } from "./queries";
+import { type Account, useAccounts, useInstitutions, useUpdateAccount } from "./queries";
 
 /**
  * What a panel is about, kept while it slides away. `key` is new each time it
@@ -39,7 +41,17 @@ function usePanel<T>(initial: T) {
 export function AccountsPage() {
   const accounts = useAccounts();
   const institutions = useInstitutions();
+  const setActive = useUpdateAccount();
+  const [showClosed, setShowClosed] = useState(false);
   const form = usePanel<Account | null>(null);
+
+  // A refusal to close is about that attempt: the next action dismisses it.
+  function openForm(account: Account | null) {
+    if (setActive.isError) {
+      setActive.reset();
+    }
+    form.open(account);
+  }
 
   if (accounts.data === undefined) {
     return accounts.error ? (
@@ -64,17 +76,40 @@ export function AccountsPage() {
   }
 
   const all = accounts.data;
+  const shown = showClosed ? all : all.filter((account) => account.is_active);
   const bankName = (account: Account) =>
     institutions.data?.find((each) => each.institution === account.institution)?.name ??
     account.institution;
-  const addButton = <Button onClick={() => form.open(null)}>Add account</Button>;
+  const addButton = <Button onClick={() => openForm(null)}>Add account</Button>;
 
   return (
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Accounts</Title>
-        {all.length > 0 && addButton}
+        {all.length > 0 && (
+          <Group>
+            <Switch
+              label="Show closed"
+              checked={showClosed}
+              onChange={(event) => setShowClosed(event.currentTarget.checked)}
+            />
+            {addButton}
+          </Group>
+        )}
       </Group>
+
+      {setActive.error && (
+        <Alert
+          color="red"
+          title={`Could not ${setActive.variables?.is_active ? "reopen" : "close"} “${
+            all.find((account) => account.id === setActive.variables?.id)?.name ?? "the account"
+          }”`}
+          withCloseButton
+          onClose={() => setActive.reset()}
+        >
+          {setActive.error.message}
+        </Alert>
+      )}
 
       {all.length === 0 && (
         <EmptyState
@@ -85,7 +120,14 @@ export function AccountsPage() {
           <EmptyState.Actions>{addButton}</EmptyState.Actions>
         </EmptyState>
       )}
-      {all.length > 0 && (
+      {all.length > 0 && shown.length === 0 && (
+        <EmptyState
+          py="xl"
+          title="All your accounts are closed"
+          description="Turn on “Show closed” to look back at them or reopen one."
+        />
+      )}
+      {shown.length > 0 && (
         // A long name scrolls the table, never the page.
         <Table.ScrollContainer minWidth={0}>
           <Table verticalSpacing="sm">
@@ -99,9 +141,18 @@ export function AccountsPage() {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {all.map((account) => (
+              {shown.map((account) => (
                 <Table.Tr key={account.id}>
-                  <Table.Td>{account.name}</Table.Td>
+                  <Table.Td>
+                    <Group gap="xs">
+                      {account.name}
+                      {!account.is_active && (
+                        <Badge color="gray" variant="light" size="sm" miw="max-content">
+                          Closed
+                        </Badge>
+                      )}
+                    </Group>
+                  </Table.Td>
                   <Table.Td>{bankName(account)}</Table.Td>
                   <Table.Td>{account.product}</Table.Td>
                   <Table.Td>{account.currency}</Table.Td>
@@ -112,12 +163,20 @@ export function AccountsPage() {
                           variant="subtle"
                           color="gray"
                           aria-label={`Actions for ${account.name}`}
+                          loading={setActive.isPending && setActive.variables.id === account.id}
                         >
                           ⋯
                         </ActionIcon>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        <Menu.Item onClick={() => form.open(account)}>Edit</Menu.Item>
+                        <Menu.Item onClick={() => openForm(account)}>Edit</Menu.Item>
+                        <Menu.Item
+                          onClick={() =>
+                            setActive.mutate({ id: account.id, is_active: !account.is_active })
+                          }
+                        >
+                          {account.is_active ? "Close" : "Reopen"}
+                        </Menu.Item>
                       </Menu.Dropdown>
                     </Menu>
                   </Table.Td>

@@ -244,6 +244,32 @@ class UnknownAccountProductError(AppError):
     message = "This institution does not have a product by that name"
 
 
+class AccountClosedError(AppError):
+    """An upload to an Account its owner has closed.
+
+    409: reopening the Account makes the same request acceptable.
+    """
+
+    code = ErrorCode.ACCOUNT_CLOSED
+    http_status = 409
+    message = "This account is closed. Reopen it before uploading a statement."
+
+
+class AccountHasOpenDraftError(AppError):
+    """Closing an Account whose last upload is still a Draft.
+
+    The Draft would be stranded on an Account the owner no longer looks at.
+    The context names the Batch to go and deal with.
+    """
+
+    code = ErrorCode.ACCOUNT_HAS_OPEN_DRAFT
+    http_status = 409
+    message = (
+        "This account has an open draft. "
+        "Confirm or discard it before closing the account."
+    )
+
+
 class IncompleteOpeningBalanceError(AppError):
     """An opening figure without its date, or a date without its figure.
 

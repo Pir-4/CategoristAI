@@ -106,7 +106,14 @@ class AccountUpdate(BaseModel):
     aliases: list[Alias] | None = Field(
         default=None, title="Aliases", description=ALIASES_DESCRIPTION
     )
-    is_active: bool | None = None
+    is_active: bool | None = Field(
+        default=None,
+        description=(
+            "false closes the account: it takes no uploads, keeps its "
+            "history, and is still recognised as the other end of a "
+            "transfer. Refused while a draft is open. true reopens it."
+        ),
+    )
     # institution, currency and product are not editable: they are what
     # already-imported rows were read, filtered and chained against, so
     # changing one would make the account's existing history mean something

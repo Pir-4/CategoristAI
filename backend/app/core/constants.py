@@ -46,6 +46,8 @@ class ErrorCode(StrEnum):
     # --- accounts ---
     ACCOUNT_NOT_FOUND = auto()
     ACCOUNT_PRODUCT_UNKNOWN = auto()
+    ACCOUNT_CLOSED = auto()
+    ACCOUNT_HAS_OPEN_DRAFT = auto()
     OPENING_BALANCE_INCOMPLETE = auto()
 
     # --- balances ---

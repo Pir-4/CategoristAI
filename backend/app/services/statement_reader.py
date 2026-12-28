@@ -56,9 +56,11 @@ def _mark_internal_transfers(
 
     ADR-0004: both ends must be Accounts the owner tracks, whoever legally
     owns them, and the other end is recognised by one of its Aliases in the
-    merchant. The upload account itself is never the other end: money cannot
-    move from an account to itself, so its own alias in its own row - its
-    owner's name, say - is a person, not a pocket.
+    merchant. A closed Account still counts: an old statement must import
+    the same way after its other end was closed. The upload account itself is
+    never the other end: money cannot move from an account to itself, so its
+    own alias in its own row - its owner's name, say - is a person, not a
+    pocket.
 
     Decided here rather than by each institution's format, because the rule
     is about the owner's Accounts, not about any bank's export.

@@ -52,14 +52,24 @@ async def owned_accounts(session: AsyncSession, user: User) -> list[Account]:
 
 
 async def owned_account(
-    session: AsyncSession, user: User, account_id: UUID
+    session: AsyncSession,
+    user: User,
+    account_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> Account:
-    """One of this user's Accounts. Raises AccountNotFoundError."""
-    result = await session.execute(
-        select(Account).where(
-            Account.user_id == user.id, Account.id == account_id
-        )
+    """One of this user's Accounts. Raises AccountNotFoundError.
+
+    `for_update` locks the row until the caller commits. Closing and
+    uploading each check a state the other one changes, so each takes it
+    before checking: two of them at once cannot both pass.
+    """
+    query = select(Account).where(
+        Account.user_id == user.id, Account.id == account_id
     )
+    if for_update:
+        query = query.with_for_update()
+    result = await session.execute(query)
     account = result.scalar_one_or_none()
     logger.debug(
         "account.get", account_id=str(account_id), found=account is not None
