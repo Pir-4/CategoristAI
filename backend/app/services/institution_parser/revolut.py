@@ -257,7 +257,14 @@ SPEC = InstitutionSpec(
     currencies=(Currency.GBP, Currency.EUR, Currency.USD),
     # Spelled exactly as the export spells them: the product filter is a
     # literal comparison against the file's own column.
-    products=(Product("Current"), Product("Savings")),
+    products=(
+        # Named by a person (its owner, or a joint account's label), which
+        # nothing the owner types here predicts.
+        Product("Current"),
+        # A pocket goes by its currency and its name in the app, such as
+        # "GBP Savings".
+        Product("Savings", alias_pattern="{currency} {name}"),
+    ),
     formats=(RevolutAccountFormat, RevolutSavingFormat),
 )
 

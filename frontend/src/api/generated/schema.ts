@@ -864,6 +864,11 @@ export interface components {
         /** ProductResponse */
         ProductResponse: {
             /**
+             * Alias Pattern
+             * @description How this bank's statements usually name an account of this product, with `{currency}` and `{name}` to fill in; null where it has no convention. A suggestion to accept, not a fact.
+             */
+            alias_pattern: string | null;
+            /**
              * Name
              * @description What to send as an account's `product`.
              */

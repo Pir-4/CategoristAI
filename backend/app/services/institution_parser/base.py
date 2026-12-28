@@ -52,6 +52,12 @@ class Product:
     name: str
     """Spelled exactly as the export spells it: rows are filtered by it."""
 
+    alias_pattern: str | None = None
+    """How this bank's other statements usually name an Account of this
+    Product, with `{currency}` and `{name}` to fill in; None where there is
+    no convention. Only ever a suggestion for the owner to accept: a wrong
+    Alias silently makes somebody else's transfer internal."""
+
 
 class StatementFormat(ABC):
     """One export layout of one institution: how its rows are routed and read.

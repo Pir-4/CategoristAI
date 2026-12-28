@@ -31,7 +31,11 @@ which `GET /institutions` offers to the UI. All three read one registry.
    - `currencies` — what the form offers. Creation accepts any `Currency`, so a
      bank that lacks one of them needs that check added with it;
    - `products` — each `name` spelled exactly as the export's own column
-     spells it;
+     spells it, and its `alias_pattern`: how the bank's *other* statements name
+     an Account of that Product, with `{currency}` and `{name}` to fill in
+     (`"{currency} {name}"` for a Revolut pocket). Leave it out unless real
+     statements show a convention: a wrong Alias silently makes somebody
+     else's transfer internal;
    - `formats` — its `StatementFormat`s, tried in order.
 
    For a new format of a known bank: add it to that bank's `formats`.

@@ -1,6 +1,17 @@
-import { Alert, Button, Group, NumberInput, Select, Stack, Switch, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  NumberInput,
+  Select,
+  Stack,
+  Switch,
+  TagsInput,
+  Text,
+  TextInput,
+} from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Schemas } from "../../api";
 import { placeError } from "../formErrors";
 import { type Account, type Institution, useCreateAccount } from "./queries";
@@ -12,6 +23,7 @@ interface AccountValues {
   institution: Institution["institution"] | null;
   product: string | null;
   currency: Currency | null;
+  aliases: string[];
   hasOpeningBalance: boolean;
   opening_balance: number | string;
   opening_balance_date: string;
@@ -19,6 +31,7 @@ interface AccountValues {
 
 const FIELDS = [
   "name",
+  "aliases",
   "institution",
   "product",
   "currency",
@@ -27,6 +40,21 @@ const FIELDS = [
 ] as const;
 
 const FIXED = "Cannot be changed later.";
+
+/** A bank's `alias_pattern`, filled in. */
+function fillPattern(pattern: string, currency: string, name: string): string {
+  // Functions, so that a `$&` in a name stays what the User typed.
+  return pattern.replace("{currency}", () => currency).replace("{name}", () => name);
+}
+
+/** One line of a field's description. A span: the description is a `<p>`, which holds no list. */
+function Example({ children }: { children: ReactNode }) {
+  return (
+    <Text span inherit display="block" my={4}>
+      • {children}
+    </Text>
+  );
+}
 
 interface AccountFormProps {
   accounts: Account[];
@@ -44,6 +72,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
       product: null,
       // Never preselected: a wrong one is easy to save by not looking.
       currency: null,
+      aliases: [],
       hasOpeningBalance: false,
       opening_balance: "",
       opening_balance_date: "",
@@ -67,10 +96,16 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
   const { values } = form;
   const name = values.name.trim();
   const bank = institutions.find((each) => each.institution === values.institution);
+  const product = bank?.products.find((each) => each.name === values.product);
+  const bankPattern = bank?.products.find((each) => each.alias_pattern !== null)?.alias_pattern;
 
   const nameTaken = accounts.some(
     (each) => each.is_active && each.name.trim().toLowerCase() === name.toLowerCase(),
   );
+  const suggestion =
+    product?.alias_pattern && name !== "" && values.currency !== null
+      ? fillPattern(product.alias_pattern, values.currency, name)
+      : null;
 
   function submit({ institution, product, currency, ...rest }: AccountValues) {
     setFormError(null);
@@ -80,6 +115,7 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
     create.mutate(
       {
         name: rest.name,
+        aliases: rest.aliases,
         institution,
         product,
         currency,
@@ -158,6 +194,43 @@ export function AccountForm({ accounts, institutions, onSaved, onCancel }: Accou
           data={bank?.currencies ?? []}
           {...form.getInputProps("currency")}
         />
+        <TagsInput
+          label="Aliases"
+          description={
+            <>
+              How statements of your other accounts name this one. A transfer that mentions an alias
+              counts as moving your own money, not as spending. Press Enter after each. Optional.
+              {bank && bankPattern && (
+                <Example>
+                  A pocket: its name in the app, written the way {bank.name} does, such as “
+                  {fillPattern(bankPattern, "GBP", "Savings")}”.
+                </Example>
+              )}
+              <Example>
+                A personal account: its owner’s name as the bank has it, such as “Alex Example”.
+              </Example>
+              <Example>
+                A joint account: copy its label from a statement that shows a transfer to it.
+              </Example>
+              An alias affects later uploads only: add it before you upload a statement.
+            </>
+          }
+          // Enter ends an alias, a comma does not: a bank's label may hold one.
+          splitChars={[]}
+          {...form.getInputProps("aliases")}
+        />
+        {suggestion && !values.aliases.includes(suggestion) && (
+          <Group gap="xs">
+            <Text size="sm">{bank?.name} probably calls it</Text>
+            <Button
+              size="compact-sm"
+              variant="light"
+              onClick={() => form.setFieldValue("aliases", [...values.aliases, suggestion])}
+            >
+              Add “{suggestion}”
+            </Button>
+          </Group>
+        )}
         <Switch
           label="My statement does not start from the day the account was opened"
           {...form.getInputProps("hasOpeningBalance", { type: "checkbox" })}

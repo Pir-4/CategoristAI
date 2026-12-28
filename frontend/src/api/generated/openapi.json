@@ -827,6 +827,18 @@
       },
       "ProductResponse": {
         "properties": {
+          "alias_pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How this bank's statements usually name an account of this product, with `{currency}` and `{name}` to fill in; null where it has no convention. A suggestion to accept, not a fact.",
+            "title": "Alias Pattern"
+          },
           "name": {
             "description": "What to send as an account's `product`.",
             "title": "Name",
@@ -834,7 +846,8 @@
           }
         },
         "required": [
-          "name"
+          "name",
+          "alias_pattern"
         ],
         "title": "ProductResponse",
         "type": "object"
