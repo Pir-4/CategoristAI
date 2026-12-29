@@ -13,8 +13,8 @@ export function OutsideButton({ name: { name, is_outside } }: { name: TransferNa
   return (
     <Button
       size="compact-sm"
-      variant="subtle"
-      color="gray"
+      variant="light"
+      color={is_outside ? "gray" : "red"}
       miw="max-content"
       aria-label={is_outside ? text.takeBackName(name) : text.notMineName(name)}
       loading={mark.isPending}
