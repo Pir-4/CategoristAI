@@ -132,7 +132,8 @@ class BatchResponse(BaseModel):
         default=None,
         description=(
             "What the statement covers, taken from the rows this batch "
-            "added. Absent when it added none: every row was already known."
+            "added or updated. Absent when there are none: every row was "
+            "already known."
         ),
     )
     balance: DraftBalance
@@ -172,6 +173,20 @@ class BatchTransactionResponse(TransactionResponse):
             "Absent for a row imported before positions were kept."
         ),
     )
+    was_pending: bool = Field(
+        default=False,
+        description=(
+            "The account already held this payment as pending: the batch "
+            "does not add it but says what became of it. In a draft the row "
+            "is shown as confirming will leave it."
+        ),
+    )
+
+    @classmethod
+    def of(cls, row) -> BatchTransactionResponse:
+        """Build from a `BatchRow`."""
+        response = cls.model_validate(row.transaction)
+        return response.model_copy(update={"was_pending": row.was_pending})
 
 
 class UploadResult(UploadReport):

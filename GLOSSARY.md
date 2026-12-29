@@ -86,7 +86,9 @@ by hand.
 
 **Bank State**:
 What the money actually did, according to the bank: settled, pending, or reverted. A
-reverted Transaction never moved money and is excluded from every Balance.
+reverted Transaction never moved money and is excluded from every Balance. Pending is the
+only state that changes: once the Upload Batch of a later statement that settles or reverts
+the payment is confirmed, the same Transaction takes the new state.
 _Avoid_: status (for this meaning)
 
 **Status**:

@@ -534,7 +534,7 @@ export interface paths {
         };
         /**
          * Get Batch Transactions
-         * @description The rows this batch added, in the order of its file.
+         * @description The rows this batch added or updated, in the order of its file.
          */
         get: operations["get_batch_transactions_api_v1_uploads__batch_id__transactions_get"];
         put?: never;
@@ -871,7 +871,7 @@ export interface components {
             created_at: string;
             /** Filename */
             filename?: string | null;
-            /** @description What the statement covers, taken from the rows this batch added. Absent when it added none: every row was already known. */
+            /** @description What the statement covers, taken from the rows this batch added or updated. Absent when there are none: every row was already known. */
             period?: components["schemas"]["BatchPeriod"] | null;
             /** @description What the upload reported about the file's rows. Absent for a batch uploaded before reports were kept. */
             report?: components["schemas"]["UploadReport"] | null;
@@ -935,6 +935,12 @@ export interface components {
             start_date: string;
             status: components["schemas"]["TransactionStatus"];
             transaction_type: components["schemas"]["TransactionType"];
+            /**
+             * Was Pending
+             * @description The account already held this payment as pending: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.
+             * @default false
+             */
+            was_pending: boolean;
         };
         /** Body_upload_batch_api_v1_uploads_post */
         Body_upload_batch_api_v1_uploads_post: {
@@ -1539,6 +1545,11 @@ export interface components {
              * @default 0
              */
             total_rows: number;
+            /**
+             * Updated
+             * @default 0
+             */
+            updated: number;
         };
         /**
          * UploadIssue

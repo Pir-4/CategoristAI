@@ -3,6 +3,7 @@ from .token import RefreshToken
 from .transaction import (
     TRANSACTION_IDENTITY,
     Account,
+    BankUpdate,
     Category,
     Reconciliation,
     ReimbursedPurchase,
@@ -20,6 +21,7 @@ __all__ = [
     "Transaction",
     "Account",
     "UploadBatch",
+    "BankUpdate",
     "Reconciliation",
     "Reimbursement",
     "ReimbursedPurchase",

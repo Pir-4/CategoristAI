@@ -20,7 +20,7 @@ from uuid import UUID
 
 import structlog
 from fastapi import UploadFile
-from sqlalchemy import CursorResult, delete, select
+from sqlalchemy import CursorResult, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,7 @@ from app.core.exceptions import (
 )
 from app.models import (
     Account,
+    BankUpdate,
     Reconciliation,
     Transaction,
     UploadBatch,
@@ -40,6 +41,11 @@ from app.models import (
 from app.schemas.upload import UploadCounters, UploadIssue, UploadReport
 from app.services.balance_calculator import ChainReading, read_chain
 from app.services.balance_service import transactions_including_batch
+from app.services.bank_updates import (
+    apply_updates,
+    updates_of,
+    with_updates,
+)
 from app.services.csv_service import read_upload
 from app.services.ownership import (
     owned_account,
@@ -69,9 +75,9 @@ class BatchView:
 
     @property
     def period(self) -> tuple[date, date] | None:
-        """The first and last day of the batch's own rows - the day each was
-        completed, which is the one a Balance counts it on. None when the
-        batch added no rows."""
+        """The first and last day of the rows the batch adds or updates - the
+        day each was completed, which is the one a Balance counts it on. None
+        when there are none."""
         days = [
             transaction.completed_date.date()
             for transaction in self.reading.chain
@@ -98,6 +104,15 @@ class UploadDraft:
     the owner is meant to look at before confirming."""
 
 
+@dataclass(frozen=True, slots=True)
+class BatchRow:
+    """One row of a batch, as the batch leaves it."""
+
+    transaction: Transaction
+    was_pending: bool
+    """The account held it before: the batch says what became of it."""
+
+
 def _cap(issues: list[UploadIssue]) -> list[UploadIssue]:
     """Bound the report: a fully broken file would otherwise be stored whole
     beside its batch, and sent back on every read."""
@@ -117,6 +132,7 @@ def _build_report(statement: Statement, saved: SaveReport) -> UploadReport:
             total_rows=statement.total_rows,
             parsed=len(statement.parsed),
             saved=len(saved.saved),
+            updated=saved.updated,
             duplicates=len(saved.duplicates),
             skipped=len(statement.skipped),
             foreign_product=len(statement.foreign_product),
@@ -272,30 +288,43 @@ async def read_batch(
 
 async def read_batch_transactions(
     session: AsyncSession, user: User, batch_id: UUID
-) -> list[Transaction]:
-    """A batch's own rows, in the order its file lists them - the order the
-    owner reads the statement in, not the Balance Chain's.
+) -> list[BatchRow]:
+    """The rows a batch adds or updates, in the order its file lists them -
+    the order the owner reads the statement in, not the Balance Chain's.
 
     Rows from before positions were kept have none. They go by when each was
     started, which is how the bank sorts an account's export.
     """
     batch = await owned_batch(session, user, batch_id)
+    updates = await updates_of(session, batch.id)
     result = await session.execute(
-        owned_transactions(user)
-        .where(Transaction.batch_id == batch.id)
-        .order_by(
-            Transaction.statement_position.nulls_last(),
-            Transaction.start_date,
-            Transaction.id,
+        owned_transactions(user).where(
+            or_(
+                Transaction.batch_id == batch.id,
+                Transaction.id.in_(updates.keys()),
+            )
         )
     )
-    transactions = list(result.scalars().all())
+    # Sorted here and not by the query: while the batch is a Draft, the place
+    # an updated row has in this file is not on the stored one yet.
+    transactions = sorted(
+        await with_updates(session, batch.id, result.scalars()),
+        key=lambda each: (
+            each.statement_position is None,
+            each.statement_position or 0,
+            each.start_date,
+            each.id,
+        ),
+    )
     logger.debug(
         "transactions.listed",
         batch_id=str(batch_id),
         count=len(transactions),
     )
-    return transactions
+    return [
+        BatchRow(transaction=each, was_pending=each.id in updates)
+        for each in transactions
+    ]
 
 
 def _require_draft(batch: UploadBatch) -> None:
@@ -337,6 +366,7 @@ async def confirm_draft(
         batch_id=batch.id,
         **asdict(view.reading.reconcile(reported_available)),
     )
+    updated = await apply_updates(session, batch)
     batch.status = BatchStatus.CONFIRMED
     batch.confirmed_at = datetime.now(UTC)
     session.add(reconciliation)
@@ -351,6 +381,7 @@ async def confirm_draft(
         batch_id=str(batch.id),
         account_id=str(account.id),
         reconciliation_id=str(reconciliation.id),
+        updated=updated,
         computed_booked=str(reconciliation.computed_booked),
         reported_booked=(
             str(reconciliation.reported_booked)
@@ -373,7 +404,8 @@ async def confirm_draft(
 async def discard_draft(
     session: AsyncSession, user: User, batch_id: UUID
 ) -> int:
-    """Throw a Draft away, rows and all. Returns how many rows went.
+    """Throw a Draft away, rows and all. Returns how many rows went. A
+    payment it would have updated stays pending, as it was.
 
     Only ever explicit: a draft may hold an hour of manual corrections, so
     nothing expires it on a timer.
@@ -383,6 +415,9 @@ async def discard_draft(
     batch = await owned_batch(session, user, batch_id, for_update=True)
     _require_draft(batch)
 
+    await session.execute(
+        delete(BankUpdate).where(BankUpdate.batch_id == batch.id)
+    )
     # DML returns a CursorResult at runtime; AsyncSession.execute is typed
     # as the generic Result, which has no rowcount.
     result = cast(

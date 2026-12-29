@@ -14,7 +14,7 @@ interface BatchRowsProps {
   currency: Account["currency"];
 }
 
-/** The Batch's own Transactions, in the order of the file they came in. */
+/** The Transactions the Batch adds or updates, in the order of its file. */
 export function BatchRows({ batch, currency }: BatchRowsProps) {
   const { batchRows: text } = useMessages();
   const rows = useBatchRows(batch.batch_id);
@@ -87,6 +87,11 @@ function Row({ row, currency }: { row: BatchRow; currency: Account["currency"] }
           {row.bank_state !== "settled" && (
             <Badge size="sm" variant="light" color="gray" miw="max-content">
               {bankStates[row.bank_state]}
+            </Badge>
+          )}
+          {row.was_pending && (
+            <Badge size="sm" variant="light" miw="max-content">
+              {text.wasPending}
             </Badge>
           )}
         </Group>

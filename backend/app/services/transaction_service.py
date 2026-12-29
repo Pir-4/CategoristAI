@@ -25,6 +25,7 @@ from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
 from app.services import reimbursement_service
+from app.services.bank_updates import bank_update
 from app.services.category_service import usable_category
 from app.services.institution_parser import ParsedTransaction
 from app.services.ownership import (
@@ -59,6 +60,9 @@ def _sqlstate(ex: IntegrityError) -> str | None:
 @dataclass(slots=True)
 class SaveReport:
     saved: list[Transaction] = field(default_factory=list)
+    updated: int = 0
+    """How many payments stored as pending the statement moves on."""
+
     duplicates: list[UploadIssue] = field(default_factory=list)
 
 
@@ -262,7 +266,8 @@ async def save_transactions(
     parsed: list[ParsedTransaction],
     batch: UploadBatch,
 ) -> SaveReport:
-    """Add the parsed rows to a batch, skipping ones already stored.
+    """Add the parsed rows to a batch, skipping ones already stored. What
+    they say of a payment stored as pending is kept beside the batch.
 
     Flushed, not committed: the batch and its rows are one unit, and the
     Draft lifecycle that owns the batch decides when that unit is committed.
@@ -277,6 +282,7 @@ async def save_transactions(
     split = await split_duplicates(session, parsed)
     report = SaveReport(
         saved=[item.transaction for item in split.new],
+        updated=len(split.updates),
         duplicates=[
             UploadIssue(
                 row_number=item.row.number,
@@ -291,6 +297,10 @@ async def save_transactions(
         transaction.batch_id = batch.id
 
     session.add_all(report.saved)
+    session.add_all(
+        bank_update(batch, transaction_id, item.transaction)
+        for transaction_id, item in split.updates.items()
+    )
     try:
         await session.flush()
     except SQLAlchemyError as ex:
@@ -303,6 +313,7 @@ async def save_transactions(
     logger.info(
         "transactions.saved",
         saved=len(report.saved),
+        updated=report.updated,
         duplicates=len(report.duplicates),
         batch_id=str(batch.id),
         user_id=str(user.id),

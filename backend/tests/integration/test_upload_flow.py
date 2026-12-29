@@ -83,6 +83,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
         "total_rows": len(ACCOUNT_CASES),
         "parsed": expected["parsed"],
         "saved": expected["parsed"],
+        "updated": 0,
         "duplicates": 0,
         "skipped": expected["skipped"],
         "foreign_product": expected["foreign_product"],

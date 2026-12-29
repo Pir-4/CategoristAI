@@ -558,7 +558,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the statement covers, taken from the rows this batch added. Absent when it added none: every row was already known."
+            "description": "What the statement covers, taken from the rows this batch added or updated. Absent when there are none: every row was already known."
           },
           "report": {
             "anyOf": [
@@ -711,6 +711,12 @@
           },
           "transaction_type": {
             "$ref": "#/components/schemas/TransactionType"
+          },
+          "was_pending": {
+            "default": false,
+            "description": "The account already held this payment as pending: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.",
+            "title": "Was Pending",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2066,6 +2072,11 @@
           "total_rows": {
             "default": 0,
             "title": "Total Rows",
+            "type": "integer"
+          },
+          "updated": {
+            "default": 0,
+            "title": "Updated",
             "type": "integer"
           }
         },
@@ -4158,7 +4169,7 @@
     },
     "/api/v1/uploads/{batch_id}/transactions": {
       "get": {
-        "description": "The rows this batch added, in the order of its file.",
+        "description": "The rows this batch added or updated, in the order of its file.",
         "operationId": "get_batch_transactions_api_v1_uploads__batch_id__transactions_get",
         "parameters": [
           {

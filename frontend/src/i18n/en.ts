@@ -246,6 +246,7 @@ export const en = {
     unavailable:
       "The details are not available: this statement was uploaded before the app kept them.",
     added: "Added",
+    updated: "Updated",
     known: "Already known",
     skipped: "Left out",
     otherProduct: "Another product",
@@ -253,6 +254,8 @@ export const en = {
     total: (count: string) => `Rows in the file: ${count}.`,
     otherProductWhy:
       "Those of another product, such as savings exported in the same file, do not belong to this account: they are counted, not listed.",
+    updatedWhy:
+      "Updated are the payments that were pending: the bank has booked or cancelled them since.",
     cut: (count: string) => `Only the first ${count} are listed.`,
     place: (row: number, line: number) => `Row ${row} (line ${line}):`,
     numbering:
@@ -271,6 +274,7 @@ export const en = {
     type: "Type",
     amount: "Amount",
     fee: (amount: string) => `fee ${amount}`,
+    wasPending: "Was pending",
   },
 
   transactionTypes: {

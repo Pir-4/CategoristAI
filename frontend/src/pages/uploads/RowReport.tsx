@@ -33,8 +33,9 @@ export function RowReport({ report }: { report: Report | null }) {
   return (
     <Stack gap="sm">
       <Title order={3}>{text.title}</Title>
-      <SimpleGrid cols={{ base: 2, xs: 5 }} spacing="sm">
+      <SimpleGrid cols={{ base: 2, xs: 3, sm: 6 }} spacing="sm">
         <Figure label={text.added} value={format.count(counters.saved)} />
+        <Figure label={text.updated} value={format.count(counters.updated)} />
         <Figure label={text.known} value={format.count(counters.duplicates)} />
         <Figure label={text.skipped} value={format.count(counters.skipped)} />
         <Figure label={text.otherProduct} value={format.count(counters.foreign_product)} />
@@ -46,6 +47,7 @@ export function RowReport({ report }: { report: Report | null }) {
       </SimpleGrid>
       <Text size="sm" c="dimmed">
         {text.total(format.count(counters.total_rows))}
+        {counters.updated > 0 && ` ${text.updatedWhy}`}
         {counters.foreign_product > 0 && ` ${text.otherProductWhy}`}
       </Text>
       {groups.length > 0 && (

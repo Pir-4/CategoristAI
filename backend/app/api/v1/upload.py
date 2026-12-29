@@ -78,12 +78,10 @@ async def get_batch_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[BatchTransactionResponse]:
-    """The rows this batch added, in the order of its file."""
+    """The rows this batch added or updated, in the order of its file."""
     structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
-    transactions = await upload_service.read_batch_transactions(
-        session, user, batch_id
-    )
-    return [BatchTransactionResponse.model_validate(t) for t in transactions]
+    rows = await upload_service.read_batch_transactions(session, user, batch_id)
+    return [BatchTransactionResponse.of(row) for row in rows]
 
 
 @router.post("/{batch_id}/confirm")

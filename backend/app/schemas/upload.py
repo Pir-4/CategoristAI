@@ -25,6 +25,10 @@ class UploadCounters(BaseModel):
     total_rows: int = 0
     parsed: int = 0
     saved: int = 0
+    updated: int = 0
+    """Payments the Account held as pending that this statement settles or
+    reverts, once the batch is confirmed. Not among `duplicates`."""
+
     duplicates: int = 0
     skipped: int = 0
     """Rows of this account that were deliberately left out, such as a

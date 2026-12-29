@@ -249,7 +249,8 @@ class Transaction(BaseModel):
     batch_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("upload_batches.id"), nullable=True
     )
-    """The upload this row arrived in, or NULL when it was not uploaded.
+    """The upload this row arrived in, or NULL when it was not uploaded. For
+    a payment that was pending, the one that said what became of it.
 
     Whether the row is confirmed is read from that batch's status rather than
     copied here: one fact, one place. The Opening Balance is entered by hand
@@ -329,6 +330,33 @@ class Transaction(BaseModel):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    raw_data: Mapped[dict] = mapped_column(JSON)
+
+
+class BankUpdate(BaseModel):
+    """What a later statement says became of a pending payment.
+
+    A row of an Upload Batch's file about a Transaction that was stored
+    before it. Held beside the Batch while it is a Draft, applied to the
+    Transaction when it is confirmed, and kept: it is how the Batch tells the
+    rows it updated from the ones it added.
+    """
+
+    __tablename__ = "bank_updates"
+
+    # A file names a Transaction once: that is what the identity means.
+    batch_id: Mapped[UUID] = mapped_column(
+        ForeignKey("upload_batches.id"), primary_key=True
+    )
+    transaction_id: Mapped[UUID] = mapped_column(
+        ForeignKey("transactions.id"), primary_key=True
+    )
+
+    # Each means what the Transaction's column of the same name does.
+    statement_position: Mapped[int | None] = mapped_column()
+    bank_state: Mapped[BankState] = mapped_column(StrEnumType(BankState, 20))
+    completed_date: Mapped[datetime] = mapped_column(DateTime(timezone=False))
+    reported_balance: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     raw_data: Mapped[dict] = mapped_column(JSON)
 
 
