@@ -144,7 +144,9 @@ _Avoid_: virtual transaction, virtual expense, split line
 A name under which other statements refer to an Account, such as the label a transfer
 into it carries, or the person a joint account's export names as the sender. It is how
 the other end of an Internal Transfer is recognised. An Account has as many as its bank
-uses for it, or none. How a bank spells them is that bank's own convention.
+uses for it, or none. How a bank spells them is that bank's own convention. An Alias
+holds for every Transaction whenever it was imported, so it does not matter whether the
+Account or the statement naming it came first.
 _Avoid_: institution account name, bank name (for this meaning)
 
 ### Ingestion
