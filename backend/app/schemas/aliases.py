@@ -110,3 +110,26 @@ class TransferNameResponse(BaseModel):
     can_be_alias: bool = Field(
         description="False for one too short or too long to be an alias."
     )
+    is_outside: bool = Field(
+        description=(
+            "Whether you said it is not one of your accounts. Then it need "
+            "not be offered as an alias; it still can be one."
+        )
+    )
+
+
+class OutsideNameUpdate(BaseModel):
+    """What you say about one name. It changes no transfer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(
+        max_length=150,
+        description="The whole name, as the list of names spells it.",
+    )
+    is_outside: bool = Field(
+        description=(
+            "True: not one of your accounts, do not offer it as an alias in "
+            "any statement. False takes that back."
+        )
+    )

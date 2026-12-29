@@ -11,6 +11,7 @@ from app.schemas.aliases import (
     AliasNameCount,
     AliasPreviewRequest,
     AliasPreviewResponse,
+    OutsideNameUpdate,
     TransferNameResponse,
 )
 from app.schemas.auth import LoginRequest, TokenResponse
@@ -69,6 +70,7 @@ __all__ = [
     "AliasPreviewRequest",
     "AliasPreviewResponse",
     "TransferNameResponse",
+    "OutsideNameUpdate",
     "InstitutionResponse",
     "ProductResponse",
     "UploadResult",

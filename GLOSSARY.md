@@ -152,6 +152,13 @@ holds for every Transaction whenever it was imported, so it does not matter whet
 Account or the statement naming it came first.
 _Avoid_: institution account name, bank name (for this meaning)
 
+**Outside Name**:
+A name transfers carry that the User has said is not one of their Accounts: a friend, a
+company, a pocket they do not track. It is no longer offered as an Alias, in any
+statement, until the User takes the word back or gives that very name to an Account. It
+says nothing about the money: those transfers are external with or without it.
+_Avoid_: ignored name, hidden name, blocked name
+
 ### Ingestion
 
 **Upload Batch**:

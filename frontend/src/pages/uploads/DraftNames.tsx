@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { ErrorText, useFormat, useMessages } from "../../i18n";
 import { AliasEffect } from "../accounts/AliasEffect";
+import { OutsideButton } from "../accounts/OutsideButton";
 import {
   type Account,
   type TransferName,
@@ -51,7 +52,7 @@ export function DraftNames({ batch, accounts }: DraftNamesProps) {
   return (
     <Stack gap="sm">
       <Title order={3}>{text.title}</Title>
-      <Text>{text.why}</Text>
+      {names.data.some((each) => !each.is_outside) && <Text>{text.why}</Text>}
       {others.length === 0 && (
         <Alert color="blue" title={text.noOther}>
           {text.noOtherWhy}{" "}
@@ -96,10 +97,10 @@ interface NameRowProps {
   onPick: (accountId: string | null) => void;
 }
 
-function NameRow({ name: { name, transfers, can_be_alias }, ...props }: NameRowProps) {
+function NameRow({ name: each, accounts, accountId, onPick }: NameRowProps) {
   const { transferNames: text } = useMessages();
   const format = useFormat();
-  const { accounts, accountId, onPick } = props;
+  const { name, transfers, can_be_alias } = each;
   // Two Accounts may share a name, so what each is stands beside it. The
   // closed ones come last: old statements still name them.
   const choices = [
@@ -118,6 +119,7 @@ function NameRow({ name: { name, transfers, can_be_alias }, ...props }: NameRowP
         </Text>
         {!can_be_alias && <Text size="sm">{text.notAnAlias}</Text>}
       </div>
+      <OutsideButton name={each} />
       {can_be_alias && accounts.length > 0 && (
         <Select
           w={{ base: "100%", xs: 300 }}

@@ -150,7 +150,7 @@ export const en = {
   /** The names external transfers carry, to pick aliases from. */
   transferNames: {
     title: "Names in the transfers",
-    why: "These transfers count as money leaving your accounts or coming into them. If a name is another account of yours, pick that account: transfers naming it will count as between your accounts, in every statement. Leave the rest as they are: you can confirm the statement without this.",
+    why: "These transfers count as money leaving your accounts or coming into them. If a name is another account of yours, pick that account: transfers naming it will count as between your accounts, in every statement. If it is not, press “Not my account” and it will not be offered again. You can confirm the statement without any of this.",
     loadFailed: "Could not load the names in the transfers",
     transfers: (count: string) => `Transfers: ${count}`,
     accountFor: (name: string) => `Your account called “${name}”`,
@@ -164,6 +164,15 @@ export const en = {
     toAccounts: "Go to accounts",
     add: "Add alias",
     addFailed: "The alias was not added",
+    notMine: "Not my account",
+    notMineName: (name: string) => `“${name}” is not my account`,
+    takeBack: "Offer again",
+    takeBackName: (name: string) => `Offer “${name}” again`,
+    markFailed: "The name was not changed",
+    outside: (count: string) => `Not my accounts: ${count}`,
+    outsideWhy:
+      "You said these names are not your accounts, so they are not offered. Their transfers count as before.",
+    hideOutside: "Hide names that are not my accounts",
     showMore: (count: string) => `Show more: ${count}`,
     showFewer: "Show fewer",
   },

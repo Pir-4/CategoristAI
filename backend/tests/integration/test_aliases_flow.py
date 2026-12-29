@@ -697,3 +697,101 @@ async def test_each_name_says_whether_it_is_filed_a_pocket_and_usable(
     # 4. And the longest one that can be an alias is accepted as one.
     await _create(client, "Savings", [hundred])
     assert hundred not in await _names(client)
+
+
+async def _mark(client: AsyncClient, name: str, *, is_outside: bool) -> None:
+    response = await client.put(
+        "/accounts/aliases/names",
+        json={"name": name, "is_outside": is_outside},
+    )
+    assert response.status_code == 204, response.text
+
+
+async def _outside(client: AsyncClient, batch_id: str | None = None) -> set:
+    names = await _names(client, batch_id)
+    return {name for name, each in names.items() if each["is_outside"]}
+
+
+async def test_a_name_marked_outside_stays_marked_until_taken_back(
+    client: AsyncClient, register_user
+):
+    """Protects the owner's word that a name is not an Account of theirs: it
+    holds for every statement, one uploaded later included, moves no transfer,
+    and is nobody else's. The names stay listed, or it could not be taken back.
+    """
+    # 1. Given another User with the same names, and a statement of mine.
+    other: RegisteredUser = await register_user()
+    client.headers.update(other.headers)
+    theirs = await _create(client, "Current", [])
+    await _upload(client, theirs, golden_file(HOUSEHOLD, "personal.csv"))
+    await _mark(client, "Sam Example", is_outside=True)
+    me: RegisteredUser = await register_user()
+    client.headers.update(me.headers)
+    personal = await _create(client, "Current", [])
+    joint = await _create(client, "Current", [])
+    await _upload(client, personal, golden_file(HOUSEHOLD, "personal.csv"))
+    before = await _transactions(client)
+    offered = set(await _names(client))
+    assert await _outside(client) == set()
+
+    # 2. When I mark two, one of them twice, then they are marked, still
+    #    listed, and no transfer has changed.
+    for name in ("Sam Example", "GBP Savings", "GBP Savings"):
+        await _mark(client, name, is_outside=True)
+    assert await _outside(client) == {"Sam Example", "GBP Savings"}
+    assert set(await _names(client)) == offered
+    assert await _transactions(client) == before
+
+    # 3. When a later statement carries one, it is marked there already.
+    await _upload(client, joint, golden_file(HOUSEHOLD, "joint.csv"))
+    [draft] = {
+        t["batch_id"]
+        for t in await _transactions(client)
+        if t["account_id"] == joint
+    }
+    assert await _outside(client, draft) == {"Sam Example"}
+
+    # 4. When I take one back, twice, only that one is offered again.
+    for _ in range(2):
+        await _mark(client, "Sam Example", is_outside=False)
+    assert await _outside(client) == {"GBP Savings"}
+
+    # 5. And the other User's word still stands.
+    client.headers.update(other.headers)
+    assert await _outside(client) == {"Sam Example"}
+
+
+@pytest.mark.parametrize("write", ["edit", "create"])
+async def test_giving_an_outside_name_to_an_account_forgets_the_mark(
+    auth_client: AsyncClient, write: str
+):
+    """Protects what an Alias does to the owner's word: giving that very name
+    to an Account takes it back, so removing the Alias offers the name again.
+    A name the Alias merely catches keeps its mark, and so does one the
+    Account had before: in its own statement it is somebody else.
+    """
+    # 1. Given names marked outside, one of them an Alias of the Account whose
+    #    own statement carries it.
+    joint = await _create(auth_client, "Current", ["Sam Example"])
+    personal = await _create(auth_client, "Current", [])
+    pocket = await _create(auth_client, "Savings", [])
+    await _upload(auth_client, joint, golden_file(HOUSEHOLD, "joint.csv"))
+    await _upload(auth_client, personal, golden_file(HOUSEHOLD, "personal.csv"))
+    longer = "pocket GBP Savings from GBP"
+    for name in ("Sam Example", "GBP Savings", longer):
+        await _mark(auth_client, name, is_outside=True)
+
+    # 2. When one is given to a pocket, and the joint Account gets another
+    #    name beside the one it had.
+    saved = await _save_aliases(auth_client, write, pocket, ["GBP Savings"])
+    assert saved.status_code == 200, saved.text
+    await _set_aliases(auth_client, joint, ["Sam Example", "Joint Example"])
+
+    # 3. Then the Alias wins over both marks it catches.
+    assert await _outside(auth_client) == {"Sam Example"}
+
+    # 4. And once it is removed, only the name that was given is offered.
+    await _set_aliases(auth_client, saved.json()["id"], [])
+    names = await _names(auth_client)
+    assert names["GBP Savings"]["is_outside"] is False
+    assert await _outside(auth_client) == {"Sam Example", longer}

@@ -13,7 +13,8 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers by the rule below |
 | whether a transfer is internal | `internal_transfers.other_end_names / transfer_type` | pure; the one rule (ADR-0004), for a file being read and for saved transfers alike |
 | what a change of Aliases does to saved transfers | `alias_service.preview_aliases / apply_aliases` | the two share the code that decides; a transfer in a Reimbursement that would become internal refuses the change whole; one with a Category does too, unless the request carries the owner's agreement (`AliasAgreement`) to the filing the preview showed |
-| the names external transfers carry, to pick Aliases from | `alias_service.list_names` | all statements or one Batch; counted on every call, nothing stored |
+| the names external transfers carry, to pick Aliases from | `alias_service.list_names` | all statements or one Batch; counted on every call; `is_outside` marks an Outside Name |
+| the owner's word that a name is no Account of theirs | `alias_service.mark_outside` | decides about no transfer; `apply_aliases` forgets it for a name it gives to an Account |
 | which banks, currencies and Products an Account can have | `institution_parser.supported_institutions / products_for` | one registry, shared with the import |
 | reading one bank's rows | `institution_parser.parse_statement(csv, account)` | see `institution_parser/AGENTS.md` |
 | whether a Reimbursement is settled, and whether a change may leave it so | `settlement.settle(transfer_amounts, purchase_amounts)` | pure; every write that moves the totals asks it about the *proposed* amounts before writing |

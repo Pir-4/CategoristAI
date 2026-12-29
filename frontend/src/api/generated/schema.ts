@@ -39,7 +39,12 @@ export interface paths {
          *     aliases from: the most frequent first. One an alias claims is not here.
          */
         get: operations["list_transfer_names_api_v1_accounts_aliases_names_get"];
-        put?: never;
+        /**
+         * Mark Transfer Name
+         * @description Say that a name is not one of your accounts, or take that back. Giving
+         *     the name to an account as an alias takes it back too.
+         */
+        put: operations["mark_transfer_name_api_v1_accounts_aliases_names_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1154,6 +1159,22 @@ export interface components {
             /** User password */
             password: string;
         };
+        /**
+         * OutsideNameUpdate
+         * @description What you say about one name. It changes no transfer.
+         */
+        OutsideNameUpdate: {
+            /**
+             * Is Outside
+             * @description True: not one of your accounts, do not offer it as an alias in any statement. False takes that back.
+             */
+            is_outside: boolean;
+            /**
+             * Name
+             * @description The whole name, as the list of names spells it.
+             */
+            name: string;
+        };
         /** ProductResponse */
         ProductResponse: {
             /**
@@ -1500,6 +1521,11 @@ export interface components {
              * @description Whether it is spelled the way the bank names your own pockets (`alias_pattern`), so it is likely one.
              */
             fits_bank_pattern: boolean;
+            /**
+             * Is Outside
+             * @description Whether you said it is not one of your accounts. Then it need not be offered as an alias; it still can be one.
+             */
+            is_outside: boolean;
             /** Name */
             name: string;
             /**
@@ -1760,6 +1786,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TransferNameResponse"][];
                 };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_transfer_name_api_v1_accounts_aliases_names_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutsideNameUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Any error: the envelope with a stable `code`. */
             default: {

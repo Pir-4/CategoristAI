@@ -94,6 +94,25 @@ class Account(BaseModel):
     the other end of an Internal Transfer."""
 
 
+class OutsideName(BaseModel):
+    """A name the owner said is not one of their Accounts (GLOSSARY: Outside
+    Name), so it is not offered as an Alias again.
+
+    A row of its own rather than a list on the User: two tabs marking names
+    at once cannot overwrite each other. Nothing about a transfer is decided
+    from it.
+    """
+
+    __tablename__ = "outside_names"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String(150), primary_key=True)
+    """The whole text of a transfer, `Transaction.merchant` as it is stored.
+    Never logged: it is often a person's name."""
+
+
 class Category(BaseModel):
     __tablename__ = "categories"
     __table_args__ = (

@@ -76,6 +76,16 @@ export function useTransferNames(batchId: string | null) {
   });
 }
 
+/** Says that a name is not one of the User's Accounts (an Outside Name), or takes that back. */
+export function useMarkName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["OutsideNameUpdate"]) =>
+      unwrap(api.PUT("/api/v1/accounts/aliases/names", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TRANSFER_NAMES }),
+  });
+}
+
 const ALIAS_PREVIEWS = ["alias-preview"];
 
 /**

@@ -106,7 +106,8 @@ shows the old figure. `LoadFailed` stands in for data a page could not load, and
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to
 saved transfers, the User's agreement and the save. `TransferNames` beside it
-owns the order of the names offered as Aliases.
+owns the order of the names offered as Aliases, and folds apart the Outside Names
+(`OutsideButton` marks one).
 
 A file's or an Account's name can be one long word: the page's root breaks it
 (`overflowWrap: "anywhere"`), so a phone never scrolls it sideways. A table's

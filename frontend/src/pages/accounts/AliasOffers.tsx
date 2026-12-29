@@ -1,6 +1,7 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useFormat, useMessages } from "../../i18n";
 import { LoadFailed } from "../LoadFailed";
+import { OutsideButton } from "./OutsideButton";
 import { type Account, useTransferNames } from "./queries";
 import { TransferNames } from "./TransferNames";
 
@@ -40,6 +41,11 @@ export function AliasOffers({ account, accountName, aliases, guess, onAdd }: Ali
       // the text (the backend's `internal_transfers`).
       !aliases.some((alias) => each.name.includes(alias)),
   );
+  // The guess stands in for names to choose from, and an Outside Name is not one.
+  const guessed =
+    guess !== null &&
+    offered.every((each) => each.is_outside && each.name !== guess.alias) &&
+    !aliases.includes(guess.alias);
 
   return (
     <>
@@ -53,31 +59,39 @@ export function AliasOffers({ account, accountName, aliases, guess, onAdd }: Ali
       )}
       {offered.length > 0 && (
         <Stack gap="xs">
-          <Text size="sm">{text.namesFound}</Text>
-          <TransferNames names={offered} accountName={accountName} limit={SHOWN}>
-            {({ name, transfers }) => (
+          {offered.some((each) => !each.is_outside) && <Text size="sm">{text.namesFound}</Text>}
+          <TransferNames
+            names={offered}
+            accountName={accountName}
+            raiseOutside={account === null}
+            limit={SHOWN}
+          >
+            {(each) => (
               <Group justify="space-between" gap="xs" wrap="nowrap">
                 <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-                  {name}{" "}
+                  {each.name}{" "}
                   <Text span size="xs" c="dimmed">
-                    {transferNames.transfers(format.count(transfers))}
+                    {transferNames.transfers(format.count(each.transfers))}
                   </Text>
                 </Text>
-                <Button
-                  size="compact-sm"
-                  variant="light"
-                  miw="max-content"
-                  aria-label={text.addAlias(name)}
-                  onClick={() => onAdd(name)}
-                >
-                  {text.addName}
-                </Button>
+                <Group gap={4} wrap="nowrap">
+                  <OutsideButton name={each} />
+                  <Button
+                    size="compact-sm"
+                    variant="light"
+                    miw="max-content"
+                    aria-label={text.addAlias(each.name)}
+                    onClick={() => onAdd(each.name)}
+                  >
+                    {text.addName}
+                  </Button>
+                </Group>
               </Group>
             )}
           </TransferNames>
         </Stack>
       )}
-      {offered.length === 0 && guess && !aliases.includes(guess.alias) && (
+      {guessed && (
         <Group gap="xs">
           <Text size="sm">{text.probablyCalled(guess.bank)}</Text>
           <Button size="compact-sm" variant="light" onClick={() => onAdd(guess.alias)}>

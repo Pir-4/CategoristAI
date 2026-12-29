@@ -15,6 +15,7 @@ from app.schemas import (
     AliasPreviewRequest,
     AliasPreviewResponse,
     BalanceResponse,
+    OutsideNameUpdate,
     ReconciliationResponse,
     TransferNameResponse,
 )
@@ -88,6 +89,21 @@ async def list_transfer_names(
     if batch_id is not None:
         structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
     return await alias_service.list_names(session, user, batch_id)
+
+
+@router.put("/aliases/names", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_transfer_name(
+    data: OutsideNameUpdate,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Say that a name is not one of your accounts, or take that back. Giving
+    the name to an account as an alias takes it back too."""
+    # The name is in the body and not in the path: paths are logged.
+    await alias_service.mark_outside(
+        session, user, data.name, is_outside=data.is_outside
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/{account_id}")

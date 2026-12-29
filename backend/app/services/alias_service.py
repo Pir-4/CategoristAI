@@ -3,7 +3,9 @@ what a change of an Account's Aliases does to the transfers already saved
 (ADR-0004, amendment).
 
 `list_names` only counts: whether a name is the owner's Account or a friend
-is not in a statement, so nothing is guessed from it.
+is not in a statement, so nothing is guessed from it. The owner can say a
+name is no Account of theirs (`mark_outside`), which decides about no
+transfer: it only tells the page what not to offer.
 
 `preview_aliases` tells and `apply_aliases` does. Both ask `_effect_of`, so
 what the owner was shown is what happens, unless something changed between
@@ -24,8 +26,18 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy import Uuid, any_, func, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import (
+    Uuid,
+    and_,
+    any_,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import Institution, TransactionType, elapsed_ms
@@ -33,7 +45,7 @@ from app.core.exceptions import (
     AliasTransferCategorisedError,
     AliasTransferInReimbursementError,
 )
-from app.models import Account, Category, Transaction, User
+from app.models import Account, Category, OutsideName, Transaction, User
 from app.schemas import (
     AliasAgreement,
     AliasConflicts,
@@ -290,6 +302,9 @@ async def apply_aliases(
     Refused, with nothing written, when a transfer that would become internal
     belongs to a Reimbursement, or has a Category `agreement` does not cover.
     The Reimbursement is answered first: no agreement gets past it.
+
+    A name given to the Account is no longer an Outside Name: the owner has
+    changed their mind.
     """
     started = time.perf_counter()
     effect = await _effect_of(session, user, account_id, aliases)
@@ -299,6 +314,13 @@ async def apply_aliases(
         )
     if effect.categorised and not _covers(agreement, effect):
         raise AliasTransferCategorisedError(**_named(effect.categorised))
+
+    # Only the names this change adds. One the Account had before may be
+    # marked too: in its own statements its own Alias is somebody else.
+    stored = await _aliases_by_account(session, user)
+    had = stored.get(account_id, []) if account_id is not None else []
+    if given := set(aliases) - set(had):
+        await _forget_outside(session, user, given)
 
     unfiled = status_of(has_category=False, settled=False)
     if effect.to_internal:
@@ -326,6 +348,45 @@ async def apply_aliases(
         to_external=len(effect.to_external),
         categories_cleared=len(effect.categorised),
         duration_ms=elapsed_ms(started),
+    )
+
+
+async def _forget_outside(
+    session: AsyncSession, user: User, names: Collection[str]
+) -> int:
+    """Take back the owner's word about these names; how many it was given
+    about."""
+    result = await session.execute(
+        delete(OutsideName)
+        .where(OutsideName.user_id == user.id, OutsideName.name.in_(names))
+        .returning(OutsideName.name)
+    )
+    return len(result.all())
+
+
+async def mark_outside(
+    session: AsyncSession, user: User, name: str, *, is_outside: bool
+) -> None:
+    """Remember that a name is not one of the user's Accounts, or forget it.
+
+    Saying the same again changes nothing. The name is not looked for among
+    the transfers: a Draft carrying it may be discarded a moment before, and
+    a mark on a name nobody uses is never seen.
+    """
+    if is_outside:
+        result = await session.execute(
+            insert(OutsideName)
+            .values(user_id=user.id, name=name)
+            .on_conflict_do_nothing()
+            .returning(OutsideName.name)
+        )
+        changed = len(result.all())
+    else:
+        changed = await _forget_outside(session, user, [name])
+    await session.commit()
+    # Not the name: it is often a person's.
+    logger.info(
+        "aliases.name.marked", is_outside=is_outside, changed=bool(changed)
     )
 
 
@@ -419,6 +480,7 @@ async def list_names(
     own transfers are looked at and counted.
 
     Derived on every call, so a name an Alias has claimed is simply not here.
+    An Outside Name is, and says so: the owner may take it back.
     Raises BatchNotFoundError for a batch that is not the user's.
     """
     started = time.perf_counter()
@@ -430,7 +492,15 @@ async def list_names(
         query = query.where(Transaction.batch_id == batch_id)
     transfers = func.count()
     result = await session.execute(
-        query.group_by(Transaction.merchant)
+        query.outerjoin(
+            OutsideName,
+            and_(
+                OutsideName.user_id == user.id,
+                OutsideName.name == Transaction.merchant,
+            ),
+        )
+        # At most one mark a name, so the join repeats no transfer.
+        .group_by(Transaction.merchant, OutsideName.name)
         .order_by(transfers.desc(), Transaction.merchant)
         .with_only_columns(
             Transaction.merchant,
@@ -443,6 +513,7 @@ async def list_names(
                     Transaction.reimbursement_id.is_not(None),
                 )
             ),
+            OutsideName.name.is_not(None),
         )
     )
     names = [
@@ -456,12 +527,21 @@ async def list_names(
             ),
             all_filed=all_filed,
             can_be_alias=can_be_alias(name),
+            is_outside=is_outside,
         )
-        for name, count, account_ids, institutions, all_filed in result.tuples()
+        for (
+            name,
+            count,
+            account_ids,
+            institutions,
+            all_filed,
+            is_outside,
+        ) in result.tuples()
     ]
     logger.info(
         "aliases.names.listed",
         names=len(names),
+        outside=sum(each.is_outside for each in names),
         transfers=sum(each.transfers for each in names),
         duration_ms=elapsed_ms(started),
     )

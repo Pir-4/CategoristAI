@@ -1257,6 +1257,29 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "OutsideNameUpdate": {
+        "additionalProperties": false,
+        "description": "What you say about one name. It changes no transfer.",
+        "properties": {
+          "is_outside": {
+            "description": "True: not one of your accounts, do not offer it as an alias in any statement. False takes that back.",
+            "title": "Is Outside",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The whole name, as the list of names spells it.",
+            "maxLength": 150,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "is_outside"
+        ],
+        "title": "OutsideNameUpdate",
+        "type": "object"
+      },
       "ProductResponse": {
         "properties": {
           "alias_pattern": {
@@ -2016,6 +2039,11 @@
             "title": "Fits Bank Pattern",
             "type": "boolean"
           },
+          "is_outside": {
+            "description": "Whether you said it is not one of your accounts. Then it need not be offered as an alias; it still can be one.",
+            "title": "Is Outside",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2032,7 +2060,8 @@
           "account_ids",
           "fits_bank_pattern",
           "all_filed",
-          "can_be_alias"
+          "can_be_alias",
+          "is_outside"
         ],
         "title": "TransferNameResponse",
         "type": "object"
@@ -2540,6 +2569,44 @@
           }
         ],
         "summary": "List Transfer Names",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "put": {
+        "description": "Say that a name is not one of your accounts, or take that back. Giving\nthe name to an account as an alias takes it back too.",
+        "operationId": "mark_transfer_name_api_v1_accounts_aliases_names_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideNameUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Transfer Name",
         "tags": [
           "accounts"
         ]
