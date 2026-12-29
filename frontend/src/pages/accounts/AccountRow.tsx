@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Anchor,
   Badge,
   Button,
   type ButtonProps,
@@ -10,8 +11,9 @@ import {
   Text,
 } from "@mantine/core";
 import { Link } from "react-router";
-import { useFormat, useMessages } from "../../i18n";
+import { useMessages } from "../../i18n";
 import { WIDE, whole } from "../tables";
+import { BalanceFigures } from "./BalanceFigures";
 import type { Account, Balance } from "./queries";
 
 interface AccountRowProps {
@@ -43,7 +45,9 @@ export function AccountRow({
     <Table.Tr>
       <Table.Td>
         <Group gap="xs">
-          {account.name}
+          <Anchor component={Link} to={`/accounts/${account.id}`} inherit fw={500}>
+            {account.name}
+          </Anchor>
           {!account.is_active && (
             <Badge color="gray" variant="light" size="sm" miw="max-content">
               {text.closed}
@@ -126,33 +130,5 @@ function StatementButton({
         {upload.title}
       </Button>
     )
-  );
-}
-
-/**
- * The Available Balance, the one the banking app shows and the User compared
- * when confirming, with the Booked one under it when the two differ.
- */
-function BalanceFigures({ balance }: { balance: Balance }) {
-  const { accounts: text } = useMessages();
-  const format = useFormat();
-  if (!balance.has_history) {
-    return (
-      <Text size="sm" c="dimmed">
-        {text.nothingConfirmed}
-      </Text>
-    );
-  }
-  return (
-    <>
-      <Text size="sm" fw={600} style={whole}>
-        {format.money(balance.available, balance.currency)}
-      </Text>
-      {balance.booked !== balance.available && (
-        <Text size="xs" c="dimmed">
-          {text.settled(format.money(balance.booked, balance.currency))}
-        </Text>
-      )}
-    </>
   );
 }

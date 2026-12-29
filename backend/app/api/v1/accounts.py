@@ -17,6 +17,7 @@ from app.schemas import (
     BalanceResponse,
     OutsideNameUpdate,
     ReconciliationResponse,
+    TransactionResponse,
     TransferNameResponse,
 )
 from app.services import account_service, alias_service, balance_service
@@ -104,6 +105,20 @@ async def mark_transfer_name(
         session, user, data.name, is_outside=data.is_outside
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{account_id}/transactions")
+async def get_account_transactions(
+    account_id: UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[TransactionResponse]:
+    """The account's confirmed history, the newest first: what its balance is
+    counted from, and the reverted transactions, which count in no figure. A
+    draft's rows are not here until it is confirmed."""
+    structlog.contextvars.bind_contextvars(account_id=str(account_id))
+    history = await balance_service.account_history(session, user, account_id)
+    return [TransactionResponse.model_validate(each) for each in history]
 
 
 @router.patch("/{account_id}")

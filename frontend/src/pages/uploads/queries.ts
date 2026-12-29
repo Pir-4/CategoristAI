@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
-import { ACCOUNTS, BATCHES, forgetBalances, TRANSFER_NAMES } from "../accounts/queries";
+import { ACCOUNTS, BATCHES, forgetConfirmed, TRANSFER_NAMES } from "../accounts/queries";
 
 export type Batch = Schemas["BatchResponse"];
-export type BatchRow = Schemas["BatchTransactionResponse"];
 
 const batchKey = (id: string) => [...BATCHES, id];
 
@@ -69,7 +68,7 @@ function useDraftEnd<V extends { id: string }, R>(mutationFn: (variables: V) => 
     mutationFn,
     onSettled: (_data, error, { id }) => {
       // After a refusal too: the Draft may have been confirmed elsewhere.
-      forgetBalances(queryClient);
+      forgetConfirmed(queryClient);
       // A discarded Draft takes its transfers with it. Read when next shown:
       // this page still asks about the Draft, which may be gone.
       void queryClient.invalidateQueries({ queryKey: TRANSFER_NAMES, refetchType: "none" });

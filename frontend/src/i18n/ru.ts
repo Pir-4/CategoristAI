@@ -59,7 +59,7 @@ export const ru: Messages = {
     product: "Продукт",
     currency: "Валюта",
     balance: "Баланс",
-    settled: (figure) => `проведено ${figure}`,
+    pendingCounted: (figure) => `включая ожидающие: ${figure}`,
     nothingConfirmed: "Пока ничего не подтверждено",
     balancesLoadFailed: "Не удалось загрузить балансы",
     actions: "Действия",
@@ -71,6 +71,18 @@ export const ru: Messages = {
     closeAction: "Закрыть",
     reopenAction: "Открыть снова",
     deleteAction: "Удалить",
+  },
+
+  accountPage: {
+    toAccounts: "К счетам",
+    missing: "Такого счёта нет",
+    missingWhy: "Его удалили, или ссылка неверна.",
+    pendingWhy: (pending, booked) =>
+      `Здесь уже учтены ожидающие платежи: ${pending}. Банк их ещё не провёл. Без них было бы ${booked}.`,
+    draftApart: "Одна выписка ждёт подтверждения. Её операций здесь пока нет.",
+    transactions: "Операции",
+    loadFailed: "Не удалось загрузить операции",
+    none: "Подтверждённых операций пока нет.",
   },
 
   accountForm: {
@@ -260,6 +272,9 @@ export const ru: Messages = {
     loadFailed: "Не удалось загрузить операции",
     allKnown: "Ничего нового: все операции этой выписки уже есть в счёте.",
     noneAdded: "Ничего нового: из этой выписки не добавлено ни одной операции.",
+  },
+
+  transactionTable: {
     row: "Строка",
     rowNumber: (row) => `Строка ${row}`,
     date: "Дата",

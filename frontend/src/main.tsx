@@ -10,6 +10,7 @@ import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { queryClient, session } from "./api";
 import { LanguageProvider } from "./i18n";
+import { AccountPage } from "./pages/accounts/AccountPage";
 import { AccountsPage } from "./pages/accounts/AccountsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
@@ -40,6 +41,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <Navigate to="/accounts" replace /> },
               { path: "/accounts", element: <AccountsPage /> },
+              { path: "/accounts/:accountId", element: <AccountPage /> },
               { path: "/uploads/:batchId", element: <DraftPage /> },
               { path: "*", element: <Navigate to="/" replace /> },
             ],

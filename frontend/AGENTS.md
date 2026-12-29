@@ -99,9 +99,10 @@ A page is a directory under `src/pages/` with its `queries.ts`: the feature's
 queries and writes. A write invalidates everything it can change, another
 feature's list included: `ACCOUNTS`, `BATCHES` when the type of a saved row can
 move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
-internal. One that moves a confirmed Balance calls `forgetBalances`, so no page
-shows the old figure. `LoadFailed` stands in for data a page could not load, and
-`Paged` shows a long list a page at a time.
+internal. One that changes the confirmed history calls `forgetConfirmed`, so no
+page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
+`Paged` shows a long list a page at a time, and `TransactionTable` does so for
+Transactions.
 
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to

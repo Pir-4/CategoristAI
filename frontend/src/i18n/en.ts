@@ -66,8 +66,8 @@ export const en = {
     product: "Product",
     currency: "Currency",
     balance: "Balance",
-    /** Beside the Available Balance: the Booked one, when pending payments make them differ. */
-    settled: (figure: string) => `${figure} settled`,
+    /** Under the Balance, when it counts payments the bank has not booked yet. */
+    pendingCounted: (figure: string) => `including pending: ${figure}`,
     nothingConfirmed: "Nothing confirmed yet",
     balancesLoadFailed: "Could not load the balances",
     actions: "Actions",
@@ -79,6 +79,18 @@ export const en = {
     closeAction: "Close",
     reopenAction: "Reopen",
     deleteAction: "Delete",
+  },
+
+  accountPage: {
+    toAccounts: "Back to accounts",
+    missing: "There is no such account",
+    missingWhy: "It was deleted, or the link is wrong.",
+    pendingWhy: (pending: string, booked: string) =>
+      `This already counts pending payments: ${pending}. The bank has not booked them yet. Without them it would be ${booked}.`,
+    draftApart: "A statement is waiting to be confirmed. Its transactions are not here yet.",
+    transactions: "Transactions",
+    loadFailed: "Could not load the transactions",
+    none: "No confirmed transactions yet.",
   },
 
   accountForm: {
@@ -276,6 +288,9 @@ export const en = {
     loadFailed: "Could not load the transactions",
     allKnown: "Nothing new: the account already has every transaction of this statement.",
     noneAdded: "Nothing new: no transaction was added from this statement.",
+  },
+
+  transactionTable: {
     row: "Row",
     rowNumber: (row: number) => `Row ${row}`,
     date: "Date",

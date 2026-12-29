@@ -99,6 +99,28 @@ async def _confirmed_transactions(
     return histories
 
 
+async def account_history(
+    session: AsyncSession, user: User, account_id: UUID
+) -> list[Transaction]:
+    """One Account's confirmed Transactions, the newest first, as a banking
+    app lists them. Raises AccountNotFoundError.
+
+    The rows its Balance is counted from, and the reverted ones, which count
+    in no figure. A Draft's are not here until it is confirmed. The order is
+    the Balance Chain backwards.
+    """
+    started = time.perf_counter()
+    await owned_account(session, user, account_id)
+    histories = await _confirmed_transactions(session, user, [account_id])
+    transactions = list(read_chain(histories[account_id]).chain[::-1])
+    logger.info(
+        "account.history.listed",
+        count=len(transactions),
+        duration_ms=elapsed_ms(started),
+    )
+    return transactions
+
+
 async def transactions_including_batch(
     session: AsyncSession, user: User, account_id: UUID, batch_id: UUID
 ) -> list[Transaction]:

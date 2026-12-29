@@ -28,7 +28,8 @@ export function useAccounts() {
   });
 }
 
-const BALANCES = ["balances"];
+/** Everything read from the confirmed history: the Balances and the history itself. */
+const CONFIRMED = ["confirmed"];
 
 /**
  * The confirmed Balance of every Account, by its id. A query of its own, not
@@ -37,19 +38,32 @@ const BALANCES = ["balances"];
  */
 export function useBalances() {
   return useQuery({
-    queryKey: BALANCES,
+    queryKey: [...CONFIRMED, "balances"],
     queryFn: () => unwrap(api.GET("/api/v1/accounts/balances")),
     select: (balances) => new Map(balances.map((each) => [each.account_id, each])),
   });
 }
 
+/** The confirmed Transactions of one Account, the newest first. */
+export function useAccountHistory(id: string) {
+  return useQuery({
+    queryKey: [...CONFIRMED, "history", id],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/accounts/{account_id}/transactions", {
+          params: { path: { account_id: id } },
+        }),
+      ),
+  });
+}
+
 /**
- * For a write that moves a confirmed Balance. The old figures are dropped, not
- * shown until the new ones come: a page opened next must not present them.
+ * For a write that changes the confirmed history. The old figures are dropped,
+ * not shown until the new ones come: a page opened next must not present them.
  */
-export function forgetBalances(queryClient: QueryClient) {
+export function forgetConfirmed(queryClient: QueryClient) {
   // Not awaited by its callers: a write is done without waiting for the sums.
-  void queryClient.resetQueries({ queryKey: BALANCES });
+  void queryClient.resetQueries({ queryKey: CONFIRMED });
 }
 
 /** The supported banks and what an Account at each can be. */
@@ -120,14 +134,14 @@ export function useAliasPreview(
  * lists that already show the change. A refusal reads them again too: what it
  * was decided on may be old.
  * The Balances follow in their own time: a new Account has one to read. So do
- * the Batches: a change of Aliases moves the type of their rows.
+ * the histories and the Batches: a change of Aliases moves the type of their rows.
  */
 function useAccountWrite<V>(mutationFn: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
     onSettled: (_data, error) => {
-      void queryClient.invalidateQueries({ queryKey: BALANCES });
+      void queryClient.invalidateQueries({ queryKey: CONFIRMED });
       void queryClient.invalidateQueries({ queryKey: BATCHES });
       if (error) {
         // Refused over what the preview may not have shown yet.

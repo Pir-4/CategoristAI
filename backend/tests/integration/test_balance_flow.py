@@ -651,6 +651,88 @@ async def test_editing_a_confirmed_row_does_not_rewrite_past_reconciliations(
     assert history.json() == [recorded]
 
 
+async def test_an_accounts_history_is_what_its_balance_counts_newest_first(
+    client: AsyncClient, register_user
+):
+    """The owner opens an Account to see what is behind its Balance: the
+    confirmed rows from the last booked to the first, two booked in the same
+    second included, and not a Draft's. A reverted row is there and counts
+    for nothing.
+    """
+    # 1. Given an Account with an Opening Balance, a confirmed statement, and
+    #    an older one still a Draft.
+    owner = await register_user()
+    client.headers.update(owner.headers)
+    created = await client.post(
+        "/accounts",
+        json={
+            "name": auto_test_name(6),
+            "institution": "revolut",
+            "currency": str(SEED_CURRENCY),
+            "product": SEED_PRODUCT,
+            "opening_balance": "100.00",
+            "opening_balance_date": "2026-01-01",
+        },
+    )
+    assert created.status_code == 200, created.text
+    account_id = created.json()["id"]
+
+    async def upload(content: bytes) -> dict:
+        uploaded = await client.post(
+            f"/uploads?account_id={account_id}", files=_upload_file(content)
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        return uploaded.json()
+
+    async def confirm(draft: dict) -> None:
+        confirmed = await client.post(
+            f"/uploads/{draft['batch_id']}/confirm",
+            json={"available_balance": draft["balance"]["available"]},
+        )
+        assert confirmed.status_code == 200, confirmed.text
+
+    async def history() -> list[dict]:
+        listed = await client.get(f"/accounts/{account_id}/transactions")
+        assert listed.status_code == 200, listed.text
+        return listed.json()
+
+    await confirm(await upload(TIED_BOOKING.content))
+    draft = await upload(WEEK.content)
+
+    # 2. When its history is read, then the Draft is not in it.
+    tied = ["Bakery", "Book Store", "Corner Shop", "ACME PAYROLL LTD"]
+    assert [t["merchant"] for t in await history()] == [
+        *tied,
+        "Opening balance",
+    ]
+
+    # 3. When the Draft is confirmed, its rows take their place by date.
+    await confirm(draft)
+    rows = await history()
+    assert [(t["merchant"], t["bank_state"]) for t in rows] == [
+        *((merchant, "settled") for merchant in tied),
+        ("Streaming Service", "reverted"),
+        ("Transit Operator", "pending"),
+        ("Coffee Shop", "settled"),
+        ("ACME PAYROLL LTD", "settled"),
+        ("Opening balance", "settled"),
+    ]
+
+    # 4. And they add up to the Balance.
+    counted = [t for t in rows if t["bank_state"] != "reverted"]
+    balance = await _balance(client, account_id)
+    assert Decimal(balance["available"]) == sum(
+        Decimal(t["amount"]) - Decimal(t["fee"]) for t in counted
+    )
+
+    # 5. And another User's Account reads as missing.
+    stranger = await register_user()
+    client.headers.update(stranger.headers)
+    foreign = await client.get(f"/accounts/{account_id}/transactions")
+    assert foreign.status_code == 404, foreign.text
+    assert foreign.json()["code"] == ErrorCode.ACCOUNT_NOT_FOUND
+
+
 async def test_two_savings_vaults_are_distinct_accounts(
     auth_client: AsyncClient, account_factory
 ):
