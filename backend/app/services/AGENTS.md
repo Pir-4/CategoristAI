@@ -25,7 +25,7 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | every Account with the Draft it has open | `account_service.list_accounts`; `upload_service.open_drafts(session, account_ids)` | one query for all of them |
 | the Draft lifecycle | `upload_service.create_draft / read_batch / confirm_draft / discard_draft` | ADR-0002 |
 | what became of every row of a file | `read_batch(...).report`, an `UploadReport` | stored with the Batch at the upload, lists capped once; None for older Batches |
-| the rows one upload added or updated | `upload_service.read_batch_transactions` | in file order, not Balance Chain order |
+| the rows one upload added or updated | `upload_service.read_batch_transactions` | the newest first: the Balance Chain backwards |
 
 Reuse these before writing a query or a calculation of your own: a second
 copy of an ownership check or of the chain order is the bug this layout

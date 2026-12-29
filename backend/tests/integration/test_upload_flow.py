@@ -157,12 +157,12 @@ async def test_a_batch_read_again_reports_what_its_upload_did(
     assert confirmed.json()["report"] == report
 
 
-async def test_a_batch_lists_its_own_rows_in_the_order_of_its_file(
+async def test_a_batch_lists_its_own_rows_the_newest_first(
     auth_client: AsyncClient, account_factory
 ):
-    """The owner reads the Draft beside the statement: its rows, not the
-    Account's history, in the file's order rather than the bank's booking
-    order, and a row they corrected stays where it was."""
+    """The owner reads the Draft as they read their banking app: its rows, not
+    the Account's history, the last booked first, two booked in the same
+    second included. Each keeps its row number, to be found in the file."""
     # 1. Given an Account with an earlier upload in its history.
     account = await account_factory()
     earlier = await auth_client.post(
@@ -188,13 +188,13 @@ async def test_a_batch_lists_its_own_rows_in_the_order_of_its_file(
     # 3. When its rows are read.
     rows = await auth_client.get(f"/uploads/{draft['batch_id']}/transactions")
 
-    # 4. Then they are the file's, first to last.
+    # 4. Then they are the file's, from the last booked to the first.
     assert rows.status_code == 200, rows.text
     assert [(row["row_number"], row["merchant"]) for row in rows.json()] == [
         (1, "Corrected"),
-        (2, "ACME PAYROLL LTD"),
-        (3, "Corner Shop"),
         (4, "Book Store"),
+        (3, "Corner Shop"),
+        (2, "ACME PAYROLL LTD"),
     ]
 
 
@@ -205,7 +205,7 @@ async def test_a_batch_from_before_reports_were_kept_still_reads(
     transaction_factory,
 ):
     """Such a Batch has no report, and its rows may have no position either:
-    it says so instead of failing, and lists them by the day they started."""
+    it says so instead of failing, and lists the last started first."""
     # Given an old Batch whose later row was stored first.
     owner = await register_user()
     later = await transaction_factory(
@@ -229,8 +229,8 @@ async def test_a_batch_from_before_reports_were_kept_still_reads(
     assert batch.json()["report"] is None
     assert rows.status_code == 200, rows.text
     assert [(row["id"], row["row_number"]) for row in rows.json()] == [
-        (str(sooner.id), None),
         (str(later.id), None),
+        (str(sooner.id), None),
     ]
 
 

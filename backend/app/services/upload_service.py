@@ -224,9 +224,8 @@ async def create_draft(
         # be known from here, so the error names the account instead.
         raise DraftAlreadyOpenError(account_id=str(account_id)) from ex
 
-    # File order, not chain order: the Draft lists its rows and reports its
-    # duplicates the way the owner's statement does. The chain order is for
-    # the arithmetic, and the database applies it on every read.
+    # File order, not chain order: the report lists its duplicates the way
+    # the owner's statement does.
     saved: SaveReport = await save_transactions(
         session, user, statement.parsed, batch
     )
@@ -289,11 +288,8 @@ async def read_batch(
 async def read_batch_transactions(
     session: AsyncSession, user: User, batch_id: UUID
 ) -> list[BatchRow]:
-    """The rows a batch adds or updates, in the order its file lists them -
-    the order the owner reads the statement in, not the Balance Chain's.
-
-    Rows from before positions were kept have none. They go by when each was
-    started, which is how the bank sorts an account's export.
+    """The rows a batch adds or updates, the newest first, as a banking app
+    lists them. Each still knows its position in the file.
     """
     batch = await owned_batch(session, user, batch_id)
     updates = await updates_of(session, batch.id)
@@ -305,17 +301,12 @@ async def read_batch_transactions(
             )
         )
     )
-    # Sorted here and not by the query: while the batch is a Draft, the place
-    # an updated row has in this file is not on the stored one yet.
-    transactions = sorted(
-        await with_updates(session, batch.id, result.scalars()),
-        key=lambda each: (
-            each.statement_position is None,
-            each.statement_position or 0,
-            each.start_date,
-            each.id,
-        ),
-    )
+    # The Balance Chain backwards: `read_chain` owns that order, ties within
+    # one second included, and reads an updated row where this file puts it.
+    chain = read_chain(
+        await with_updates(session, batch.id, result.scalars())
+    ).chain
+    transactions = chain[::-1]
     logger.debug(
         "transactions.listed",
         batch_id=str(batch_id),

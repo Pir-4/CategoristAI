@@ -19,7 +19,7 @@ export function useBatch(id: string) {
   });
 }
 
-/** The Transactions of one Batch, in file order. Under the Batch's key: read again with it. */
+/** The Transactions of one Batch, the newest first. Under the Batch's key: read again with it. */
 export function useBatchRows(id: string) {
   return useQuery({
     queryKey: [...batchKey(id), "transactions"],

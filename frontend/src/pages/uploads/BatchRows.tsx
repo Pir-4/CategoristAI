@@ -14,7 +14,7 @@ interface BatchRowsProps {
   currency: Account["currency"];
 }
 
-/** The Transactions the Batch adds or updates, in the order of its file. */
+/** The Transactions the Batch adds or updates, the newest first. */
 export function BatchRows({ batch, currency }: BatchRowsProps) {
   const { batchRows: text } = useMessages();
   const rows = useBatchRows(batch.batch_id);

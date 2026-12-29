@@ -99,18 +99,30 @@ async def _payment(client: AsyncClient, account_id: str) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("statement", "state", "worth"),
+    ("statement", "worth", "listed"),
     [
-        pytest.param(SETTLED, "settled", Decimal("70.00"), id="booked"),
-        pytest.param(REVERTED, "reverted", Decimal("90.00"), id="cancelled"),
+        # Booked in the same second as the new row, and after it in the file.
+        pytest.param(
+            SETTLED,
+            Decimal("70.00"),
+            [(3, "settled", True), (2, "settled", False)],
+            id="booked",
+        ),
+        # Never booked, so it goes by the day it was started.
+        pytest.param(
+            REVERTED,
+            Decimal("90.00"),
+            [(2, "settled", False), (3, "reverted", True)],
+            id="cancelled",
+        ),
     ],
 )
 async def test_a_later_statement_says_what_became_of_a_pending_payment(
     auth_client: AsyncClient,
     account_factory,
     statement: bytes,
-    state: str,
     worth: Decimal,
+    listed: list[tuple[int, str, bool]],
 ):
     """Regression: the later row was a duplicate and nothing more, so the
     payment stayed pending for good. Booked, it kept the Booked Balance off;
@@ -143,12 +155,13 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     assert Decimal(draft["balance"]["booked_difference"]) == 0
     assert draft["balance"]["divergence"] is None
 
-    # 4. And lists it among its rows, told apart from the new one.
+    # 4. And lists it among its rows, the newest first, told apart from the
+    # new one.
     rows_url = f"/uploads/{draft['batch_id']}/transactions"
     rows = (await auth_client.get(rows_url)).json()
     assert [
         (r["row_number"], r["bank_state"], r["was_pending"]) for r in rows
-    ] == [(2, "settled", False), (3, state, True)]
+    ] == listed
 
     # 5. But nothing is history before it is confirmed.
     assert await _balance(auth_client, account_id) == (
@@ -163,6 +176,7 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     assert await _balance(auth_client, account_id) == (worth, worth)
     payment = await _payment(auth_client, account_id)
     assert payment["id"] == pending["id"]
+    [(_, state, _)] = [row for row in listed if row[2]]
     assert payment["bank_state"] == state
     assert payment["category_id"] == category.json()["id"]
     assert (await auth_client.get(rows_url)).json() == rows

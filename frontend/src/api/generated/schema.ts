@@ -534,7 +534,7 @@ export interface paths {
         };
         /**
          * Get Batch Transactions
-         * @description The rows this batch added or updated, in the order of its file.
+         * @description The rows this batch added or updated, the newest first.
          */
         get: operations["get_batch_transactions_api_v1_uploads__batch_id__transactions_get"];
         put?: never;

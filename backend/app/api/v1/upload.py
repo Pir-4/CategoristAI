@@ -78,7 +78,7 @@ async def get_batch_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[BatchTransactionResponse]:
-    """The rows this batch added or updated, in the order of its file."""
+    """The rows this batch added or updated, the newest first."""
     structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
     rows = await upload_service.read_batch_transactions(session, user, batch_id)
     return [BatchTransactionResponse.of(row) for row in rows]
