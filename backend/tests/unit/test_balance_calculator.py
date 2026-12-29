@@ -23,7 +23,8 @@ from tests.test_data.balance_cases import (
     "case", BALANCE_CASES, ids=[case.id for case in BALANCE_CASES]
 )
 def test_balance(case: BalanceCase):
-    figures = read_chain(case.transactions, as_of=case.as_of).figures
+    reading = read_chain(case.transactions, as_of=case.as_of)
+    figures = reading.figures
 
     assert figures.booked == case.booked
     assert figures.available == case.available
@@ -31,6 +32,7 @@ def test_balance(case: BalanceCase):
     # Not the same question: a pending row advances the figures' date but
     # has been checked against nothing, so it may not advance this one.
     assert figures.booked_through == case.booked_through
+    assert reading.reported_booked == case.reported_booked
 
 
 @pytest.mark.parametrize(

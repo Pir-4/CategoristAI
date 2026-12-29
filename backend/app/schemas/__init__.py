@@ -2,16 +2,30 @@ from app.schemas.accounts import (
     AccountCreate,
     AccountResponse,
     AccountUpdate,
+    AliasAgreement,
+    can_be_alias,
+)
+from app.schemas.aliases import (
+    AliasConflicts,
+    AliasConflictTransfer,
+    AliasNameCount,
+    AliasPreviewRequest,
+    AliasPreviewResponse,
+    OutsideNameUpdate,
+    TransferNameResponse,
 )
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.balances import BalanceResponse, TotalBalanceResponse
 from app.schemas.batches import (
+    BatchPeriod,
     BatchResponse,
+    BatchTransactionResponse,
     ConfirmBatchRequest,
     DiscardBatchResponse,
     DivergenceReport,
     DraftBalance,
     ReconciliationResponse,
+    UploadResult,
 )
 from app.schemas.categories import (
     CategoryCreate,
@@ -32,7 +46,7 @@ from app.schemas.transactions import TransactionResponse, TransactionUpdate
 from app.schemas.upload import (
     UploadCounters,
     UploadIssue,
-    UploadResult,
+    UploadReport,
 )
 from app.schemas.user import UserCreate, UserRead, UserUpdate
 
@@ -48,17 +62,29 @@ __all__ = [
     "AccountCreate",
     "AccountResponse",
     "AccountUpdate",
+    "AliasAgreement",
+    "can_be_alias",
+    "AliasConflicts",
+    "AliasConflictTransfer",
+    "AliasNameCount",
+    "AliasPreviewRequest",
+    "AliasPreviewResponse",
+    "TransferNameResponse",
+    "OutsideNameUpdate",
     "InstitutionResponse",
     "ProductResponse",
     "UploadResult",
     "UploadCounters",
     "UploadIssue",
+    "UploadReport",
     "ErrorResponse",
     "TransactionResponse",
     "TransactionUpdate",
     "BalanceResponse",
     "TotalBalanceResponse",
+    "BatchPeriod",
     "BatchResponse",
+    "BatchTransactionResponse",
     "ConfirmBatchRequest",
     "DiscardBatchResponse",
     "DivergenceReport",

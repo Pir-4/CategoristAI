@@ -1,10 +1,24 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
 
 export type Account = Schemas["AccountResponse"];
+export type Balance = Schemas["BalanceResponse"];
 export type Institution = Schemas["InstitutionResponse"];
+export type AliasPreview = Schemas["AliasPreviewResponse"];
+export type AliasAgreement = Pick<
+  Schemas["AccountUpdate"],
+  "clear_categories" | "categorised_fingerprint"
+>;
+export type TransferName = Schemas["TransferNameResponse"];
 
-const ACCOUNTS = ["accounts"];
+/** The list's key, for a write elsewhere that changes what it shows. */
+export const ACCOUNTS = ["accounts"];
+
+/**
+ * The key every Upload Batch and its rows are under. Here and not beside them:
+ * `../uploads/queries.ts` already reads from this file, and not the other way.
+ */
+export const BATCHES = ["batches"];
 
 /** Every Account of the User, closed ones included, in the backend's order. */
 export function useAccounts() {
@@ -12,6 +26,44 @@ export function useAccounts() {
     queryKey: ACCOUNTS,
     queryFn: () => unwrap(api.GET("/api/v1/accounts")),
   });
+}
+
+/** Everything read from the confirmed history: the Balances and the history itself. */
+const CONFIRMED = ["confirmed"];
+
+/**
+ * The confirmed Balance of every Account, by its id. A query of its own, not
+ * a part of the list: adding up a long history must not hold the list back,
+ * nor a failure take it down.
+ */
+export function useBalances() {
+  return useQuery({
+    queryKey: [...CONFIRMED, "balances"],
+    queryFn: () => unwrap(api.GET("/api/v1/accounts/balances")),
+    select: (balances) => new Map(balances.map((each) => [each.account_id, each])),
+  });
+}
+
+/** The confirmed Transactions of one Account, the newest first. */
+export function useAccountHistory(id: string) {
+  return useQuery({
+    queryKey: [...CONFIRMED, "history", id],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/accounts/{account_id}/transactions", {
+          params: { path: { account_id: id } },
+        }),
+      ),
+  });
+}
+
+/**
+ * For a write that changes the confirmed history. The old figures are dropped,
+ * not shown until the new ones come: a page opened next must not present them.
+ */
+export function forgetConfirmed(queryClient: QueryClient) {
+  // Not awaited by its callers: a write is done without waiting for the sums.
+  void queryClient.resetQueries({ queryKey: CONFIRMED });
 }
 
 /** The supported banks and what an Account at each can be. */
@@ -24,16 +76,82 @@ export function useInstitutions() {
   });
 }
 
+/** For a write that adds or removes transfers, or changes which are external. */
+export const TRANSFER_NAMES = ["transfer-names"];
+
+/** The names external transfers carry: one Batch's own, with its own counts, or, for null, all. */
+export function useTransferNames(batchId: string | null) {
+  return useQuery({
+    queryKey: [...TRANSFER_NAMES, batchId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/accounts/aliases/names", { params: { query: { batch_id: batchId } } }),
+      ),
+  });
+}
+
+/** Says that a name is not one of the User's Accounts (an Outside Name), or takes that back. */
+export function useMarkName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["OutsideNameUpdate"]) =>
+      unwrap(api.PUT("/api/v1/accounts/aliases/names", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TRANSFER_NAMES }),
+  });
+}
+
+const ALIAS_PREVIEWS = ["alias-preview"];
+
 /**
- * A write to the Accounts. It settles once the list is read again, so
- * whatever closes on success closes over a list that already shows the
- * change. A refusal reads it again too: the list it was decided on may be old.
+ * What saving these Aliases would do to the transfers already saved. Asked
+ * again for each new list, and only ever the answer for that very list: while
+ * it is on its way there is none, not the previous one.
+ */
+export function useAliasPreview(
+  accountId: string | null,
+  aliases: string[],
+  { enabled }: { enabled: boolean },
+) {
+  return useQuery({
+    queryKey: [...ALIAS_PREVIEWS, accountId, aliases],
+    queryFn: () =>
+      unwrap(
+        api.POST("/api/v1/accounts/aliases/preview", {
+          body: { account_id: accountId, aliases },
+        }),
+      ),
+    enabled,
+    // Not kept for a list that comes back: transfers may have been filed since.
+    gcTime: 0,
+    // The form waits for the answer, and offers to ask again itself.
+    retry: false,
+  });
+}
+
+/**
+ * A write to the Accounts. It settles once the list is read again, and the
+ * names not yet claimed with it, so whatever closes on success closes over
+ * lists that already show the change. A refusal reads them again too: what it
+ * was decided on may be old.
+ * The Balances follow in their own time: a new Account has one to read. So do
+ * the histories and the Batches: a change of Aliases moves the type of their rows.
  */
 function useAccountWrite<V>(mutationFn: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS }),
+    onSettled: (_data, error) => {
+      void queryClient.invalidateQueries({ queryKey: CONFIRMED });
+      void queryClient.invalidateQueries({ queryKey: BATCHES });
+      if (error) {
+        // Refused over what the preview may not have shown yet.
+        void queryClient.invalidateQueries({ queryKey: ALIAS_PREVIEWS });
+      }
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ACCOUNTS }),
+        queryClient.invalidateQueries({ queryKey: TRANSFER_NAMES }),
+      ]);
+    },
   });
 }
 
@@ -43,11 +161,34 @@ export function useCreateAccount() {
   );
 }
 
+type AccountEdit = Partial<Schemas["AccountUpdate"]> & { id: string };
+
+function editAccount({ id, ...edit }: AccountEdit) {
+  return unwrap(
+    api.PATCH("/api/v1/accounts/{account_id}", {
+      params: { path: { account_id: id } },
+      // The generated type wants an answer; only a change of Aliases has one.
+      body: { clear_categories: false, ...edit },
+    }),
+  );
+}
+
 export function useUpdateAccount() {
-  return useAccountWrite(({ id, ...body }: Schemas["AccountUpdate"] & { id: string }) =>
-    unwrap(
-      api.PATCH("/api/v1/accounts/{account_id}", { params: { path: { account_id: id } }, body }),
-    ),
+  return useAccountWrite(editAccount);
+}
+
+/**
+ * Adds one name to the Aliases an Account has. The API takes the whole list,
+ * and the one on the page may be old: sent back, it would drop a name added in
+ * another tab since. So the list is read right before it is written.
+ */
+export function useAddAlias() {
+  return useAccountWrite(
+    async ({ id, alias, ...agreement }: AliasAgreement & { id: string; alias: string }) => {
+      const accounts = await unwrap(api.GET("/api/v1/accounts"));
+      const saved = accounts.find((each) => each.id === id)?.aliases ?? [];
+      return editAccount({ id, aliases: [...saved, alias], ...agreement });
+    },
   );
 }
 

@@ -208,7 +208,7 @@ They live in `backend/tests/test_data/golden/`, one directory per case:
   output: change it only by regenerating.
 - every other directory — a narrow scenario, written by hand, one rule each
   (`same_second_tie/`, `corrupted_chain/`, `identical_savings_rows/`,
-  `foreign_currency/`, `weekly_statement/`).
+  `foreign_currency/`, `vault_export_into_current/`, `weekly_statement/`).
 
 Rules:
 

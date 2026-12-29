@@ -1,0 +1,12 @@
+# A vault's own export has no Product column, so nothing in its rows says they
+# are not this Account's: read into a Current Account, every one of them would
+# be imported. The layout alone tells, and the whole statement is refused.
+
+[accounts.current]
+institution = "revolut"
+product = "Current"
+currency = "GBP"
+
+[files."statement.csv"]
+account = "current"
+error = "statement_product_mismatch"

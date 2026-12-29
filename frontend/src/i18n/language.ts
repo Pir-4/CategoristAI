@@ -3,10 +3,13 @@ import { ru } from "./ru";
 
 export type Language = "en" | "ru";
 
-/** Each language under its own name, so it can be found by whoever reads only that one. */
-export const LANGUAGES: Record<Language, { name: string; messages: Messages }> = {
-  en: { name: "English", messages: en },
-  ru: { name: "Русский", messages: ru },
+/**
+ * Each language under its own name, so it can be found by whoever reads only
+ * that one. `locale` is how it writes dates and money.
+ */
+export const LANGUAGES: Record<Language, { name: string; locale: string; messages: Messages }> = {
+  en: { name: "English", locale: "en-GB", messages: en },
+  ru: { name: "Русский", locale: "ru-RU", messages: ru },
 };
 
 export function isLanguage(value: unknown): value is Language {

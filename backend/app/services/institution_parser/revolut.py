@@ -26,6 +26,11 @@ from .rows import CsvRow
 
 MERCHANT_MAX_LENGTH = 150
 
+# Spelled exactly as the export spells them: the product filter is a literal
+# comparison against the file's own column.
+CURRENT = "Current"
+SAVINGS = "Savings"
+
 COMPLETED_STATES = ("COMPLETED", "REVERTED")
 # Card payments already move the balance while pending - they must be counted.
 PENDING_ALLOWED_TYPES = ("Card Payment",)
@@ -158,6 +163,8 @@ class RevolutAccountFormat(StatementFormat):
     State and a running Balance per row."""
 
     ROW_MODEL = RevolutAccountRow
+    PRODUCTS = (CURRENT, SAVINGS)
+    NAMES_OTHER_END = True
 
     def skip_reason(self, row: CsvRow) -> SkipReason | None:
         typed = RevolutRowRouting.model_validate(dict(row.data))
@@ -224,6 +231,10 @@ class RevolutSavingFormat(StatementFormat):
     Product column to filter on nor a State column to read."""
 
     ROW_MODEL = RevolutSavingRow
+    PRODUCTS = (SAVINGS,)
+    # "Deposit" and "Withdrawal": money only moves between a vault and the
+    # account it belongs to.
+    NAMES_OTHER_END = False
 
     def skip_reason(self, row: CsvRow) -> SkipReason | None:
         return None
@@ -255,15 +266,13 @@ SPEC = InstitutionSpec(
     institution=Institution.REVOLUT,
     name="Revolut",
     currencies=(Currency.GBP, Currency.EUR, Currency.USD),
-    # Spelled exactly as the export spells them: the product filter is a
-    # literal comparison against the file's own column.
     products=(
         # Named by a person (its owner, or a joint account's label), which
         # nothing the owner types here predicts.
-        Product("Current"),
+        Product(CURRENT),
         # A pocket goes by its currency and its name in the app, such as
         # "GBP Savings".
-        Product("Savings", alias_pattern="{currency} {name}"),
+        Product(SAVINGS, alias_pattern="{currency} {name}"),
     ),
     formats=(RevolutAccountFormat, RevolutSavingFormat),
 )

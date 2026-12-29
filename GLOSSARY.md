@@ -29,7 +29,8 @@ _Avoid_: wallet, statement, file
 **Product**:
 The bank's own name for the kind of container a statement row belongs to (`Current`,
 `Savings`). One export may mix several Products; only the one belonging to the target
-Account is imported.
+Account is imported. An export that never holds that Product, such as a vault's own
+statement sent to a current account, is refused whole.
 _Avoid_: account type, sub-account
 
 **Pocket**:
@@ -85,7 +86,9 @@ by hand.
 
 **Bank State**:
 What the money actually did, according to the bank: settled, pending, or reverted. A
-reverted Transaction never moved money and is excluded from every Balance.
+reverted Transaction never moved money and is excluded from every Balance. Pending is the
+only state that changes: once the Upload Batch of a later statement that settles or reverts
+the payment is confirmed, the same Transaction takes the new state.
 _Avoid_: status (for this meaning)
 
 **Status**:
@@ -144,14 +147,25 @@ _Avoid_: virtual transaction, virtual expense, split line
 A name under which other statements refer to an Account, such as the label a transfer
 into it carries, or the person a joint account's export names as the sender. It is how
 the other end of an Internal Transfer is recognised. An Account has as many as its bank
-uses for it, or none. How a bank spells them is that bank's own convention.
+uses for it, or none. How a bank spells them is that bank's own convention. An Alias
+holds for every Transaction whenever it was imported, so it does not matter whether the
+Account or the statement naming it came first.
 _Avoid_: institution account name, bank name (for this meaning)
+
+**Outside Name**:
+A name transfers carry that the User has said is not one of their Accounts: a friend, a
+company, a pocket they do not track. It is no longer offered as an Alias, in any
+statement, until the User takes the word back or gives that very name to an Account. It
+says nothing about the money: those transfers are external with or without it.
+_Avoid_: ignored name, hidden name, blocked name
 
 ### Ingestion
 
 **Upload Batch**:
 One statement file's worth of Transactions, taken in as a single unit that is confirmed
-or discarded whole. An Account holds at most one unconfirmed Batch at a time.
+or discarded whole. It remembers what became of every row of its file, the ones that
+did not become Transactions included. An Account holds at most one unconfirmed Batch at a
+time.
 
 **Draft**:
 A Batch that has not been confirmed yet. Its Transactions can be edited and count

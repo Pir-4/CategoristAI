@@ -27,6 +27,7 @@ class ErrorCode(StrEnum):
     CSV_DUPLICATE_HEADERS = auto()
     FILE_TOO_LARGE = auto()
     STATEMENT_CURRENCY_MISMATCH = auto()
+    STATEMENT_PRODUCT_MISMATCH = auto()
 
     # --- row level: one row is bad, import continues ---
     ROW_VALIDATION_FAILED = auto()
@@ -50,6 +51,8 @@ class ErrorCode(StrEnum):
     ACCOUNT_HAS_OPEN_DRAFT = auto()
     ACCOUNT_HAS_UPLOADS = auto()
     OPENING_BALANCE_INCOMPLETE = auto()
+    ALIAS_TRANSFER_CATEGORISED = auto()
+    ALIAS_TRANSFER_IN_REIMBURSEMENT = auto()
 
     # --- balances ---
     BALANCE_CURRENCY_MISMATCH = auto()

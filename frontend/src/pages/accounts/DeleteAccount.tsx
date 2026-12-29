@@ -11,20 +11,25 @@ export function DeleteAccount({ account, onDone }: { account: Account; onDone: (
   const { cancel, deleteAccount } = useMessages();
   const remove = useDeleteAccount();
   const close = useUpdateAccount();
-  const hasUploads =
-    remove.error instanceof ApiError && remove.error.envelope?.code === "account_has_uploads";
+  const refusal = remove.error instanceof ApiError ? remove.error.envelope?.code : undefined;
+  const hasUploads = refusal === "account_has_uploads";
   // The latest refusal: closing is only offered after deleting was refused.
   const error = close.error ?? remove.error;
 
   return (
     <Stack>
       <Text>{deleteAccount.warning(account.name)}</Text>
+      {account.aliases.length > 0 && <Text>{deleteAccount.aliasesGo}</Text>}
       {error && (
         <Alert
           color="red"
           title={close.error ? deleteAccount.closeFailed : deleteAccount.deleteFailed}
         >
           <ErrorText of={error} />
+          {/* Agreeing to clear Categories belongs to the form, which lists them. */}
+          {refusal === "alias_transfer_categorised" && (
+            <Text size="sm">{deleteAccount.clearFirst}</Text>
+          )}
         </Alert>
       )}
       <Group justify="flex-end">

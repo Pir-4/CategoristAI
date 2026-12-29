@@ -1,11 +1,20 @@
 from datetime import date
-from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+)
 
 from app.core import Currency, Institution
+
+from .balances import StatedBalance
 
 # The owner's own label. Bounded by the column, String(30), after stripping,
 # on both write paths: a name of spaces alone is refused, not stored.
@@ -27,10 +36,23 @@ AccountName = Annotated[
 Alias = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)
 ]
+_ALIAS = TypeAdapter(Alias)
 
-# Bounded by the column, Numeric(12, 2). Signed: an account can be adopted
-# while overdrawn.
-OpeningBalance = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+
+def can_be_alias(name: str) -> bool:
+    """Whether a name a statement carries is accepted as an Alias as it is.
+    Asked of the type itself, so the two can never differ."""
+    try:
+        _ALIAS.validate_python(name)
+    except ValidationError:
+        return False
+    return True
+
+
+# The list one Account has. A repeated name says nothing the first did not.
+Aliases = Annotated[
+    list[Alias], AfterValidator(lambda names: list(dict.fromkeys(names)))
+]
 
 ALIASES_DESCRIPTION = (
     "The names other statements use for this account, matched "
@@ -38,17 +60,43 @@ ALIASES_DESCRIPTION = (
     "after its currency ('GBP Savings'), the joint "
     "account's own label in the personal export ('Transfer to <label>'), "
     "or the owner's name in the joint export ('Transfer from <name>'). A "
-    "transfer naming another of your accounts this way is internal. Applied "
-    "to later uploads only. Two accounts may share an alias."
+    "transfer naming another of your accounts this way is internal, whenever "
+    "it was uploaded: a change here is applied to the transfers already "
+    "saved. Refused if one that would become internal belongs to a "
+    "reimbursement, or has a category and `clear_categories` is not sent. Two "
+    "accounts may share an alias."
 )
 
 
-class AccountCreate(BaseModel):
+class AliasAgreement(BaseModel):
+    """The owner's word that new Aliases may erase filing done by hand. A
+    part of the request that brings the Aliases, not of the Account: nothing
+    of it is stored, and without a change of Aliases it does nothing."""
+
+    clear_categories: bool = Field(
+        default=False,
+        description=(
+            "Agree to clear the categories of the transfers these aliases "
+            "make internal. Removing the aliases later does not bring them "
+            "back."
+        ),
+    )
+    categorised_fingerprint: str | None = Field(
+        default=None,
+        description=(
+            "The preview's, to agree to exactly the transfers and categories "
+            "it was about: anything filed since then is refused rather than "
+            "cleared. Left out, the agreement covers whatever is in the way."
+        ),
+    )
+
+
+class AccountCreate(AliasAgreement):
     model_config = ConfigDict(extra="forbid")
 
     name: AccountName
     institution: Institution
-    aliases: list[Alias] = Field(
+    aliases: Aliases = Field(
         default_factory=list, title="Aliases", description=ALIASES_DESCRIPTION
     )
     currency: Currency = Field(
@@ -70,7 +118,7 @@ class AccountCreate(BaseModel):
         ),
     )
 
-    opening_balance: OpeningBalance | None = Field(
+    opening_balance: StatedBalance | None = Field(
         default=None,
         title="Opening balance",
         description=(
@@ -87,8 +135,6 @@ class AccountCreate(BaseModel):
 
 
 class AccountResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: UUID
     name: str
     institution: Institution
@@ -96,14 +142,37 @@ class AccountResponse(BaseModel):
     currency: Currency
     product: str
     is_active: bool
+    draft_batch_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The account's open draft, to be confirmed or discarded before "
+            "the next upload. Absent when it has none."
+        ),
+    )
+
+    @classmethod
+    def of(cls, view) -> AccountResponse:
+        """Build from an `AccountView`: every endpoint that answers with an
+        Account also says which Draft it has open."""
+        account = view.account
+        return cls(
+            id=account.id,
+            name=account.name,
+            institution=account.institution,
+            aliases=account.aliases,
+            currency=account.currency,
+            product=account.product,
+            is_active=account.is_active,
+            draft_batch_id=view.draft_batch_id,
+        )
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdate(AliasAgreement):
     model_config = ConfigDict(extra="forbid")
 
     name: AccountName | None = None
     # The whole list: `[]` clears it, leaving it out keeps it.
-    aliases: list[Alias] | None = Field(
+    aliases: Aliases | None = Field(
         default=None, title="Aliases", description=ALIASES_DESCRIPTION
     )
     is_active: bool | None = Field(

@@ -3,6 +3,9 @@ import type { Schemas } from "../api";
 /** The numbers a broken rule names, from the 422's `ctx`: `{ min_length: 3 }`. */
 export type RuleContext = Record<string, unknown>;
 
+/** What a refusal names, from the envelope's `details`: `{ account_product: "Current" }`. */
+export type RefusalDetails = Record<string, unknown>;
+
 /**
  * Every text the app shows, in English. `Messages` is taken from this object,
  * so a text added here fails the type check until ./ru.ts has it too.
@@ -11,6 +14,11 @@ export const en = {
   language: "Language",
   cancel: "Cancel",
   tryAgain: "Try again",
+
+  pages: {
+    previous: "Previous page",
+    next: "Next page",
+  },
 
   shell: {
     accounts: "Accounts",
@@ -57,13 +65,32 @@ export const en = {
     bank: "Bank",
     product: "Product",
     currency: "Currency",
+    balance: "Balance",
+    /** Under the Balance, when it counts payments the bank has not booked yet. */
+    pendingCounted: (figure: string) => `including pending: ${figure}`,
+    nothingConfirmed: "Nothing confirmed yet",
+    balancesLoadFailed: "Could not load the balances",
     actions: "Actions",
     actionsFor: (name: string) => `Actions for ${name}`,
     closed: "Closed",
+    draft: "Draft",
+    openDraft: "Open draft",
     editAction: "Edit",
     closeAction: "Close",
     reopenAction: "Reopen",
     deleteAction: "Delete",
+  },
+
+  accountPage: {
+    toAccounts: "Back to accounts",
+    missing: "There is no such account",
+    missingWhy: "It was deleted, or the link is wrong.",
+    pendingWhy: (pending: string, booked: string) =>
+      `This already counts pending payments: ${pending}. The bank has not booked them yet. Without them it would be ${booked}.`,
+    draftApart: "A statement is waiting to be confirmed. Its transactions are not here yet.",
+    transactions: "Transactions",
+    loadFailed: "Could not load the transactions",
+    none: "No confirmed transactions yet.",
   },
 
   accountForm: {
@@ -81,13 +108,16 @@ export const en = {
     currencyMissing: "Pick a currency",
     aliases: "Aliases",
     aliasesHint:
-      "How statements of your other accounts name this one. A transfer that mentions an alias counts as moving your own money, not as spending. Press Enter after each. Optional.",
+      "How statements of your other accounts name this one. A transfer that mentions an alias counts as between your accounts, not as spending. Press Enter after each. Optional.",
     pocketExample: (bank: string, example: string) =>
       `A pocket: its name in the app, written the way ${bank} does, such as “${example}”.`,
     personalExample:
       "A personal account: its owner’s name as the bank has it, such as “Alex Example”.",
     jointExample: "A joint account: copy its label from a statement that shows a transfer to it.",
-    aliasesLater: "An alias affects later uploads only: add it before you upload a statement.",
+    aliasesSaved: "Aliases apply to the statements already uploaded too.",
+    namesFound:
+      "Names in your statements that no account has yet. Most are other people: add one only if it is this account.",
+    addName: "Add",
     probablyCalled: (bank: string) => `${bank} probably calls it`,
     addAlias: (alias: string) => `Add “${alias}”`,
     midLife: "My statement does not start from the day the account was opened",
@@ -100,15 +130,192 @@ export const en = {
     openingDateMissing: "Enter the date",
   },
 
+  /** What saving the aliases does to the transfers already uploaded. */
+  aliasEffect: {
+    title: "Transfers already uploaded will change",
+    clearing: "Some of these transfers will lose their category",
+    blocked: "The account cannot be saved with these aliases",
+    checking: "Checking which transfers change",
+    nothing: "No transfer already uploaded will change.",
+    toInternal: (count: string) => `Will count as between your accounts: ${count}`,
+    toExternal: (count: string) => `Will no longer count as between your accounts: ${count}`,
+    name: (name: string, count: string) => `“${name}”: ${count}`,
+    showAll: "Show all",
+    showFewer: "Show fewer",
+    categorised: (count: string) =>
+      `Have a category now: ${count}. A transfer between your accounts never has one.`,
+    inReimbursement: (count: string) =>
+      `Belong to a reimbursement: ${count}. While they do, these aliases cannot be saved. Reimbursements have no page in the app yet, so for now leave these aliases out.`,
+    transfer: "Transfer",
+    amount: "Amount",
+    listedOf: (listed: string, total: string) => `The latest ${listed} of ${total} are listed.`,
+    agree: "Clear the category of all these transfers",
+    agreeFinal: "Removing the alias later will not bring the categories back.",
+    agreeMissing: "Tick this to save: without it nothing changes",
+    agreeOutdated:
+      "The categories of these transfers changed while the list was open. Check it again, then tick this.",
+    failed: "Could not check which transfers change",
+    failedWhy:
+      "You can still save, only without seeing them first. If any of them has a category or belongs to a reimbursement, nothing will be saved.",
+  },
+
+  /** The names external transfers carry, to pick aliases from. */
+  transferNames: {
+    title: "Names in the transfers",
+    why: "These transfers count as money leaving your accounts or coming into them. If a name is another account of yours, pick that account: transfers naming it will count as between your accounts, in every statement. If it is not, press “Not my account” and it will not be offered again. You can confirm the statement without any of this.",
+    loadFailed: "Could not load the names in the transfers",
+    transfers: (count: string) => `Transfers: ${count}`,
+    accountFor: (name: string) => `Your account called “${name}”`,
+    pick: "Is it your account?",
+    closed: (account: string) => `${account} (closed)`,
+    notAnAlias:
+      "Too short or too long to be an alias. Part of a long name can be one: type it in the account’s form.",
+    noOther: "You have no other account yet",
+    noOtherWhy:
+      "If one of these names is yours, add an account for it: its form offers these names as aliases. The draft stays as it is.",
+    toAccounts: "Go to accounts",
+    add: "Add alias",
+    addFailed: "The alias was not added",
+    notMine: "Not my account",
+    notMineName: (name: string) => `“${name}” is not my account`,
+    takeBack: "Offer again",
+    takeBackName: (name: string) => `Offer “${name}” again`,
+    markFailed: "The name was not changed",
+    outside: (count: string) => `Not my accounts: ${count}`,
+    outsideWhy:
+      "You said these names are not your accounts, so they are not offered. Their transfers count as before.",
+    hideOutside: "Hide names that are not my accounts",
+    showMore: (count: string) => `Show more: ${count}`,
+    showFewer: "Show fewer",
+  },
+
   deleteAccount: {
     title: "Delete account",
     warning: (name: string) =>
       `“${name}” will be deleted together with its opening balance. This cannot be undone.`,
+    aliasesGo:
+      "Transfers recognised by its aliases will no longer count as between your accounts, unless another account has the same alias.",
+    clearFirst:
+      "Edit the account and remove its aliases there first: you will see these transfers and can agree to clear their categories. Then delete it.",
     deleteFailed: "Could not delete the account",
     closeFailed: "Could not close the account",
     closeInstead: "Close account instead",
     confirm: "Delete",
   },
+
+  upload: {
+    title: "Upload statement",
+    hint: "Choose the CSV file your bank exports for this account. Download a fresh one right before uploading: then its balance is the one your banking app shows.",
+    choose: "Choose file",
+    chooseAnother: "Choose another file",
+    working: (file: string) => `Reading “${file}”…`,
+    refused: (file: string) => `“${file}” was not uploaded`,
+  },
+
+  draft: {
+    toAccounts: "Back to accounts",
+    loadFailed: "Could not load the statement",
+    missing: "There is no such draft",
+    missingWhy: "It was discarded, or the link is wrong.",
+    confirmed: "This statement is confirmed",
+    confirmedWhy: "Its transactions are part of the account’s history and cannot be discarded.",
+    noNewRows: "No new transactions",
+    noFileName: "File without a name",
+    balance: "Balance",
+    calculated: "Calculated",
+    reported: "In the statement",
+    difference: "Difference",
+    settledOnly: "Without pending payments: a statement does not count them either.",
+    noBankFigure:
+      "There is no bank figure to compare with here. A savings pocket’s own statement is one such case: it has a balance, but not one that fits this check.",
+    divergedAtRow: (row: number) =>
+      `The figures first differ at row ${row} of the file, not counting the header`,
+    divergedEarlier: "The figures first differ at a transaction uploaded earlier",
+    divergedFigures: (calculated: string, reported: string) =>
+      `After it: ${calculated} calculated, ${reported} in the statement.`,
+    failedRows: (count: string) => `Failed rows: ${count}`,
+    failedRowsWhy:
+      "They are not in this draft, so its balance may be wrong. They are listed above, each with its reason.",
+    failedByUs: "Some failed because of a fault in this app, not because of your file.",
+    question: (figure: string) => `Does your banking app show ${figure} now?`,
+    settledAndPending: (settled: string, pending: string) =>
+      `That is ${settled} settled, as above, and ${pending} pending.`,
+    confirmFinal:
+      "Once confirmed, the statement is part of the account’s history and cannot be discarded.",
+    yes: "Yes, confirm",
+    no: "No, another figure",
+    appFigure: "Balance in the banking app",
+    appFigureMissing: "Enter the figure your app shows",
+    differenceWhy:
+      "Calculated minus what the app shows. You can confirm anyway: the difference will be recorded.",
+    confirmFigure: "Confirm with this figure",
+    back: "Back",
+    confirmFailed: "Could not confirm the statement",
+    confirmedNotice: "Statement confirmed",
+    confirmedBalance: (account: string, figure: string) => `“${account}” now holds ${figure}.`,
+    differenceRecorded: (difference: string) =>
+      `The difference with your banking app is recorded: ${difference}.`,
+    discard: "Discard draft",
+    discardTitle: "Discard draft?",
+    discardWarning: (account: string) =>
+      `This statement and its transactions will be removed from “${account}”. Everything confirmed earlier stays. This cannot be undone.`,
+    discardFailed: "Could not discard the draft",
+  },
+
+  rowReport: {
+    title: "Rows of the file",
+    unavailable:
+      "The details are not available: this statement was uploaded before the app kept them.",
+    added: "Added",
+    updated: "Updated",
+    known: "Already known",
+    skipped: "Left out",
+    otherProduct: "Another product",
+    failed: "Failed",
+    total: (count: string) => `Rows in the file: ${count}.`,
+    otherProductWhy:
+      "Those of another product, such as savings exported in the same file, do not belong to this account: they are counted, not listed.",
+    updatedWhy:
+      "Updated are the payments that were pending: the bank has booked or cancelled them since.",
+    cut: (count: string) => `Only the first ${count} are listed.`,
+    place: (row: number, line: number) => `Row ${row} (line ${line}):`,
+    numbering:
+      "A row is counted without the header. The line, in brackets, is its place in the file itself.",
+  },
+
+  batchRows: {
+    title: "Transactions",
+    loadFailed: "Could not load the transactions",
+    allKnown: "Nothing new: the account already has every transaction of this statement.",
+    noneAdded: "Nothing new: no transaction was added from this statement.",
+  },
+
+  transactionTable: {
+    row: "Row",
+    rowNumber: (row: number) => `Row ${row}`,
+    date: "Date",
+    description: "Description",
+    type: "Type",
+    amount: "Amount",
+    fee: (amount: string) => `fee ${amount}`,
+    wasPending: "Was pending",
+  },
+
+  transactionTypes: {
+    expense: "Spending",
+    income: "Income",
+    refund: "Refund",
+    interest: "Interest",
+    internal_transfer: "Between your accounts",
+    external_transfer: "Transfer",
+    opening_balance: "Opening balance",
+  } satisfies Record<Schemas["TransactionType"], string>,
+
+  /** What the bank says the money did. Settled is the usual case and is not shown. */
+  bankStates: {
+    pending: "Pending",
+    reverted: "Reverted",
+  } satisfies Record<Exclude<Schemas["BankState"], "settled">, string>,
 
   errors: {
     unreachable: "The server could not be reached. Check the connection and try again.",
@@ -116,8 +323,15 @@ export const en = {
     failed: (status: number) => `Request failed with status ${status}`,
     // Both empty here: the backend writes its messages in English, and a copy
     // would only drift from them. Another language lists the ones a screen
-    // can show, and falls back to the backend's text for the rest.
-    byCode: {} as Partial<Record<Schemas["ErrorCode"], string>>,
+    // can show, and falls back to the backend's text for the rest. A text that
+    // names something from the refusal is a function of its `details`.
+    byCode: {} as Partial<
+      Record<
+        // A row left out of a statement has a reason of its own kind.
+        Schemas["ErrorCode"] | Schemas["SkipReason"],
+        string | ((details: RefusalDetails) => string)
+      >
+    >,
     /** By the 422's rule (`type`), for a message beside a field. */
     byRule: {} as Partial<Record<string, (context: RuleContext) => string>>,
   },

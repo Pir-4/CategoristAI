@@ -9,7 +9,13 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 |---|---|---|
 | a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions / owned_categories` | raises the typed not-found; somebody else's id reads as missing |
 | what an Account is worth, and where it disagrees with the bank | `balance_calculator.read_chain(transactions, as_of)` | pure; sorts into Balance Chain order itself |
-| a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers (ADR-0004) |
+| the confirmed Balance of every Account | `balance_service.list_balances` | a fixed number of queries; `has_history` tells "nothing confirmed yet" from zero |
+| one Account's confirmed Transactions, the newest first | `balance_service.account_history` | the rows its Balance counts, and the reverted ones; no Draft's |
+| a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers by the rule below |
+| whether a transfer is internal | `internal_transfers.other_end_names / transfer_type` | pure; the one rule (ADR-0004), for a file being read and for saved transfers alike |
+| what a change of Aliases does to saved transfers | `alias_service.preview_aliases / apply_aliases` | the two share the code that decides; a transfer in a Reimbursement that would become internal refuses the change whole; one with a Category does too, unless the request carries the owner's agreement (`AliasAgreement`) to the filing the preview showed |
+| the names external transfers carry, to pick Aliases from | `alias_service.list_names` | all statements or one Batch; counted on every call; `is_outside` marks an Outside Name |
+| the owner's word that a name is no Account of theirs | `alias_service.mark_outside` | decides about no transfer; `apply_aliases` forgets it for a name it gives to an Account |
 | which banks, currencies and Products an Account can have | `institution_parser.supported_institutions / products_for` | one registry, shared with the import |
 | reading one bank's rows | `institution_parser.parse_statement(csv, account)` | see `institution_parser/AGENTS.md` |
 | whether a Reimbursement is settled, and whether a change may leave it so | `settlement.settle(transfer_amounts, purchase_amounts)` | pure; every write that moves the totals asks it about the *proposed* amounts before writing |
@@ -17,7 +23,11 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | a Category something new may be filed under | `category_service.usable_category` | mine and not archived; Transactions and Reimbursed Purchases alike |
 | Reimbursements and their purchases | `reimbursement_service.*`; `check_transfer_edit` for `PATCH /transactions` on a grouped transfer; `settled_ids` for a query over Transactions | ADR-0005 |
 | idempotent re-upload | `transaction_identity.number_occurrences / split_duplicates` | built from `TRANSACTION_IDENTITY` |
+| what a later statement says of a pending payment | `bank_updates.is_news / with_updates / apply_updates` | kept beside the Draft as `BankUpdate`; read on copies, written to the Transaction when the Batch is confirmed |
+| every Account with the Draft it has open | `account_service.list_accounts`; `upload_service.open_drafts(session, account_ids)` | one query for all of them |
 | the Draft lifecycle | `upload_service.create_draft / read_batch / confirm_draft / discard_draft` | ADR-0002 |
+| what became of every row of a file | `read_batch(...).report`, an `UploadReport` | stored with the Batch at the upload, lists capped once; None for older Batches |
+| the rows one upload added or updated | `upload_service.read_batch_transactions` | the newest first: the Balance Chain backwards |
 
 Reuse these before writing a query or a calculation of your own: a second
 copy of an ownership check or of the chain order is the bug this layout
@@ -31,8 +41,19 @@ exists to prevent.
 - **The function that owns the user's action commits, once, last.** Helpers it
   calls `flush()`; a commit in the middle leaves half an action behind (a
   Draft with no figures blocks the next upload).
+- **A check that another request can undo runs under the Account's lock.**
+  Closing, deleting, uploading, confirming and discarding take it first
+  (`owned_account(..., for_update=True)`, or `owned_batch(..., for_update=True)`
+  when only the Batch is known) and read the state after it. Filing a
+  Transaction or adding a transfer to a Reimbursement does too
+  (`owned_transaction(..., for_update=True)`, `lock_accounts_of`): an Alias
+  write may be changing its type.
+- **Adding an Account, or changing which Aliases exist, locks them all**
+  (`ownership.lock_accounts`), before anything else. One order of locks
+  everywhere, or two writes deadlock: the User, the Accounts by id, the
+  Reimbursement.
 - **Pure modules stay pure.** `balance_calculator`, `settlement`,
-  `statement_reader` and `institution_parser` take no session and import no
+  `internal_transfers`, `statement_reader` and `institution_parser` take no session and import no
   web framework (`make architecture`), so their rules are tested without a
   database — keep new arithmetic and statement rules on that side.
 - **A refusal is `raise TypedError(context)`**, with no log line beside it;

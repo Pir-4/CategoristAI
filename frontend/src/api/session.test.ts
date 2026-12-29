@@ -162,6 +162,34 @@ describe("renewal", () => {
     expect(backend.lastBearer("GET /users/me")).toBe("Bearer fresh");
   });
 
+  it("sends an uploaded file again whole when its token had expired", async () => {
+    // A body can be read only once, and the refused request has read it.
+    const names: string[] = [];
+    const { session } = await signedInWithAnExpiredToken({
+      "POST /auth/refresh": () => tokens("fresh"),
+      "POST /uploads": async (request) => {
+        const file = (await request.formData()).get("upload_file") as File;
+        names.push(`${file.name}: ${await file.text()}`);
+        return request.headers.get("Authorization") === "Bearer fresh"
+          ? json(200, { batch_id: "b1" })
+          : refusal(401, "token_expired");
+      },
+    });
+
+    // When a statement is uploaded.
+    const form = new FormData();
+    form.append("upload_file", new File(["a,b"], "statement.csv"));
+    const { data } = await session.api.POST("/api/v1/uploads", {
+      params: { query: { account_id: "a1" } },
+      body: { upload_file: "" },
+      bodySerializer: () => form,
+    });
+
+    // Then the retry carried the same file, and it was taken.
+    expect(data?.batch_id).toBe("b1");
+    expect(names).toEqual(["statement.csv: a,b", "statement.csv: a,b"]);
+  });
+
   it("shares one refresh between requests that expire at the same moment", async () => {
     // Rotation is why: a second refresh would present the token the first
     // one has just deleted, and end the session.

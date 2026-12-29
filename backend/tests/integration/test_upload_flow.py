@@ -8,11 +8,14 @@ same account is refused by design, and that refusal has its own test in
 Everything written here is rolled back with the surrounding transaction.
 """
 
+from datetime import timedelta
+
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import SkipReason
-from tests.test_data.golden import golden_file
+from app.core import BatchStatus, SkipReason, settings
+from tests.test_data.golden import GoldenFile, golden_file
 from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
@@ -22,13 +25,26 @@ from tests.test_data.revolut_cases import (
     counts,
     to_csv_bytes,
 )
-from tests.test_data.statement_cases import REPEATED_SAVING
+from tests.test_data.statement_cases import REPEATED_SAVING, TIED_BOOKING
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 # A GBP row, then a EUR one: the file belongs to another Account.
 FOREIGN_CURRENCY = golden_file("foreign_currency", "statement.csv")
 FOREIGN_CURRENCY_ROW = 2
+
+# A vault's own export, sent to a Current Account.
+VAULT_EXPORT = golden_file("vault_export_into_current", "statement.csv")
+
+# What both the upload's response and the Batch say about the file's rows.
+REPORT_FIELDS = {
+    "counters",
+    "has_internal_errors",
+    "issues_truncated",
+    "duplicates",
+    "skipped",
+    "failed",
+}
 
 
 def _upload_file(content: bytes, name: str = "statement.csv"):
@@ -67,6 +83,7 @@ async def test_upload_reports_saved_skipped_and_duplicates(
         "total_rows": len(ACCOUNT_CASES),
         "parsed": expected["parsed"],
         "saved": expected["parsed"],
+        "updated": 0,
         "duplicates": 0,
         "skipped": expected["skipped"],
         "foreign_product": expected["foreign_product"],
@@ -102,13 +119,128 @@ async def test_upload_reports_saved_skipped_and_duplicates(
     assert repeat["duplicates"] == expected["parsed"]
 
 
+async def test_a_batch_read_again_reports_what_its_upload_did(
+    auth_client: AsyncClient, account_factory, monkeypatch
+):
+    """A failed row is not in the Draft, so the report is the only thing that
+    tells of it. Kept in the upload's response alone, the warning was gone
+    after a reload; the same report must come back, cut lists included, also
+    once the Batch is history."""
+    # 1. Given room for one row in each list, and more failed rows than that.
+    monkeypatch.setattr(settings.upload, "max_issues_in_response", 1)
+    account = await account_factory()
+    expected = counts(ACCOUNT_CASES)
+    assert expected["failed"] > 1
+
+    # 2. When the statement is uploaded.
+    response = await auth_client.post(
+        f"/uploads?account_id={account['id']}",
+        files=_upload_file(cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)),
+    )
+    assert response.status_code == 200, response.text
+    uploaded = response.json()
+
+    # 3. Then the list is cut and says so, while the counter stays exact.
+    assert len(uploaded["failed"]) == 1
+    assert uploaded["issues_truncated"] is True
+    assert uploaded["counters"]["failed"] == expected["failed"]
+
+    # 4. And the Batch read again reports the same, field by field.
+    draft = await auth_client.get(f"/uploads/{uploaded['batch_id']}")
+    assert draft.status_code == 200, draft.text
+    report = draft.json()["report"]
+    assert report == {field: uploaded[field] for field in REPORT_FIELDS}
+
+    # 5. Confirming it changes nothing about what became of the file.
+    await _confirm(auth_client, uploaded["batch_id"])
+    confirmed = await auth_client.get(f"/uploads/{uploaded['batch_id']}")
+    assert confirmed.json()["report"] == report
+
+
+async def test_a_batch_lists_its_own_rows_the_newest_first(
+    auth_client: AsyncClient, account_factory
+):
+    """The owner reads the Draft as they read their banking app: its rows, not
+    the Account's history, the last booked first, two booked in the same
+    second included. Each keeps its row number, to be found in the file."""
+    # 1. Given an Account with an earlier upload in its history.
+    account = await account_factory()
+    earlier = await auth_client.post(
+        f"/uploads?account_id={account['id']}",
+        files=_upload_file(cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)),
+    )
+    assert earlier.status_code == 200, earlier.text
+    await _confirm(auth_client, earlier.json()["batch_id"])
+
+    # 2. And a Draft whose first row was booked last, with that row edited.
+    response = await auth_client.post(
+        f"/uploads?account_id={account['id']}",
+        files=_upload_file(TIED_BOOKING.content),
+    )
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    edited = await auth_client.patch(
+        f"/transactions/{draft['transactions'][0]['id']}",
+        json={"merchant": "Corrected"},
+    )
+    assert edited.status_code == 200, edited.text
+
+    # 3. When its rows are read.
+    rows = await auth_client.get(f"/uploads/{draft['batch_id']}/transactions")
+
+    # 4. Then they are the file's, from the last booked to the first.
+    assert rows.status_code == 200, rows.text
+    assert [(row["row_number"], row["merchant"]) for row in rows.json()] == [
+        (1, "Corrected"),
+        (4, "Book Store"),
+        (3, "Corner Shop"),
+        (2, "ACME PAYROLL LTD"),
+    ]
+
+
+async def test_a_batch_from_before_reports_were_kept_still_reads(
+    client: AsyncClient,
+    session: AsyncSession,
+    register_user,
+    transaction_factory,
+):
+    """Such a Batch has no report, and its rows may have no position either:
+    it says so instead of failing, and lists the last started first."""
+    # Given an old Batch whose later row was stored first.
+    owner = await register_user()
+    later = await transaction_factory(
+        owner.user_id, batch_status=BatchStatus.CONFIRMED
+    )
+    sooner = await transaction_factory(
+        owner.user_id,
+        account_id=later.account_id,
+        start_date=later.start_date - timedelta(days=1),
+    )
+    sooner.batch_id = later.batch_id
+    await session.flush()
+
+    # When it is read.
+    url = f"/uploads/{later.batch_id}"
+    batch = await client.get(url, headers=owner.headers)
+    rows = await client.get(f"{url}/transactions", headers=owner.headers)
+
+    # Then it has no report, and its rows are in order, without a number.
+    assert batch.status_code == 200, batch.text
+    assert batch.json()["report"] is None
+    assert rows.status_code == 200, rows.text
+    assert [(row["id"], row["row_number"]) for row in rows.json()] == [
+        (str(later.id), None),
+        (str(sooner.id), None),
+    ]
+
+
 async def test_identical_rows_are_all_kept_and_stay_idempotent(
     auth_client: AsyncClient, account_factory
 ):
     """A statement may legitimately repeat the same row. All copies must be
     imported, and re-uploading must still add nothing."""
     # 1. Upload a statement that repeats one row: every copy is saved.
-    account = await account_factory()
+    account = await account_factory(product=REPEATED_SAVING.account.product)
     csv_bytes = REPEATED_SAVING.content
     rows = REPEATED_SAVING.reading.parsed
 
@@ -155,53 +287,88 @@ async def test_upload_rejects_unknown_format(
     assert "Traceback" not in body["message"]
 
 
-async def test_upload_rejects_a_statement_in_another_currency(
-    auth_client: AsyncClient, account_factory
+@pytest.mark.parametrize(
+    ("statement", "details"),
+    [
+        # The user must be told which row to look at.
+        (FOREIGN_CURRENCY, {"row_number": FOREIGN_CURRENCY_ROW}),
+        # ...or, where no row is to blame, which Product the file is for.
+        (
+            VAULT_EXPORT,
+            {"statement_products": ["Savings"], "account_product": "Current"},
+        ),
+    ],
+    ids=["another_currency", "another_product"],
+)
+async def test_a_statement_of_another_account_is_refused_whole(
+    auth_client: AsyncClient,
+    account_factory,
+    statement: GoldenFile,
+    details: dict,
 ):
-    """File level, not row level: an account holds exactly one currency, so
-    a surviving foreign row means this file belongs somewhere else."""
-    # Given a GBP account and a statement with a EUR row in it.
+    """File level, not row level: an account holds exactly one currency and
+    one Product, so this file belongs somewhere else. Nothing of it stays: a
+    Draft left behind would block the right file."""
+    # Given a GBP Current account.
     account = await account_factory()
-    csv_bytes = FOREIGN_CURRENCY.content
 
-    # When the statement is uploaded.
+    # When a statement that belongs to another account is uploaded.
     response = await auth_client.post(
-        f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
+        f"/uploads?account_id={account['id']}",
+        files=_upload_file(statement.content),
     )
 
-    # Then the whole file is refused, naming the EUR row.
+    # Then the whole file is refused, saying why.
     assert response.status_code == 422, response.text
     body = response.json()
-    assert body["code"] == FOREIGN_CURRENCY.error
-    # The user must be told which row to look at.
-    assert body["details"]["row_number"] == FOREIGN_CURRENCY_ROW
+    assert body["code"] == statement.error
+    assert body["details"].items() >= details.items()
     assert "Traceback" not in body["message"]
 
-
-async def test_upload_rejects_unknown_account(auth_client: AsyncClient):
-    """An upload to an account that does not exist is a coded 404."""
-    # Given an account id that matches nothing.
-    missing = "00000000-0000-0000-0000-000000000000"
-
-    # When a statement is uploaded to it.
-    response = await auth_client.post(
-        f"/uploads?account_id={missing}",
+    # And no Draft is in the way of the right statement.
+    right = await auth_client.post(
+        f"/uploads?account_id={account['id']}",
         files=_upload_file(cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)),
     )
+    assert right.status_code == 200, right.text
 
-    # Then the account is not found.
-    assert response.status_code == 404
-    assert response.json()["code"] == "account_not_found"
+
+async def test_an_upload_to_an_account_that_is_not_yours_is_not_found(
+    auth_client: AsyncClient, account_factory, register_user
+):
+    """Another owner's account answers exactly like a missing one, also
+    while it has a Draft open: the refusal for that would name the Draft."""
+    # Given an account of mine with a draft open, and another user.
+    account = await account_factory()
+    statement = cases_to_csv(ACCOUNT_CASES, ACCOUNT_HEADER)
+    draft = await auth_client.post(
+        f"/uploads?account_id={account['id']}", files=_upload_file(statement)
+    )
+    assert draft.status_code == 200, draft.text
+    other = await register_user()
+
+    # When they upload to it, and to an id that matches nothing.
+    for account_id in (account["id"], "00000000-0000-0000-0000-000000000000"):
+        response = await auth_client.post(
+            f"/uploads?account_id={account_id}",
+            files=_upload_file(statement),
+            headers=other.headers,
+        )
+
+        # Then neither account is found.
+        assert response.status_code == 404, response.text
+        assert response.json()["code"] == "account_not_found"
 
 
 @pytest.mark.parametrize(
     ("method", "path", "body"),
     [
         ("GET", "", None),
+        ("GET", "/transactions", None),
         ("POST", "/confirm", {"available_balance": "0.00"}),
         ("DELETE", "", None),
     ],
-    ids=["read", "confirm", "discard"],
+    ids=["read", "read_rows", "confirm", "discard"],
 )
 async def test_a_batch_that_is_not_yours_is_not_found(
     auth_client: AsyncClient,

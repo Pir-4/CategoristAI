@@ -1,12 +1,8 @@
 from typing import Any
-from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from app.core import BatchStatus, ErrorCode, SkipReason
-
-from .batches import DraftBalance
-from .transactions import TransactionResponse
+from app.core import ErrorCode, SkipReason
 
 
 class UploadIssue(BaseModel):
@@ -18,6 +14,10 @@ class UploadIssue(BaseModel):
     message: str
     field_name: str | None = None
     row: dict[str, str | None] | None = None
+    """The statement row as it arrived, for the owner to recognise it by. A
+    row left out has no Transaction to archive it, so this is the only copy.
+    Absent for a duplicate: the Account already holds that row."""
+
     details: dict[str, Any] | None = None
 
 
@@ -25,10 +25,14 @@ class UploadCounters(BaseModel):
     total_rows: int = 0
     parsed: int = 0
     saved: int = 0
+    updated: int = 0
+    """Payments the Account held as pending that this statement settles or
+    reverts, once the batch is confirmed. Not among `duplicates`."""
+
     duplicates: int = 0
     skipped: int = 0
     """Rows of this account that were deliberately left out, such as a
-    pending refund. Their reasons are listed in `UploadResult.skipped`."""
+    pending refund. Their reasons are listed in `UploadReport.skipped`."""
 
     foreign_product: int = 0
     """Rows that belong to another Product of the same export - a savings
@@ -40,27 +44,25 @@ class UploadCounters(BaseModel):
     failed: int = 0
 
 
-class UploadResult(BaseModel):
-    """Result of one CSV upload, which lands as a Draft rather than history.
+class UploadReport(BaseModel):
+    """What became of every row of one statement.
 
-    `transactions` holds only the rows newly written to the database, so its
-    length equals `counters.saved`, not `counters.total_rows`.
-
-    `balance` is what the account *would* be worth once this batch is
-    confirmed - the figure to compare against a banking app before deciding.
-    Nothing here counts towards the account's confirmed balance until the
-    batch is confirmed.
+    The upload answers with it and the Batch keeps it, so it is one shape,
+    made and cut to size once. What a Batch holds was written by the version
+    of the app that took the upload in: a field added here needs a default,
+    and one renamed or removed, or an `ErrorCode` or `SkipReason` renamed,
+    needs a migration of the reports already stored.
     """
 
-    upload_id: str
-    account_id: UUID
-    batch_id: UUID
-    batch_status: BatchStatus
-    balance: DraftBalance
     counters: UploadCounters
-    has_internal_errors: bool = False
-    issues_truncated: bool = False
-    transactions: list[TransactionResponse] = Field(default_factory=list)
-    duplicates: list[UploadIssue] = Field(default_factory=list)
-    skipped: list[UploadIssue] = Field(default_factory=list)
-    failed: list[UploadIssue] = Field(default_factory=list)
+    """Exact, whatever was cut from the lists below."""
+
+    has_internal_errors: bool
+    """Some row failed on a bug of ours rather than on bad data."""
+
+    issues_truncated: bool
+    """Some list below is shorter than its counter."""
+
+    duplicates: list[UploadIssue]
+    skipped: list[UploadIssue]
+    failed: list[UploadIssue]

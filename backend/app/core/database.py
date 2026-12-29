@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import (
 
 from .config import settings
 
-_engine = create_async_engine(str(settings.data_base.sql_url))
+_engine = create_async_engine(
+    str(settings.data_base.sql_url),
+    # A database error's text otherwise quotes the values it was given, and
+    # that text ends in the log: statement rows, password hashes.
+    hide_parameters=True,
+)
 _session_factory = async_sessionmaker(
     _engine, class_=AsyncSession, expire_on_commit=False
 )

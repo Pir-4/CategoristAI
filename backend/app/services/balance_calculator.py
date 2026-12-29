@@ -116,8 +116,9 @@ class ChainReading:
     figures: BalanceFigures
 
     reported_booked: Decimal | None
-    """The last Reported Balance in the chain. None when the bank printed
-    none - the savings format."""
+    """The Reported Balance of the chain's last booked row. None when that
+    row carries none - the savings format, also after rows of an account
+    export: their last figure is the bank's word on an earlier day."""
 
     booked_difference: Decimal | None
     """computed booked - reported_booked. None when there is no reference,
@@ -166,7 +167,7 @@ def read_chain(
     Balance Chain order here, which is the only place that order is written.
 
     `as_of` is end-of-day: everything completed on that date is in,
-    everything after it is out - of the figures, the divergence and the last
+    everything after it is out - of the figures, the divergence and the
     Reported Balance alike, so all three describe the same chain. Day
     granularity rather than finer is deliberate: the savings export carries
     no time of day, so an hour-level answer would be fiction. An account with
@@ -178,7 +179,7 @@ def read_chain(
         if as_of is None or transaction.completed_date.date() <= as_of
     )
     figures = _figures(chain, as_of)
-    reported_booked = _last_reported_balance(chain)
+    reported_booked = _final_reported_balance(chain)
     return ChainReading(
         chain=chain,
         figures=figures,
@@ -315,13 +316,16 @@ def _first_divergence(chain: Sequence[Transaction]) -> Divergence | None:
     return None
 
 
-def _last_reported_balance(chain: Sequence[Transaction]) -> Decimal | None:
-    """The figure the bank last printed: the last link that carries one.
+def _final_reported_balance(chain: Sequence[Transaction]) -> Decimal | None:
+    """The bank's figure for the same rows the Booked Balance counts: the one
+    beside the last booked row, if it has one.
 
     Not the largest value - a balance goes up and down, so "the biggest one"
-    means nothing - and not the latest date, but the chain's last link.
+    means nothing - and not the last figure found anywhere: once a booked row
+    without one follows it, it speaks of an earlier day, and the difference
+    would be the money moved since.
     """
     for transaction in reversed(chain):
-        if transaction.reported_balance is not None:
+        if transaction.bank_state in BOOKED_STATES:
             return transaction.reported_balance
     return None

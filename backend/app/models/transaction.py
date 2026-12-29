@@ -1,6 +1,7 @@
 import datetime as dt
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -54,8 +55,10 @@ class Account(BaseModel):
     """The names other statements use for this account (ADR-0004): the joint
     export names the personal account by its owner, the personal export names
     the joint account by a label of its own. A transfer naming one of these
-    in another Account's statement is internal. The only thing an Account is
-    recognised by; two Accounts may share one.
+    in another Account's statement is internal, whenever it was imported: a
+    write that changes this list re-decides the transfers already saved
+    (`alias_service`). The only thing an Account is recognised by; two
+    Accounts may share one.
 
     The empty-array server default is what lets an INSERT that does not know
     this column - older code, raw SQL - keep working."""
@@ -89,6 +92,25 @@ class Account(BaseModel):
     """False once the owner has closed the Account (GLOSSARY: Account). It
     then takes no uploads, but keeps its history and is still recognised as
     the other end of an Internal Transfer."""
+
+
+class OutsideName(BaseModel):
+    """A name the owner said is not one of their Accounts (GLOSSARY: Outside
+    Name), so it is not offered as an Alias again.
+
+    A row of its own rather than a list on the User: two tabs marking names
+    at once cannot overwrite each other. Nothing about a transfer is decided
+    from it.
+    """
+
+    __tablename__ = "outside_names"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(String(150), primary_key=True)
+    """The whole text of a transfer, `Transaction.merchant` as it is stored.
+    Never logged: it is often a person's name."""
 
 
 class Category(BaseModel):
@@ -151,6 +173,13 @@ class UploadBatch(BaseModel):
     confirmed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """What became of every row of the file, as the upload told the owner:
+    an `UploadReport`, written once and never changed. The rows that did not
+    make it have no Transaction, so nothing else remembers them. NULL for a
+    batch uploaded before reports were kept.
+
+    It holds statement rows, like `Transaction.raw_data`: never logged."""
 
 
 class Reconciliation(BaseModel):
@@ -176,8 +205,8 @@ class Reconciliation(BaseModel):
     reported_booked: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True
     )
-    """The statement's own last Reported Balance. Absent when the file
-    supplied none - the savings format has no per-row comparable figure."""
+    """The Reported Balance beside the last booked row. Absent when that row
+    had none - the savings format has no per-row comparable figure."""
 
     computed_available: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     """What we derived once pending card payments are counted too."""
@@ -239,7 +268,8 @@ class Transaction(BaseModel):
     batch_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("upload_batches.id"), nullable=True
     )
-    """The upload this row arrived in, or NULL when it was not uploaded.
+    """The upload this row arrived in, or NULL when it was not uploaded. For
+    a payment that was pending, the one that said what became of it.
 
     Whether the row is confirmed is read from that batch's status rather than
     copied here: one fact, one place. The Opening Balance is entered by hand
@@ -319,6 +349,33 @@ class Transaction(BaseModel):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    raw_data: Mapped[dict] = mapped_column(JSON)
+
+
+class BankUpdate(BaseModel):
+    """What a later statement says became of a pending payment.
+
+    A row of an Upload Batch's file about a Transaction that was stored
+    before it. Held beside the Batch while it is a Draft, applied to the
+    Transaction when it is confirmed, and kept: it is how the Batch tells the
+    rows it updated from the ones it added.
+    """
+
+    __tablename__ = "bank_updates"
+
+    # A file names a Transaction once: that is what the identity means.
+    batch_id: Mapped[UUID] = mapped_column(
+        ForeignKey("upload_batches.id"), primary_key=True
+    )
+    transaction_id: Mapped[UUID] = mapped_column(
+        ForeignKey("transactions.id"), primary_key=True
+    )
+
+    # Each means what the Transaction's column of the same name does.
+    statement_position: Mapped[int | None] = mapped_column()
+    bank_state: Mapped[BankState] = mapped_column(StrEnumType(BankState, 20))
+    completed_date: Mapped[datetime] = mapped_column(DateTime(timezone=False))
+    reported_balance: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     raw_data: Mapped[dict] = mapped_column(JSON)
 
 

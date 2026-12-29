@@ -51,6 +51,13 @@ class RowError(AppError):
 
     http_status = 422
 
+    def log_fields(self) -> dict[str, Any]:
+        """Without the row's `description`: it is often a person's name. The
+        context keeps it, as the report shows the row to its owner."""
+        fields = super().log_fields()
+        fields.pop("description", None)
+        return fields
+
 
 class AuthError(AppError):
     """Request level: authentication failed. Nothing else can proceed.
@@ -120,6 +127,29 @@ class StatementCurrencyMismatchError(UploadError):
     message = "The statement's currency does not match this account's"
 
 
+class StatementProductMismatchError(UploadError):
+    """The file's layout never holds rows of the Account's Product.
+
+    File level, and settled before any row is read: a vault's export has no
+    Product column, so nothing in its rows would stop them from being
+    imported into a current account.
+
+    Builds its own message, because the Product the file is for is what the
+    user needs in order to pick the right Account.
+    """
+
+    code = ErrorCode.STATEMENT_PRODUCT_MISMATCH
+    message = "This statement is for an account of another product"
+
+    def __init__(self, *, statement_products: list[str], account_product: str):
+        super().__init__(
+            f"This statement is for a {' or '.join(statement_products)} "
+            f"account, and this account is {account_product}",
+            statement_products=statement_products,
+            account_product=account_product,
+        )
+
+
 # --------------------------------------------------------------------------
 # Row level
 # --------------------------------------------------------------------------
@@ -142,7 +172,7 @@ class UnknownRowStateError(RowError):
 
 class UnknownTransactionTypeError(RowError):
     code = ErrorCode.ROW_UNKNOWN_TRANSACTION_TYPE
-    message = "Cannot derive a transaction type for this row"
+    message = "This kind of transaction is not known"
 
 
 class UnknownSavingOperationError(RowError):
@@ -152,12 +182,12 @@ class UnknownSavingOperationError(RowError):
 
 class SavingAmountMissingError(RowError):
     code = ErrorCode.ROW_SAVING_AMOUNT_MISSING
-    message = "Savings row has no amount in Money in / Money out"
+    message = "This row has no amount in Money in or Money out"
 
 
 class DescriptionRuleMissingError(RowError):
     code = ErrorCode.ROW_DESCRIPTION_RULE_MISSING
-    message = "No description cleanup rule for this transaction type"
+    message = "Cannot read the description of this kind of transaction"
 
 
 # --------------------------------------------------------------------------
@@ -297,6 +327,42 @@ class IncompleteOpeningBalanceError(AppError):
     http_status = 422
     message = (
         "An opening balance needs both an amount and the date it applies from"
+    )
+
+
+class AliasTransferCategorisedError(AppError):
+    """A change of Aliases would make internal a transfer that carries a
+    Category, which an Internal Transfer never does.
+
+    Refused whole rather than cleared, so filing is never erased silently
+    (ADR-0004, amendment). 409: the owner's agreement to clear those
+    Categories, sent with the request, makes it acceptable. An agreement to
+    an outdated preview is refused like none. The context names the transfers
+    by id, the first ones when there are many, and counts them all.
+    """
+
+    code = ErrorCode.ALIAS_TRANSFER_CATEGORISED
+    http_status = 409
+    message = (
+        "With this change some transfers that have a category would become "
+        "internal, which have none. It cannot be saved unless you agree to "
+        "clear those categories"
+    )
+
+
+class AliasTransferInReimbursementError(AppError):
+    """A change of Aliases would make internal a transfer that belongs to a
+    Reimbursement, which holds external ones only (ADR-0005).
+
+    409: taking the transfer out of its Reimbursement makes the same request
+    acceptable. The context is that of `AliasTransferCategorisedError`.
+    """
+
+    code = ErrorCode.ALIAS_TRANSFER_IN_REIMBURSEMENT
+    http_status = 409
+    message = (
+        "With this change some transfers that belong to a reimbursement would "
+        "become internal. It cannot be saved while they belong to it"
     )
 
 

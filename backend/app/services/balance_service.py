@@ -6,6 +6,7 @@ arithmetic. The rules worth protecting live on the pure side.
 """
 
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -14,12 +15,24 @@ from uuid import UUID
 import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core import BatchStatus, Currency, elapsed_ms
 from app.core.exceptions import BalanceCurrencyMismatchError
-from app.models import Reconciliation, Transaction, UploadBatch, User
+from app.models import (
+    Account,
+    Reconciliation,
+    Transaction,
+    UploadBatch,
+    User,
+)
 from app.services.balance_calculator import BalanceFigures, read_chain
-from app.services.ownership import owned_account, owned_transactions
+from app.services.bank_updates import with_updates
+from app.services.ownership import (
+    owned_account,
+    owned_accounts,
+    owned_transactions,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -35,6 +48,13 @@ class AccountBalance:
     """How far this account's history has been checked against the bank. The
     honest limit on how far any statistic built on it can be trusted."""
 
+    has_history: bool
+    """Whether anything says what the account is worth: a confirmed batch, or
+    a row entered by hand, the Opening Balance. Without either the figures
+    are zero because nothing is known yet. A confirmed batch counts even when
+    it added no rows or only reverted ones: the owner compared that zero with
+    their banking app and confirmed it."""
+
 
 IS_CONFIRMED = or_(
     Transaction.batch_id.is_(None),
@@ -44,8 +64,8 @@ IS_CONFIRMED = or_(
 entered by hand - or to a batch that has been confirmed."""
 
 
-def _account_rows(user: User, account_id: UUID):
-    """Rows of one account, with their batch joined for `IS_CONFIRMED`.
+def _account_rows(user: User, account_ids: Sequence[UUID]):
+    """Rows of these accounts, with their batch joined for `IS_CONFIRMED`.
 
     Somebody else's account and a non-existent one give the same empty
     answer: the query is scoped by `owned_transactions`.
@@ -53,48 +73,84 @@ def _account_rows(user: User, account_id: UUID):
     return (
         owned_transactions(user)
         .outerjoin(UploadBatch, Transaction.batch_id == UploadBatch.id)
-        .where(Transaction.account_id == account_id)
+        .where(Transaction.account_id.in_(account_ids))
     )
 
 
-async def confirmed_transactions(
+async def _confirmed_transactions(
+    session: AsyncSession, user: User, account_ids: Sequence[UUID]
+) -> dict[UUID, list[Transaction]]:
+    """The confirmed history of each of these accounts, in no particular
+    order. Draft rows excluded; `read_chain` puts them in Balance Chain order.
+
+    Without `raw_data`: the archived statement row is most of what a row
+    weighs, and no figure is made from it.
+    """
+    result = await session.execute(
+        _account_rows(user, account_ids)
+        .where(IS_CONFIRMED)
+        .options(defer(Transaction.raw_data))
+    )
+    histories: dict[UUID, list[Transaction]] = {
+        account_id: [] for account_id in account_ids
+    }
+    for transaction in result.scalars():
+        histories[transaction.account_id].append(transaction)
+    return histories
+
+
+async def account_history(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Transaction]:
-    """The account's confirmed history, in no particular order. Draft rows
-    excluded; `read_chain` puts them in Balance Chain order."""
-    result = await session.execute(
-        _account_rows(user, account_id).where(IS_CONFIRMED)
+    """One Account's confirmed Transactions, the newest first, as a banking
+    app lists them. Raises AccountNotFoundError.
+
+    The rows its Balance is counted from, and the reverted ones, which count
+    in no figure. A Draft's are not here until it is confirmed. The order is
+    the Balance Chain backwards.
+    """
+    started = time.perf_counter()
+    await owned_account(session, user, account_id)
+    histories = await _confirmed_transactions(session, user, [account_id])
+    transactions = list(read_chain(histories[account_id]).chain[::-1])
+    logger.info(
+        "account.history.listed",
+        count=len(transactions),
+        duration_ms=elapsed_ms(started),
     )
-    return list(result.scalars().all())
+    return transactions
 
 
 async def transactions_including_batch(
     session: AsyncSession, user: User, account_id: UUID, batch_id: UUID
 ) -> list[Transaction]:
-    """The confirmed history plus one batch's rows, in no particular order.
+    """The confirmed history plus one batch's rows, in no particular order,
+    with what the batch says of payments that were pending.
 
     This is what a Draft's figures are computed from: the point of a draft is
     to show the owner what the account *would* be worth, which is only
     meaningful on top of what it is already worth.
     """
     result = await session.execute(
-        _account_rows(user, account_id).where(
+        _account_rows(user, [account_id]).where(
             or_(IS_CONFIRMED, Transaction.batch_id == batch_id)
         )
     )
-    return list(result.scalars().all())
+    return await with_updates(session, batch_id, result.scalars())
 
 
-async def latest_reconciliation(
-    session: AsyncSession, account_id: UUID
-) -> Reconciliation | None:
+async def _latest_reconciliations(
+    session: AsyncSession, account_ids: Sequence[UUID]
+) -> dict[UUID, Reconciliation]:
+    """The last Reconciliation of each account that has one. Only ever called
+    with accounts resolved through `ownership`."""
     result = await session.execute(
         select(Reconciliation)
-        .where(Reconciliation.account_id == account_id)
-        .order_by(Reconciliation.confirmed_at.desc())
-        .limit(1)
+        .distinct(Reconciliation.account_id)
+        .where(Reconciliation.account_id.in_(account_ids))
+        .order_by(Reconciliation.account_id, Reconciliation.confirmed_at.desc())
     )
-    return result.scalar_one_or_none()
+    return {record.account_id: record for record in result.scalars()}
 
 
 async def reconciliation_history(
@@ -116,6 +172,59 @@ async def reconciliation_history(
     return records
 
 
+async def _read_balances(
+    session: AsyncSession,
+    user: User,
+    accounts: Sequence[Account],
+    as_of: date | None = None,
+) -> tuple[list[AccountBalance], int]:
+    """What each of these accounts is confirmed to be worth, in the order
+    given, and how many rows that took. Two queries, however many accounts."""
+    account_ids = [account.id for account in accounts]
+    # The records before the rows: a batch confirmed between the two reads
+    # then shows its rows without its record. The other way round, a record
+    # without its rows would present a zero as confirmed.
+    records = await _latest_reconciliations(session, account_ids)
+    histories = await _confirmed_transactions(session, user, account_ids)
+
+    balances = []
+    for account in accounts:
+        record = records.get(account.id)
+        history = histories[account.id]
+        balances.append(
+            AccountBalance(
+                account_id=account.id,
+                currency=account.currency,
+                figures=read_chain(history, as_of=as_of).figures,
+                reconciled_through=(
+                    record.reconciled_through.date()
+                    if record is not None
+                    and record.reconciled_through is not None
+                    else None
+                ),
+                has_history=record is not None or bool(history),
+            )
+        )
+    return balances, sum(map(len, histories.values()))
+
+
+async def list_balances(
+    session: AsyncSession, user: User
+) -> list[AccountBalance]:
+    """Every Account this user owns, closed ones included, each with what it
+    is confirmed to be worth. Never added up: currencies differ."""
+    started = time.perf_counter()
+    accounts = await owned_accounts(session, user)
+    balances, transactions = await _read_balances(session, user, accounts)
+    logger.info(
+        "balances.listed",
+        count=len(balances),
+        transactions=transactions,
+        duration_ms=elapsed_ms(started),
+    )
+    return balances
+
+
 async def get_account_balance(
     session: AsyncSession,
     user: User,
@@ -125,32 +234,19 @@ async def get_account_balance(
     """What one account is confirmed to be worth, now or on a past day."""
     started = time.perf_counter()
     account = await owned_account(session, user, account_id)
-
-    transactions = await confirmed_transactions(session, user, account_id)
-    figures = read_chain(transactions, as_of=as_of).figures
-    reconciliation = await latest_reconciliation(session, account_id)
-    reconciled_through = (
-        reconciliation.reconciled_through.date()
-        if reconciliation is not None
-        and reconciliation.reconciled_through is not None
-        else None
+    [balance], transactions = await _read_balances(
+        session, user, [account], as_of=as_of
     )
-
     logger.info(
         "balance.computed",
         account_id=str(account_id),
         as_of=str(as_of) if as_of else None,
-        transactions=len(transactions),
-        booked=str(figures.booked),
-        available=str(figures.available),
+        transactions=transactions,
+        booked=str(balance.figures.booked),
+        available=str(balance.figures.available),
         duration_ms=elapsed_ms(started),
     )
-    return AccountBalance(
-        account_id=account_id,
-        currency=account.currency,
-        figures=figures,
-        reconciled_through=reconciled_through,
-    )
+    return balance
 
 
 @dataclass(frozen=True, slots=True)
