@@ -3,6 +3,7 @@
 
 import { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
+import { ApiError } from "./client";
 import { createSession, type SessionStatus } from "./session";
 
 export {
@@ -15,7 +16,16 @@ export {
 } from "./client";
 export type { SessionStatus } from "./session";
 
-export const queryClient = new QueryClient();
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // A refusal (4xx) is the backend's answer, and asking again only delays
+      // showing it. A failure may pass, and gets the library's three retries.
+      retry: (failures, error) =>
+        failures < 3 && !(error instanceof ApiError && error.status < 500),
+    },
+  },
+});
 
 export const session = createSession({
   // Looked up on every call rather than captured once.

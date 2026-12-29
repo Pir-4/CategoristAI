@@ -33,16 +33,31 @@ def _issue(
     )
 
 
-def format_validation_error(exc: ValidationError) -> tuple[str, str | None]:
-    """Collapse a multi-line pydantic error into one readable sentence."""
+# What the owner reads beside a row that was left out.
+_SKIP_MESSAGES: dict[SkipReason, str] = {
+    SkipReason.PENDING_REFUND: (
+        "This refund is still pending. A later statement adds it, once the "
+        "bank has completed it"
+    ),
+    SkipReason.FOREIGN_PRODUCT: "This row belongs to another product",
+}
+
+
+def format_validation_error(exc: ValidationError) -> tuple[str, list[str]]:
+    """The columns a row was refused by: with the broken rule in one line for
+    the log, and alone for the owner.
+
+    The rule is pydantic's `type`, not its `msg`: a validator's own message
+    can quote the value, and a shifted column puts a name there.
+    """
     parts: list[str] = []
-    first_field: str | None = None
+    columns: list[str] = []
     for error in exc.errors():
         location = ".".join(str(item) for item in error["loc"]) or "row"
-        if first_field is None:
-            first_field = location
-        parts.append(f"{location}: {error['msg']}")
-    return "; ".join(parts), first_field
+        if location not in columns:
+            columns.append(location)
+        parts.append(f"{location}: {error['type']}")
+    return "; ".join(parts), columns
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +83,22 @@ class StatementFormat(ABC):
     loop, the bookkeeping, and the three-tier handling of what goes wrong.
 
     A format reads rows; it does not decide what they mean across Accounts.
-    Whether a transfer is internal is the statement reader's call (ADR-0004),
-    made once for every institution.
+    Whether a transfer naming its other end is internal is decided once for
+    every institution, by `internal_transfers` (ADR-0004).
     """
 
     ROW_MODEL: ClassVar[type[BaseModel]]
     """The pydantic model a row of this format validates against. Its field
     aliases are the column names the format is recognised by."""
+
+    PRODUCTS: ClassVar[tuple[str, ...]]
+    """The Products a file in this format can hold, by name. An Account of
+    any other Product refuses the file as a whole."""
+
+    NAMES_OTHER_END: ClassVar[bool]
+    """Whether a transfer in this format says where the money went or came
+    from. Where it does not, `to_transaction` alone decides that a transfer
+    is internal, and no Alias ever changes it."""
 
     def __init__(self, account: Account):
         self.account = account
@@ -119,7 +143,12 @@ class InstitutionSpec:
 def parse_rows(
     statement_format: StatementFormat, rows: list[CsvRow]
 ) -> ParseOutcome:
-    """Parse every row. A single bad row never aborts the import."""
+    """Parse every row. A single bad row never aborts the import.
+
+    A row is logged by its number and what became of it, never by its
+    content: a Description is often a person's name. The owner reads the
+    content in the report, which keeps the whole row.
+    """
     outcome = ParseOutcome()
     max_logged = settings.upload.max_logged_failures
 
@@ -133,8 +162,8 @@ def parse_rows(
             # blame the owner for rows we were never going to import.
             reason = statement_format.skip_reason(row)
             if reason is not None:
-                log.debug("csv.row.skipped", reason=str(reason), row=row.data)
-                issue = _issue(row, reason, f"Row skipped: {reason}")
+                log.debug("csv.row.skipped", reason=str(reason))
+                issue = _issue(row, reason, _SKIP_MESSAGES[reason])
                 if reason is SkipReason.FOREIGN_PRODUCT:
                     outcome.foreign_product.append(issue)
                 else:
@@ -150,7 +179,6 @@ def parse_rows(
             outcome.parsed.append(ParsedTransaction(row, transaction))
             log.debug(
                 "csv.row.parsed",
-                merchant=transaction.merchant,
                 amount=str(transaction.amount),
                 transaction_type=str(transaction.transaction_type),
             )
@@ -166,34 +194,34 @@ def parse_rows(
         except RowError as ex:
             # Tier 1: a described data problem. No traceback needed.
             if len(outcome.failed) < max_logged:
-                log.warning("csv.row.failed", row=row.data, **ex.log_fields())
+                log.warning("csv.row.failed", **ex.log_fields())
             outcome.failed.append(
                 _issue(row, ex.code, ex.message, details=ex.context)
             )
 
         except ValidationError as ex:
             # Tier 2: pydantic rejected the row - bad data, not a bug.
-            message, field_name = format_validation_error(ex)
+            reason, columns = format_validation_error(ex)
             if len(outcome.failed) < max_logged:
                 log.warning(
                     "csv.row.failed",
-                    row=row.data,
                     error_code=str(ErrorCode.ROW_VALIDATION_FAILED),
-                    reason=message,
+                    reason=reason,
                 )
             outcome.failed.append(
                 _issue(
                     row,
                     ErrorCode.ROW_VALIDATION_FAILED,
-                    message,
-                    field_name=field_name,
+                    f"Could not read the value in: {', '.join(columns)}",
+                    field_name=columns[0],
+                    details={"columns": columns},
                 )
             )
 
         except Exception:
             # Tier 3: OUR BUG. Keep the traceback, keep importing, and
             # never let the stacktrace reach the client.
-            log.exception("csv.row.crashed", row=row.data)
+            log.exception("csv.row.crashed")
             outcome.failed.append(
                 _issue(
                     row,

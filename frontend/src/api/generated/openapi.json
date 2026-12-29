@@ -5,7 +5,7 @@
         "additionalProperties": false,
         "properties": {
           "aliases": {
-            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.",
+            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal, whenever it was uploaded: a change here is applied to the transfers already saved. Refused if one that would become internal belongs to a reimbursement, or has a category and `clear_categories` is not sent. Two accounts may share an alias.",
             "items": {
               "maxLength": 100,
               "minLength": 3,
@@ -13,6 +13,24 @@
             },
             "title": "Aliases",
             "type": "array"
+          },
+          "categorised_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preview's, to agree to exactly the transfers and categories it was about: anything filed since then is refused rather than cleared. Left out, the agreement covers whatever is in the way.",
+            "title": "Categorised Fingerprint"
+          },
+          "clear_categories": {
+            "default": false,
+            "description": "Agree to clear the categories of the transfers these aliases make internal. Removing the aliases later does not bring them back.",
+            "title": "Clear Categories",
+            "type": "boolean"
           },
           "currency": {
             "$ref": "#/components/schemas/Currency",
@@ -86,6 +104,19 @@
           "currency": {
             "$ref": "#/components/schemas/Currency"
           },
+          "draft_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's open draft, to be confirmed or discarded before the next upload. Absent when it has none.",
+            "title": "Draft Batch Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -136,8 +167,26 @@
                 "type": "null"
               }
             ],
-            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.",
+            "description": "The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal, whenever it was uploaded: a change here is applied to the transfers already saved. Refused if one that would become internal belongs to a reimbursement, or has a category and `clear_categories` is not sent. Two accounts may share an alias.",
             "title": "Aliases"
+          },
+          "categorised_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preview's, to agree to exactly the transfers and categories it was about: anything filed since then is refused rather than cleared. Left out, the agreement covers whatever is in the way.",
+            "title": "Categorised Fingerprint"
+          },
+          "clear_categories": {
+            "default": false,
+            "description": "Agree to clear the categories of the transfers these aliases make internal. Removing the aliases later does not bring them back.",
+            "title": "Clear Categories",
+            "type": "boolean"
           },
           "is_active": {
             "anyOf": [
@@ -168,6 +217,198 @@
           }
         },
         "title": "AccountUpdate",
+        "type": "object"
+      },
+      "AliasConflictTransfer": {
+        "description": "A filed transfer the change would make internal.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "completed_date": {
+            "format": "date-time",
+            "title": "Completed Date",
+            "type": "string"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "merchant": {
+            "title": "Merchant",
+            "type": "string"
+          },
+          "reimbursement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reimbursement Id"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "completed_date",
+          "amount",
+          "currency",
+          "merchant",
+          "category_name",
+          "reimbursement_id"
+        ],
+        "title": "AliasConflictTransfer",
+        "type": "object"
+      },
+      "AliasConflicts": {
+        "properties": {
+          "total": {
+            "description": "How many there are, listed or not.",
+            "title": "Total",
+            "type": "integer"
+          },
+          "transfers": {
+            "description": "The latest ones, capped when there are many.",
+            "items": {
+              "$ref": "#/components/schemas/AliasConflictTransfer"
+            },
+            "title": "Transfers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "transfers"
+        ],
+        "title": "AliasConflicts",
+        "type": "object"
+      },
+      "AliasNameCount": {
+        "description": "A name statements use, and how many of the transfers that change\ncarry it.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "transfers": {
+            "title": "Transfers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "transfers"
+        ],
+        "title": "AliasNameCount",
+        "type": "object"
+      },
+      "AliasPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account the aliases are for. Left out for one that is not created yet.",
+            "title": "Account Id"
+          },
+          "aliases": {
+            "description": "The whole list the account would have, not only new ones.",
+            "items": {
+              "maxLength": 100,
+              "minLength": 3,
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "aliases"
+        ],
+        "title": "AliasPreviewRequest",
+        "type": "object"
+      },
+      "AliasPreviewResponse": {
+        "description": "What saving these aliases would do to the transfers already saved,\ndrafts included.",
+        "properties": {
+          "categorised": {
+            "$ref": "#/components/schemas/AliasConflicts",
+            "description": "Transfers that would become internal but have a category. While there is one, saving needs `clear_categories`."
+          },
+          "categorised_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stands for `categorised` in full, listed or not. Send it back with `clear_categories`. Null when there is none.",
+            "title": "Categorised Fingerprint"
+          },
+          "in_reimbursement": {
+            "$ref": "#/components/schemas/AliasConflicts",
+            "description": "Transfers that would become internal but belong to a reimbursement. While there is one, saving is refused, whatever is agreed to."
+          },
+          "to_external": {
+            "description": "The same for the transfers that become external again.",
+            "items": {
+              "$ref": "#/components/schemas/AliasNameCount"
+            },
+            "title": "To External",
+            "type": "array"
+          },
+          "to_internal": {
+            "description": "The names of the transfers that become internal, the most frequent first. The conflicting ones are counted here too.",
+            "items": {
+              "$ref": "#/components/schemas/AliasNameCount"
+            },
+            "title": "To Internal",
+            "type": "array"
+          }
+        },
+        "required": [
+          "to_internal",
+          "to_external",
+          "categorised",
+          "categorised_fingerprint",
+          "in_reimbursement"
+        ],
+        "title": "AliasPreviewResponse",
         "type": "object"
       },
       "BalanceResponse": {
@@ -204,6 +445,11 @@
           "currency": {
             "$ref": "#/components/schemas/Currency"
           },
+          "has_history": {
+            "description": "Whether anything says what this account is worth: a confirmed statement or an Opening Balance. When false the figures are zero only because nothing is known yet.",
+            "title": "Has History",
+            "type": "boolean"
+          },
           "reconciled_through": {
             "anyOf": [
               {
@@ -222,7 +468,8 @@
           "account_id",
           "currency",
           "booked",
-          "available"
+          "available",
+          "has_history"
         ],
         "title": "BalanceResponse",
         "type": "object"
@@ -236,6 +483,27 @@
         ],
         "title": "BankState",
         "type": "string"
+      },
+      "BatchPeriod": {
+        "description": "The days a batch's own rows were completed on, first to last.",
+        "properties": {
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "last_day": {
+            "format": "date",
+            "title": "Last Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day"
+        ],
+        "title": "BatchPeriod",
+        "type": "object"
       },
       "BatchResponse": {
         "description": "An Upload Batch and what it is currently worth.",
@@ -281,6 +549,28 @@
             ],
             "title": "Filename"
           },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BatchPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the statement covers, taken from the rows this batch added. Absent when it added none: every row was already known."
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UploadReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the upload reported about the file's rows. Absent for a batch uploaded before reports were kept."
+          },
           "status": {
             "$ref": "#/components/schemas/BatchStatus"
           }
@@ -303,6 +593,146 @@
         ],
         "title": "BatchStatus",
         "type": "string"
+      },
+      "BatchTransactionResponse": {
+        "description": "A row of a batch, and where the owner finds it in the file.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "bank_state": {
+            "$ref": "#/components/schemas/BankState"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "completed_date": {
+            "format": "date-time",
+            "title": "Completed Date",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fee": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Fee",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "merchant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant"
+          },
+          "reimbursement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reimbursement Id"
+          },
+          "reported_balance": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Balance"
+          },
+          "row_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Position in the batch's file, counting data rows from 1. Absent for a row imported before positions were kept.",
+            "title": "Row Number"
+          },
+          "start_date": {
+            "format": "date-time",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransactionStatus"
+          },
+          "transaction_type": {
+            "$ref": "#/components/schemas/TransactionType"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "batch_id",
+          "start_date",
+          "completed_date",
+          "amount",
+          "fee",
+          "merchant",
+          "category_id",
+          "reimbursement_id",
+          "bank_state",
+          "status",
+          "reported_balance",
+          "transaction_type",
+          "created_at",
+          "row_number"
+        ],
+        "title": "BatchTransactionResponse",
+        "type": "object"
       },
       "Body_upload_batch_api_v1_uploads_post": {
         "properties": {
@@ -448,7 +878,7 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,13}0*$)\\d{0,10}\\.\\d{0,2}0*$)",
                 "type": "string"
               }
             ],
@@ -516,17 +946,6 @@
             "title": "Difference",
             "type": "string"
           },
-          "line_number": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line Number"
-          },
           "merchant": {
             "title": "Merchant",
             "type": "string"
@@ -568,7 +987,7 @@
                 "type": "null"
               }
             ],
-            "description": "Position in the uploaded file, when it was this upload.",
+            "description": "Position in this batch's file, counting data rows from 1. Absent when the row was imported before this batch.",
             "title": "Row Number"
           },
           "transaction_id": {
@@ -647,7 +1066,7 @@
                 "type": "null"
               }
             ],
-            "description": "The last Reported Balance the bank gave for this account - the reference `booked` is checked against. Absent for the savings format, which supplies none.",
+            "description": "The Reported Balance beside the last settled row - the reference `booked` is checked against. Absent when that row has none, as in a vault's own export.",
             "title": "Reported Booked"
           }
         },
@@ -668,6 +1087,7 @@
           "csv_duplicate_headers",
           "file_too_large",
           "statement_currency_mismatch",
+          "statement_product_mismatch",
           "row_validation_failed",
           "row_missing_column",
           "row_unknown_state",
@@ -685,6 +1105,8 @@
           "account_has_open_draft",
           "account_has_uploads",
           "opening_balance_incomplete",
+          "alias_transfer_categorised",
+          "alias_transfer_in_reimbursement",
           "balance_currency_mismatch",
           "batch_not_found",
           "draft_already_open",
@@ -1561,6 +1983,54 @@
         "title": "TransactionUpdate",
         "type": "object"
       },
+      "TransferNameResponse": {
+        "description": "A name external transfers carry: another person, or an account of\nyours the app does not know by it yet. A statement does not tell which.",
+        "properties": {
+          "account_ids": {
+            "description": "The accounts whose statements carry it.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Account Ids",
+            "type": "array"
+          },
+          "all_filed": {
+            "description": "Whether every one of these transfers has a category or belongs to a reimbursement.",
+            "title": "All Filed",
+            "type": "boolean"
+          },
+          "can_be_alias": {
+            "description": "False for one too short or too long to be an alias.",
+            "title": "Can Be Alias",
+            "type": "boolean"
+          },
+          "fits_bank_pattern": {
+            "description": "Whether it is spelled the way the bank names your own pockets (`alias_pattern`), so it is likely one.",
+            "title": "Fits Bank Pattern",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "transfers": {
+            "description": "How many external transfers have it.",
+            "title": "Transfers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "transfers",
+          "account_ids",
+          "fits_bank_pattern",
+          "all_filed",
+          "can_be_alias"
+        ],
+        "title": "TransferNameResponse",
+        "type": "object"
+      },
       "UploadCounters": {
         "properties": {
           "duplicates": {
@@ -1694,6 +2164,53 @@
         "title": "UploadIssue",
         "type": "object"
       },
+      "UploadReport": {
+        "description": "What became of every row of one statement.\n\nThe upload answers with it and the Batch keeps it, so it is one shape,\nmade and cut to size once. What a Batch holds was written by the version\nof the app that took the upload in: a field added here needs a default,\nand one renamed or removed, or an `ErrorCode` or `SkipReason` renamed,\nneeds a migration of the reports already stored.",
+        "properties": {
+          "counters": {
+            "$ref": "#/components/schemas/UploadCounters"
+          },
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/UploadIssue"
+            },
+            "title": "Duplicates",
+            "type": "array"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/UploadIssue"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "has_internal_errors": {
+            "title": "Has Internal Errors",
+            "type": "boolean"
+          },
+          "issues_truncated": {
+            "title": "Issues Truncated",
+            "type": "boolean"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/UploadIssue"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "counters",
+          "has_internal_errors",
+          "issues_truncated",
+          "duplicates",
+          "skipped",
+          "failed"
+        ],
+        "title": "UploadReport",
+        "type": "object"
+      },
       "UploadResult": {
         "description": "Result of one CSV upload, which lands as a Draft rather than history.\n\n`transactions` holds only the rows newly written to the database, so its\nlength equals `counters.saved`, not `counters.total_rows`.\n\n`balance` is what the account *would* be worth once this batch is\nconfirmed - the figure to compare against a banking app before deciding.\nNothing here counts towards the account's confirmed balance until the\nbatch is confirmed.",
         "properties": {
@@ -1731,12 +2248,10 @@
             "type": "array"
           },
           "has_internal_errors": {
-            "default": false,
             "title": "Has Internal Errors",
             "type": "boolean"
           },
           "issues_truncated": {
-            "default": false,
             "title": "Issues Truncated",
             "type": "boolean"
           },
@@ -1760,12 +2275,18 @@
           }
         },
         "required": [
+          "counters",
+          "has_internal_errors",
+          "issues_truncated",
+          "duplicates",
+          "skipped",
+          "failed",
           "upload_id",
           "account_id",
           "batch_id",
           "batch_status",
           "balance",
-          "counters"
+          "transactions"
         ],
         "title": "UploadResult",
         "type": "object"
@@ -1946,6 +2467,156 @@
           }
         ],
         "summary": "Create Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/aliases/names": {
+      "get": {
+        "description": "The names your external transfers carry, drafts included, to pick\naliases from: the most frequent first. One an alias claims is not here.",
+        "operationId": "list_transfer_names_api_v1_accounts_aliases_names_get",
+        "parameters": [
+          {
+            "description": "Look only at the transfers this upload added, and count only them. Left out, every statement counts.",
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Look only at the transfers this upload added, and count only them. Left out, every statement counts.",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TransferNameResponse"
+                  },
+                  "title": "Response List Transfer Names Api V1 Accounts Aliases Names Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Transfer Names",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/aliases/preview": {
+      "post": {
+        "description": "What giving an account these aliases would change, without changing\nanything. Saving the account decides again for itself.",
+        "operationId": "preview_aliases_api_v1_accounts_aliases_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AliasPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Aliases",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/balances": {
+      "get": {
+        "description": "What every account is confirmed to be worth, in the order of the\naccounts, closed ones included. Each in its own currency, never added up.",
+        "operationId": "get_balances_api_v1_accounts_balances_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BalanceResponse"
+                  },
+                  "title": "Response Get Balances Api V1 Accounts Balances Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Balances",
         "tags": [
           "accounts"
         ]
@@ -3480,6 +4151,59 @@
           }
         ],
         "summary": "Confirm Batch",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/transactions": {
+      "get": {
+        "description": "The rows this batch added, in the order of its file.",
+        "operationId": "get_batch_transactions_api_v1_uploads__batch_id__transactions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchTransactionResponse"
+                  },
+                  "title": "Response Get Batch Transactions Api V1 Uploads  Batch Id  Transactions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Batch Transactions",
         "tags": [
           "uploads"
         ]

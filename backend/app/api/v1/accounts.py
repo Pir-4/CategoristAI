@@ -12,14 +12,13 @@ from app.schemas import (
     AccountCreate,
     AccountResponse,
     AccountUpdate,
+    AliasPreviewRequest,
+    AliasPreviewResponse,
     BalanceResponse,
     ReconciliationResponse,
+    TransferNameResponse,
 )
-from app.services import account_service, ownership
-from app.services.balance_service import (
-    get_account_balance,
-    reconciliation_history,
-)
+from app.services import account_service, alias_service, balance_service
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
@@ -30,8 +29,9 @@ async def create_account(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AccountResponse:
-    new_account = await account_service.create_account(session, user, account)
-    return AccountResponse.model_validate(new_account)
+    return AccountResponse.of(
+        await account_service.create_account(session, user, account)
+    )
 
 
 @router.get("")
@@ -41,8 +41,53 @@ async def get_accounts(
 ) -> list[AccountResponse]:
     """Every account, closed ones included (`is_active: false`), by name
     regardless of case, then oldest first."""
-    accounts = await ownership.owned_accounts(session, user)
-    return [AccountResponse.model_validate(a) for a in accounts]
+    views = await account_service.list_accounts(session, user)
+    return [AccountResponse.of(view) for view in views]
+
+
+@router.get("/balances")
+async def get_balances(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[BalanceResponse]:
+    """What every account is confirmed to be worth, in the order of the
+    accounts, closed ones included. Each in its own currency, never added up."""
+    balances = await balance_service.list_balances(session, user)
+    return [BalanceResponse.of(balance) for balance in balances]
+
+
+@router.post("/aliases/preview")
+async def preview_aliases(
+    data: AliasPreviewRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> AliasPreviewResponse:
+    """What giving an account these aliases would change, without changing
+    anything. Saving the account decides again for itself."""
+    if data.account_id is not None:
+        structlog.contextvars.bind_contextvars(account_id=str(data.account_id))
+    return await alias_service.preview_aliases(
+        session, user, data.account_id, data.aliases
+    )
+
+
+@router.get("/aliases/names")
+async def list_transfer_names(
+    batch_id: UUID | None = Query(
+        default=None,
+        description=(
+            "Look only at the transfers this upload added, and count only "
+            "them. Left out, every statement counts."
+        ),
+    ),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[TransferNameResponse]:
+    """The names your external transfers carry, drafts included, to pick
+    aliases from: the most frequent first. One an alias claims is not here."""
+    if batch_id is not None:
+        structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
+    return await alias_service.list_names(session, user, batch_id)
 
 
 @router.patch("/{account_id}")
@@ -53,10 +98,9 @@ async def update_account(
     session: AsyncSession = Depends(get_session),
 ) -> AccountResponse:
     structlog.contextvars.bind_contextvars(account_id=str(account_id))
-    account = await account_service.update_account(
-        session, user, account_id, data
+    return AccountResponse.of(
+        await account_service.update_account(session, user, account_id, data)
     )
-    return AccountResponse.model_validate(account)
 
 
 @router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -88,7 +132,9 @@ async def get_balance(
 ) -> BalanceResponse:
     """What this account is confirmed to be worth. Draft rows are excluded."""
     structlog.contextvars.bind_contextvars(account_id=str(account_id))
-    balance = await get_account_balance(session, user, account_id, as_of=as_of)
+    balance = await balance_service.get_account_balance(
+        session, user, account_id, as_of=as_of
+    )
     return BalanceResponse.of(balance)
 
 
@@ -100,5 +146,7 @@ async def get_reconciliations(
 ) -> list[ReconciliationResponse]:
     """How long this account has been agreeing with the bank, newest first."""
     structlog.contextvars.bind_contextvars(account_id=str(account_id))
-    records = await reconciliation_history(session, user, account_id)
+    records = await balance_service.reconciliation_history(
+        session, user, account_id
+    )
     return [ReconciliationResponse.model_validate(r) for r in records]

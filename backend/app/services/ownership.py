@@ -11,6 +11,7 @@ There is no None-returning variant: the caller would only turn None into the
 same error, and every copy of that translation is a place to forget it.
 """
 
+from collections.abc import Sequence
 from uuid import UUID
 
 import structlog
@@ -51,6 +52,58 @@ async def owned_accounts(session: AsyncSession, user: User) -> list[Account]:
     return accounts
 
 
+async def lock_accounts(session: AsyncSession, user: User) -> None:
+    """Lock all of this user's Accounts until the caller commits.
+
+    Taken, before anything else, by every write that adds an Account or
+    changes which Aliases exist: it decides about every transfer the user
+    has, so no upload, filing or other such write may run beside it.
+
+    The user's own row comes first, because an Account that is being created
+    has no row to lock yet: without it an upload into the new Account could
+    slip past a change of Aliases that never saw it. The Accounts follow in
+    the order of their ids. Everything that locks more than one of these
+    rows keeps that order, and takes a Reimbursement only after them.
+    """
+    await session.execute(
+        # FOR NO KEY UPDATE: a row that merely refers to the user, such as
+        # a new Category, need not wait.
+        select(User.id)
+        .where(User.id == user.id)
+        .with_for_update(key_share=True)
+    )
+    await session.execute(
+        select(Account.id)
+        .where(Account.user_id == user.id)
+        .order_by(Account.id)
+        .with_for_update()
+    )
+
+
+async def lock_accounts_of(
+    session: AsyncSession, user: User, transaction_ids: Sequence[UUID]
+) -> None:
+    """Lock the Accounts these Transactions are on until the caller commits.
+
+    Taken before filing a Transaction or grouping a transfer, and the
+    Transactions are read after it. An Alias write holds every Account, so
+    neither can act on a type the other is changing.
+    """
+    await session.execute(
+        select(Account.id)
+        .where(
+            Account.user_id == user.id,
+            Account.id.in_(
+                select(Transaction.account_id).where(
+                    Transaction.id.in_(transaction_ids)
+                )
+            ),
+        )
+        .order_by(Account.id)
+        .with_for_update()
+    )
+
+
 async def owned_account(
     session: AsyncSession,
     user: User,
@@ -60,16 +113,21 @@ async def owned_account(
 ) -> Account:
     """One of this user's Accounts. Raises AccountNotFoundError.
 
-    `for_update` locks the row until the caller commits. Closing, deleting
-    and uploading each check a state another of them changes, so each takes
-    it before checking: two of them at once cannot both pass.
+    `for_update` locks the row until the caller commits. Closing, deleting,
+    uploading, confirming and discarding each check a state another of them
+    changes, so each takes it before checking: two of them at once cannot
+    both pass. The last two know only a batch: `owned_batch` locks for them.
     """
     query = select(Account).where(
         Account.user_id == user.id, Account.id == account_id
     )
     if for_update:
         query = query.with_for_update()
-    result = await session.execute(query)
+    # The locked row is the current one: an Account this session read before
+    # waiting for the lock takes its values.
+    result = await session.execute(
+        query, execution_options={"populate_existing": for_update}
+    )
     account = result.scalar_one_or_none()
     logger.debug(
         "account.get", account_id=str(account_id), found=account is not None
@@ -80,14 +138,29 @@ async def owned_account(
 
 
 async def owned_batch(
-    session: AsyncSession, user: User, batch_id: UUID
+    session: AsyncSession,
+    user: User,
+    batch_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> UploadBatch:
-    """One Upload Batch on this user's Accounts. Raises BatchNotFoundError."""
-    result = await session.execute(
+    """One Upload Batch on this user's Accounts. Raises BatchNotFoundError.
+
+    `for_update` locks its Account, the row every change to a Draft waits
+    on, until the caller commits. The batch is read by a second query, once
+    the lock is held: read together, it would still be what it was before
+    the wait, a Draft that has been confirmed or discarded since.
+    """
+    query = (
         select(UploadBatch)
         .join(Account, UploadBatch.account_id == Account.id)
         .where(Account.user_id == user.id, UploadBatch.id == batch_id)
     )
+    if for_update:
+        await session.execute(
+            query.with_only_columns(Account.id).with_for_update(of=Account)
+        )
+    result = await session.execute(query)
     batch = result.scalar_one_or_none()
     logger.debug("batch.get", batch_id=str(batch_id), found=batch is not None)
     if batch is None:
@@ -109,10 +182,19 @@ def owned_transactions(user: User) -> Select[tuple[Transaction]]:
 
 
 async def owned_transaction(
-    session: AsyncSession, user: User, transaction_id: UUID
+    session: AsyncSession,
+    user: User,
+    transaction_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> Transaction:
     """One Transaction on this user's Accounts. Raises
-    TransactionNotFoundError."""
+    TransactionNotFoundError.
+
+    `for_update` locks its Account first, as `owned_batch` does.
+    """
+    if for_update:
+        await lock_accounts_of(session, user, [transaction_id])
     result = await session.execute(
         owned_transactions(user).where(Transaction.id == transaction_id)
     )

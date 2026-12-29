@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, type ErrorEnvelope } from "../api/client";
 import { en } from "./en";
-import { errorText } from "./errorText";
+import { errorText, issueText } from "./errorText";
 import { ru } from "./ru";
 
 function refusal(code: ErrorEnvelope["code"], message: string): ApiError {
@@ -24,6 +24,16 @@ describe("errorText", () => {
       refusal("category_archived", "Archived"),
       "Archived",
     ],
+    [
+      "a refusal, with what it names",
+      new ApiError(422, {
+        code: "statement_product_mismatch",
+        message: "This statement is for a Savings account, and this account is Current",
+        request_id: null,
+        details: { statement_products: ["Savings"], account_product: "Current" },
+      }),
+      "Эта выписка для счёта с продуктом Savings, а продукт этого счёта — Current",
+    ],
     ["a broken rule, with its number", tooShort, "Слишком коротко. Минимум символов: 3"],
     [
       "a rule without a translation, in the backend's words",
@@ -34,6 +44,21 @@ describe("errorText", () => {
     ["no answer at all", new TypeError("Failed to fetch"), ru.errors.unreachable],
   ])("tells %s", (_case, error, expected) => {
     expect(errorText(error, ru)).toBe(expected);
+  });
+
+  it("tells why a row of a statement was left out, by its code too", () => {
+    const reasons = [
+      { code: "pending_refund", message: "Still pending" },
+      {
+        code: "row_validation_failed",
+        message: "Could not read the value in: Started Date, Amount",
+        details: { columns: ["Started Date", "Amount"] },
+      },
+    ] as const;
+    expect(reasons.map((issue) => issueText(issue, ru))).toEqual([
+      ru.errors.byCode.pending_refund,
+      "Не удалось прочитать значение в столбце: Started Date, Amount",
+    ]);
   });
 
   it("keeps the backend's own words in English", () => {

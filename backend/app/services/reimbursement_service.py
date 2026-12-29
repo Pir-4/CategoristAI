@@ -12,6 +12,9 @@ Every write that can move a group's totals follows one shape:
 4. commit once, last, and answer with the group as it now reads
    (`_commit_and_read`).
 
+A write that brings a transfer in locks its Account before all of this: what
+may join depends on facts other writes change under that lock.
+
 The totals, the remainder and `settled` are never stored.
 """
 
@@ -56,6 +59,7 @@ from app.schemas import (
 from app.services.balance_service import IS_CONFIRMED
 from app.services.category_service import usable_category
 from app.services.ownership import (
+    lock_accounts_of,
     owned_purchase,
     owned_reimbursement,
     owned_reimbursements,
@@ -209,15 +213,18 @@ class _Candidate:
 async def _candidates(
     session: AsyncSession, user: User, transaction_ids: list[UUID]
 ) -> list[_Candidate]:
-    """The transfers a request names, in its order, locked until commit so
-    two groups cannot take the same transfer at once. Somebody else's
-    Transaction answers like a missing one."""
+    """The transfers a request names, in its order. Somebody else's
+    Transaction answers like a missing one.
+
+    The caller holds their Accounts (`lock_accounts_of`), so until it commits
+    no other group can take the same transfer, no Category can be put on it
+    and no Alias can make it internal.
+    """
     result = await session.execute(
         owned_transactions(user)
         .outerjoin(UploadBatch, Transaction.batch_id == UploadBatch.id)
         .add_columns(Account.currency, IS_CONFIRMED)
         .where(Transaction.id.in_(transaction_ids))
-        .with_for_update(of=Transaction)
     )
     found = {
         transfer.id: _Candidate(transfer, currency, confirmed)
@@ -375,6 +382,7 @@ async def create_reimbursement(
         transfers=len(transfer_ids),
         has_note=data.note is not None,
     )
+    await lock_accounts_of(session, user, transfer_ids)
     candidates = await _candidates(session, user, transfer_ids)
     # The first transfer sets the group's currency; the rest must match.
     for candidate in candidates:
@@ -410,6 +418,9 @@ async def add_transfer(
     logger.info(
         "reimbursement.transfer.add.started", transaction_id=str(transaction_id)
     )
+    # The Account before the Reimbursement, the order `PATCH /transactions`
+    # takes them in.
+    await lock_accounts_of(session, user, [transaction_id])
     group = await _locked(session, user, reimbursement_id)
     [candidate] = await _candidates(session, user, [transaction_id])
     _check_joinable(candidate, group.currency)

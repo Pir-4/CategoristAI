@@ -22,6 +22,11 @@ from tests.test_data.ledger import (
     SEED_CURRENCY,
     SEED_PRODUCT,
 )
+from tests.test_data.revolut_cases import (
+    ACCOUNT_HEADER,
+    account_row,
+    to_csv_bytes,
+)
 from tests.test_data.statement_cases import TIED_BOOKING
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -174,6 +179,38 @@ async def test_the_weekly_cycle_records_what_the_owner_corrected(
     assert history.json() == [record]
 
 
+@pytest.mark.parametrize(
+    "figure",
+    [
+        # Eleven digits before the point; the record holds ten. This was a
+        # 500 from the database.
+        pytest.param("99999999999.00", id="too_large"),
+        # The record was rounded, and no longer said what was entered.
+        pytest.param("986.254", id="fraction_of_a_penny"),
+    ],
+)
+async def test_a_figure_the_record_cannot_hold_does_not_confirm(
+    auth_client: AsyncClient, account_factory, figure: str
+):
+    """A slip in the figure from the banking app is refused, and the Draft
+    is still there to confirm with the right one."""
+    # Given an account with a draft open.
+    account = await account_factory()
+    draft = await _upload(auth_client, account["id"])
+
+    # When it is confirmed with such a figure.
+    refused = await auth_client.post(
+        f"/uploads/{draft['batch_id']}/confirm",
+        json={"available_balance": figure},
+    )
+
+    # Then it is refused, and the draft is still a draft.
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == ErrorCode.REQUEST_VALIDATION_FAILED
+    reread = await auth_client.get(f"/uploads/{draft['batch_id']}")
+    assert reread.json()["status"] == "draft"
+
+
 async def test_a_second_upload_is_refused_while_a_draft_is_open(
     auth_client: AsyncClient, account_factory
 ):
@@ -220,6 +257,34 @@ async def test_discarding_a_draft_leaves_no_rows_behind(
     assert again["counters"]["saved"] == STATEMENT_IMPORTED_ROWS
 
 
+@pytest.mark.parametrize("action", ["confirm", "discard"])
+async def test_a_confirmed_statement_is_not_decided_about_again(
+    auth_client: AsyncClient, account_factory, action: str
+):
+    """A page left open on a Draft confirmed elsewhere must neither rewrite
+    its Reconciliation nor throw away what is history by now."""
+    # Given a statement confirmed already.
+    account = await account_factory()
+    draft = await _upload(auth_client, account["id"])
+    path = f"/uploads/{draft['batch_id']}"
+    figure = {"available_balance": str(STATEMENT_AVAILABLE)}
+    confirmed = await auth_client.post(f"{path}/confirm", json=figure)
+    assert confirmed.status_code == 200, confirmed.text
+
+    # When it is confirmed again, or discarded.
+    refused = await (
+        auth_client.post(f"{path}/confirm", json={"available_balance": ZERO})
+        if action == "confirm"
+        else auth_client.delete(path)
+    )
+
+    # Then it is refused, and the account is worth what it was.
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == ErrorCode.BATCH_ALREADY_CONFIRMED
+    balance = await _balance(auth_client, account["id"])
+    assert Decimal(balance["available"]) == STATEMENT_AVAILABLE
+
+
 async def test_an_opening_balance_anchors_the_account_and_shows_in_history(
     auth_client: AsyncClient, account_factory
 ):
@@ -256,6 +321,125 @@ async def test_an_opening_amount_without_its_date_is_refused(
 
     # Then the account is refused as incomplete.
     assert body["code"] == ErrorCode.OPENING_BALANCE_INCOMPLETE
+
+
+async def test_the_list_gives_every_account_its_own_confirmed_balance(
+    auth_client: AsyncClient, account_factory, register_user
+):
+    """What the owner has, account by account: a Draft is not theirs yet, a
+    closed account still holds what it held, and no two are added up."""
+    # Given a confirmed statement with a pending payment in it...
+    confirmed = await account_factory()
+    draft = await _upload(auth_client, confirmed["id"])
+    answer = await auth_client.post(
+        f"/uploads/{draft['batch_id']}/confirm",
+        json={"available_balance": ZERO},
+    )
+    assert answer.status_code == 200, answer.text
+    # ...the same statement only drafted, over an opening balance...
+    drafted = await account_factory(
+        opening_balance="40.00", opening_balance_date="2026-01-01"
+    )
+    await _upload(auth_client, drafted["id"])
+    # ...a closed account in another currency, and another user's.
+    closed = await account_factory(
+        currency="EUR",
+        opening_balance="-7.00",
+        opening_balance_date="2026-01-01",
+    )
+    answer = await auth_client.patch(
+        f"/accounts/{closed['id']}", json={"is_active": False}
+    )
+    assert answer.status_code == 200, answer.text
+    other = await register_user()
+    theirs = await auth_client.post(
+        "/accounts",
+        json={
+            "name": auto_test_name(6),
+            "institution": "revolut",
+            "currency": str(SEED_CURRENCY),
+            "product": SEED_PRODUCT,
+        },
+        headers=other.headers,
+    )
+    assert theirs.status_code == 200, theirs.text
+
+    # When the balances are listed.
+    listed = await auth_client.get("/accounts/balances")
+
+    # Then each of mine has its own figures, and nothing else is there.
+    assert listed.status_code == 200, listed.text
+    figures = {
+        each["account_id"]: (
+            each["currency"],
+            Decimal(each["booked"]),
+            Decimal(each["available"]),
+        )
+        for each in listed.json()
+    }
+    assert figures == {
+        confirmed["id"]: ("GBP", STATEMENT_BOOKED, STATEMENT_AVAILABLE),
+        drafted["id"]: ("GBP", Decimal("40.00"), Decimal("40.00")),
+        closed["id"]: ("EUR", Decimal("-7.00"), Decimal("-7.00")),
+    }
+
+
+REVERTED_ROW = account_row(
+    description="Streaming Service", amount="-5.00", state="REVERTED"
+)
+SAVINGS_ROW = account_row(product="Savings", amount="-5.00")
+
+
+@pytest.mark.parametrize(
+    ("opening", "row", "confirm", "has_history"),
+    [
+        pytest.param(None, None, False, False, id="nothing_at_all"),
+        pytest.param(None, REVERTED_ROW, False, False, id="a_draft_only"),
+        pytest.param(ZERO, None, False, True, id="an_opening_balance_of_zero"),
+        # The owner compared zero with their app and confirmed it: that is a
+        # Balance, whatever became of the rows.
+        pytest.param(None, REVERTED_ROW, True, True, id="reverted_rows_only"),
+        pytest.param(None, SAVINGS_ROW, True, True, id="no_rows_added"),
+    ],
+)
+async def test_a_balance_not_known_yet_is_told_apart_from_zero(
+    auth_client: AsyncClient,
+    account_factory,
+    opening: str | None,
+    row: dict | None,
+    confirm: bool,
+    has_history: bool,
+):
+    """All of these add up to zero, and only some of them mean it: the rest
+    are accounts still to be uploaded to."""
+    # Given an account whose confirmed rows add up to nothing.
+    stated = (
+        {}
+        if opening is None
+        else {"opening_balance": opening, "opening_balance_date": "2026-01-01"}
+    )
+    account = await account_factory(**stated)
+    if row is not None:
+        draft = await auth_client.post(
+            f"/uploads?account_id={account['id']}",
+            files=_upload_file(to_csv_bytes(ACCOUNT_HEADER, [row])),
+        )
+        assert draft.status_code == 200, draft.text
+        if confirm:
+            confirmed = await auth_client.post(
+                f"/uploads/{draft.json()['batch_id']}/confirm",
+                json={"available_balance": ZERO},
+            )
+            assert confirmed.status_code == 200, confirmed.text
+
+    # When the balances are listed.
+    listed = await auth_client.get("/accounts/balances")
+
+    # Then the figure is zero, and says whether it is one.
+    assert listed.status_code == 200, listed.text
+    [balance] = listed.json()
+    assert Decimal(balance["available"]) == 0
+    assert balance["has_history"] is has_history
 
 
 async def test_a_total_across_currencies_is_refused_not_converted(
@@ -322,32 +506,84 @@ async def test_a_corrupted_chain_names_the_row_it_broke_at(
     """The payoff of keeping the bank's figure beside every row.
 
     "Off by 5.00" sends the owner through two thousand rows; "row 3 of your
-    file" sends them to the cause.
+    file" sends them to the cause - also after a reload, and only while it is
+    a row of the file they are looking at.
     """
-    # Given a statement whose Balance column breaks at row 3.
+    # 1. Given a statement whose Balance column breaks at row 3.
     account = await account_factory()
-    csv_bytes = CORRUPTED.content
     expected = CORRUPTED.reading.divergence
     assert expected is not None
 
-    # When it is uploaded.
+    # 2. When it is uploaded.
     response = await auth_client.post(
-        f"/uploads?account_id={account['id']}", files=_upload_file(csv_bytes)
+        f"/uploads?account_id={account['id']}",
+        files=_upload_file(CORRUPTED.content),
     )
 
-    # Then the draft names that row, its line and the gap.
+    # 3. Then the draft names that row and the gap.
     assert response.status_code == 200, response.text
     balance = response.json()["balance"]
     divergence = balance["divergence"]
 
     assert divergence is not None
     assert divergence["row_number"] == expected.row
-    assert divergence["line_number"] == expected.row + 1  # header
     assert Decimal(divergence["difference"]) == expected.difference
     # The statement row itself, so the owner can see what they are looking at.
     assert divergence["row"]["Description"] == "Coffee Shop"
     # The import is not refused: the owner fixes the rows and confirms.
     assert response.json()["counters"]["saved"] == STATEMENT_IMPORTED_ROWS
+
+    # 4. And reading the draft again says exactly the same.
+    batch_id = response.json()["batch_id"]
+    reread = await auth_client.get(f"/uploads/{batch_id}")
+    assert reread.status_code == 200, reread.text
+    assert reread.json()["balance"] == balance
+
+    # 5. Once it is history, the next file's draft still names the row, but
+    # not by a number: that would point into the wrong file.
+    confirmed = await auth_client.post(
+        f"/uploads/{batch_id}/confirm",
+        json={"available_balance": balance["available"]},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    later = await _upload(auth_client, account["id"])
+    found = later["balance"]["divergence"]
+    assert found["transaction_id"] == divergence["transaction_id"]
+    assert found["row_number"] is None
+
+
+async def test_a_draft_names_the_days_its_own_rows_cover(
+    auth_client: AsyncClient, account_factory
+):
+    """The period is how the owner notices a file that belongs elsewhere, so
+    it is the file's: neither the account's earlier history nor the foreign
+    product's row a day before widens it."""
+    # Given an account whose history starts before the statement.
+    account = await account_factory(
+        opening_balance="40.00", opening_balance_date="2026-01-01"
+    )
+
+    # When the statement is uploaded.
+    first = await _upload(auth_client, account["id"])
+
+    # Then the draft covers its first row to its last, a reverted one.
+    draft = await auth_client.get(f"/uploads/{first['batch_id']}")
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["period"] == {
+        "first_day": "2026-02-02",
+        "last_day": "2026-02-05",
+    }
+
+    # And the same file again, all of it known by now, covers no day at all.
+    confirmed = await auth_client.post(
+        f"/uploads/{first['batch_id']}/confirm",
+        json={"available_balance": ZERO},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    again = await _upload(auth_client, account["id"])
+    empty = await auth_client.get(f"/uploads/{again['batch_id']}")
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["period"] is None
 
 
 async def test_rows_booked_at_the_same_moment_keep_the_banks_order(

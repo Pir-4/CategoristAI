@@ -1,10 +1,16 @@
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.core import Currency
+
+# A Balance the owner states: an Opening Balance, or the figure their banking
+# app shows. Bounded by the columns, Numeric(12, 2). Signed: an account can be
+# overdrawn.
+StatedBalance = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
 
 
 class BalanceResponse(BaseModel):
@@ -34,9 +40,17 @@ class BalanceResponse(BaseModel):
         ),
     )
 
+    has_history: bool = Field(
+        description=(
+            "Whether anything says what this account is worth: a confirmed "
+            "statement or an Opening Balance. When false the figures are "
+            "zero only because nothing is known yet."
+        ),
+    )
+
     @classmethod
     def of(cls, balance) -> BalanceResponse:
-        """Build from an `AccountBalance`. Both endpoints answer in the same
+        """Build from an `AccountBalance`. Every endpoint answers in the same
         shape, so the mapping is written once."""
         return cls(
             account_id=balance.account_id,
@@ -45,6 +59,7 @@ class BalanceResponse(BaseModel):
             available=balance.figures.available,
             computed_through=balance.figures.computed_through,
             reconciled_through=balance.reconciled_through,
+            has_history=balance.has_history,
         )
 
 

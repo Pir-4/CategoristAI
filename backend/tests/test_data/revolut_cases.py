@@ -71,6 +71,9 @@ TARGET_PRODUCT = "Current"
 TARGET_CURRENCY = Currency.GBP
 FOREIGN_PRODUCT = "Savings"
 
+# What a vault's own export is uploaded into: no other Product takes it.
+VAULT_PRODUCT = "Savings"
+
 MERCHANT_MAX_LENGTH = 150
 _LONG_DESCRIPTION = "Very Long Merchant Name " * 10  # 240 chars
 
@@ -283,6 +286,15 @@ _CLASSIFICATION: list[RevolutCase] = [
             TransactionType.EXTERNAL_TRANSFER, merchant="Joint Example"
         ),
         other_accounts=(*_VAULTS, TrackedAccount()),
+    ),
+    RevolutCase(
+        # Aliases are matched by letter: this may well be somebody else.
+        id="transfer_naming_an_alias_in_another_case_is_external",
+        row=_TO_JOINT_LABEL,
+        expect=Parsed(
+            TransactionType.EXTERNAL_TRANSFER, merchant="Joint Example"
+        ),
+        other_accounts=(TrackedAccount(aliases=("joint example",)),),
     ),
     RevolutCase(
         # Money cannot move from an account to itself: the upload account's

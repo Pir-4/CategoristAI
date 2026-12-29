@@ -1,14 +1,11 @@
 import {
-  ActionIcon,
   Alert,
-  Badge,
   Button,
   Center,
   Drawer,
   EmptyState,
   Group,
   Loader,
-  Menu,
   Modal,
   Stack,
   Switch,
@@ -17,9 +14,19 @@ import {
 } from "@mantine/core";
 import { useState } from "react";
 import { ErrorText, useMessages } from "../../i18n";
+import { LoadFailed } from "../LoadFailed";
+import { WIDE, whole } from "../tables";
+import { UploadStatement } from "../uploads/UploadStatement";
 import { AccountForm } from "./AccountForm";
+import { AccountRow } from "./AccountRow";
 import { DeleteAccount } from "./DeleteAccount";
-import { type Account, useAccounts, useInstitutions, useUpdateAccount } from "./queries";
+import {
+  type Account,
+  useAccounts,
+  useBalances,
+  useInstitutions,
+  useUpdateAccount,
+} from "./queries";
 
 /**
  * What a panel is about, kept while it slides away. `key` is new each time it
@@ -42,13 +49,15 @@ function usePanel<T>(initial: T) {
 
 /** The User's Accounts: the list, and the panels that add, edit and delete. */
 export function AccountsPage() {
-  const { accounts: text, deleteAccount, tryAgain } = useMessages();
+  const { accounts: text, deleteAccount } = useMessages();
   const accounts = useAccounts();
+  const balances = useBalances();
   const institutions = useInstitutions();
   const setActive = useUpdateAccount();
   const [showClosed, setShowClosed] = useState(false);
   const form = usePanel<Account | null>(null);
   const deletion = usePanel<Account | null>(null);
+  const uploading = usePanel<Account | null>(null);
 
   // A refusal to close is about that attempt: the next action dismisses it.
   function openPanel(panel: typeof form, account: Account | null) {
@@ -60,19 +69,12 @@ export function AccountsPage() {
 
   if (accounts.data === undefined) {
     return accounts.error ? (
-      <Alert color="red" title={text.loadFailed}>
-        <Stack align="flex-start">
-          <ErrorText of={accounts.error} />
-          <Button
-            size="xs"
-            variant="default"
-            loading={accounts.isFetching}
-            onClick={() => accounts.refetch()}
-          >
-            {tryAgain}
-          </Button>
-        </Stack>
-      </Alert>
+      <LoadFailed
+        title={text.loadFailed}
+        error={accounts.error}
+        retrying={accounts.isFetching}
+        onRetry={() => accounts.refetch()}
+      />
     ) : (
       <Center py="xl">
         <Loader />
@@ -88,7 +90,8 @@ export function AccountsPage() {
   const addButton = <Button onClick={() => openPanel(form, null)}>{text.add}</Button>;
 
   return (
-    <Stack>
+    // An Account's name can be one long word: it breaks rather than widen the page.
+    <Stack style={{ overflowWrap: "anywhere" }}>
       <Group justify="space-between">
         <Title order={2}>{text.title}</Title>
         {all.length > 0 && (
@@ -116,6 +119,15 @@ export function AccountsPage() {
         </Alert>
       )}
 
+      {all.length > 0 && balances.error && (
+        <LoadFailed
+          title={text.balancesLoadFailed}
+          error={balances.error}
+          retrying={balances.isFetching}
+          onRetry={() => balances.refetch()}
+        />
+      )}
+
       {all.length === 0 && (
         <EmptyState py="xl" title={text.none} description={text.noneHint}>
           <EmptyState.Actions>{addButton}</EmptyState.Actions>
@@ -125,64 +137,37 @@ export function AccountsPage() {
         <EmptyState py="xl" title={text.allClosed} description={text.allClosedHint} />
       )}
       {shown.length > 0 && (
-        // A long name scrolls the table, never the page.
+        // A phone holds every row whole; only a figure of ten digits scrolls, and never the page.
         <Table.ScrollContainer minWidth={0}>
           <Table verticalSpacing="sm">
-            <Table.Thead>
+            <Table.Thead style={whole}>
               <Table.Tr>
                 <Table.Th>{text.name}</Table.Th>
-                <Table.Th>{text.bank}</Table.Th>
-                <Table.Th>{text.product}</Table.Th>
-                <Table.Th>{text.currency}</Table.Th>
+                <Table.Th visibleFrom={WIDE}>{text.bank}</Table.Th>
+                <Table.Th visibleFrom={WIDE}>{text.product}</Table.Th>
+                <Table.Th visibleFrom={WIDE}>{text.currency}</Table.Th>
+                <Table.Th ta="right">{text.balance}</Table.Th>
                 <Table.Th aria-label={text.actions} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {shown.map((account) => (
-                <Table.Tr key={account.id}>
-                  <Table.Td>
-                    <Group gap="xs">
-                      {account.name}
-                      {!account.is_active && (
-                        <Badge color="gray" variant="light" size="sm" miw="max-content">
-                          {text.closed}
-                        </Badge>
-                      )}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td>{bankName(account)}</Table.Td>
-                  <Table.Td>{account.product}</Table.Td>
-                  <Table.Td>{account.currency}</Table.Td>
-                  <Table.Td ta="right">
-                    <Menu position="bottom-end">
-                      <Menu.Target>
-                        <ActionIcon
-                          variant="subtle"
-                          color="gray"
-                          aria-label={text.actionsFor(account.name)}
-                          loading={setActive.isPending && setActive.variables.id === account.id}
-                        >
-                          ⋯
-                        </ActionIcon>
-                      </Menu.Target>
-                      <Menu.Dropdown>
-                        <Menu.Item onClick={() => openPanel(form, account)}>
-                          {text.editAction}
-                        </Menu.Item>
-                        <Menu.Item
-                          onClick={() =>
-                            setActive.mutate({ id: account.id, is_active: !account.is_active })
-                          }
-                        >
-                          {account.is_active ? text.closeAction : text.reopenAction}
-                        </Menu.Item>
-                        <Menu.Item color="red" onClick={() => openPanel(deletion, account)}>
-                          {text.deleteAction}
-                        </Menu.Item>
-                      </Menu.Dropdown>
-                    </Menu>
-                  </Table.Td>
-                </Table.Tr>
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  bankName={bankName(account)}
+                  balance={
+                    // While they cannot be read, none is shown: the last ones may be out of date.
+                    balances.error ? null : balances.data?.get(account.id)
+                  }
+                  switching={setActive.isPending && setActive.variables.id === account.id}
+                  onUpload={() => openPanel(uploading, account)}
+                  onEdit={() => openPanel(form, account)}
+                  onSetActive={() =>
+                    setActive.mutate({ id: account.id, is_active: !account.is_active })
+                  }
+                  onDelete={() => openPanel(deletion, account)}
+                />
               ))}
             </Table.Tbody>
           </Table>
@@ -214,6 +199,15 @@ export function AccountsPage() {
           <Loader />
         )}
       </Drawer>
+
+      {uploading.about && (
+        <UploadStatement
+          key={uploading.key}
+          opened={uploading.opened}
+          account={uploading.about}
+          onClose={uploading.close}
+        />
+      )}
 
       <Modal opened={deletion.opened} onClose={deletion.close} title={deleteAccount.title} centered>
         {deletion.about && (

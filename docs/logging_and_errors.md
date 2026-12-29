@@ -17,7 +17,8 @@ re-running the request.
    `logger.info(f"Row {n} failed")`. Only the first form can be grouped,
    counted, and alerted on.
 2. **An error must always name a specific reason.** "Unknown type" is not a
-   reason. Which value, in which column, of which row.
+   reason. Which value, in which column, of which row. (A value that names a
+   person goes to its owner, not to the log: §3.)
 3. **Never hide an error.** It reaches the user as a readable message with a
    stable code — never as a stacktrace, and never silently swallowed.
 4. **Bad user data and bugs in our code are different things.** They get
@@ -45,6 +46,8 @@ batch.get              csv.parse.done         transactions.saved
 csv.format.detected    batch.read             balance.computed
 batch.confirm.started  batch.confirmed        balance.total.computed
 batch.discard.started  batch.discarded        reconciliations.listed
+balances.listed        aliases.previewed      aliases.applied
+aliases.names.listed
 ```
 
 Group by prefix so `grep "csv.row."` gives you the per-row story and
@@ -169,6 +172,23 @@ username, not an email, and no email, IBAN, or PAN is stored anywhere. If logins
 ever become emails, `auth.login.*`, `auth.register.*` and `user.get_by_login`
 are the call sites that must switch.
 
+An Alias is often a person's name, and the request that carries it already has
+a `user_id`: log how many there are (`alias_count`), never the names.
+
+A statement row is the same: its Description names whoever was paid. A row is
+logged by `row_number`, `line_number` and the reason, never by its content
+(`row.data`, `merchant`, `description`). The content is in the upload's report,
+which only its owner reads.
+
+### The rejected value in a 422
+
+Pydantic puts the value it refused in the error's `input` - or the whole body,
+when it is another field that failed - and the handler logs those errors. So a
+request field whose value must stay out of the log, a credential or `aliases`,
+is listed in `SENSITIVE_FIELDS` (`backend/app/api/errors.py`): its value is
+replaced wherever it sits, in the log and in the response. The field (`loc`)
+and the rule it broke stay, and they are what a form shows its error by.
+
 ### Auth logs may be specific; auth responses may not
 
 The log is ours, the response is the attacker's. The log line is allowed to know
@@ -192,6 +212,10 @@ production (§9 covers per-logger levels): at `INFO` it echoes statement
 parameters, and an `INSERT INTO users` carries the hash. The same holds for any
 HTTP client configured to log request headers — that is where the
 `Authorization` header leaks.
+
+A database error quotes the values too, in its own text, and that text lands
+in the traceback. The engine is created with `hide_parameters=True`
+(`backend/app/core/database.py`), which leaves the statement and drops them.
 
 ---
 
@@ -366,19 +390,19 @@ for row in rows:
 
     except RowError as ex:
         # Tier 1: a described data problem. No traceback needed.
-        log.warning("csv.row.failed", row=row.data, **ex.log_fields())
+        log.warning("csv.row.failed", **ex.log_fields())
         outcome.failed.append(_issue(row, ex.code, ex.message))
 
     except ValidationError as ex:
         # Tier 2: pydantic rejected it - also bad data, not a bug.
-        message, field_name = format_validation_error(ex)
-        log.warning("csv.row.failed", row=row.data, reason=message)
+        reason, columns = format_validation_error(ex)
+        log.warning("csv.row.failed", reason=reason)
         outcome.failed.append(...)
 
     except Exception:
         # Tier 3: OUR BUG. Keep the traceback, keep importing, and never
         # let the stacktrace reach the client.
-        log.exception("csv.row.crashed", row=row.data)
+        log.exception("csv.row.crashed")
         outcome.failed.append(_issue(row, ErrorCode.ROW_INTERNAL_ERROR,
                                      "Internal error while processing this row"))
 ```

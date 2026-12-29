@@ -1,10 +1,11 @@
 // The language the app speaks: chosen on this device, or else the browser's.
 
 import { useLocalStorage } from "@mantine/hooks";
-import { createContext, type ReactNode, useContext, useEffect } from "react";
-import type { FieldError } from "../api";
+import { createContext, type ReactNode, useContext, useEffect, useMemo } from "react";
+import type { FieldError, Schemas } from "../api";
 import { en, type Messages } from "./en";
-import { errorText } from "./errorText";
+import { errorText, issueText } from "./errorText";
+import { createFormat } from "./format";
 import { detectLanguage, isLanguage, LANGUAGES, type Language } from "./language";
 
 const LanguageContext = createContext<{
@@ -46,6 +47,12 @@ export function useMessages(): Messages {
   return useLanguage().messages;
 }
 
+/** Money and dates as the current language writes them. */
+export function useFormat() {
+  const { language } = useLanguage();
+  return useMemo(() => createFormat(language), [language]);
+}
+
 /**
  * A text kept in state, such as a form's error: an element, so it follows the
  * language when that changes. A string would stay in the one it was made in.
@@ -57,4 +64,9 @@ export function Message({ of }: { of: (messages: Messages) => string }) {
 /** The same for a failure. */
 export function ErrorText({ of }: { of: Error | FieldError }) {
   return errorText(of, useMessages());
+}
+
+/** Why a row of a statement was not imported. */
+export function IssueText({ of }: { of: Schemas["UploadIssue"] }) {
+  return issueText(of, useMessages());
 }

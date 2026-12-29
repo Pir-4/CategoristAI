@@ -20,6 +20,7 @@ from app.models import Account, Transaction
 from app.schemas.upload import UploadIssue
 from app.services.csv_service import split_csv
 from app.services.institution_parser import ParsedTransaction, parse_statement
+from app.services.internal_transfers import other_end_names, transfer_type
 from app.services.transaction_identity import number_occurrences
 
 logger = structlog.get_logger(__name__)
@@ -52,34 +53,22 @@ class Statement:
 def _mark_internal_transfers(
     parsed: list[ParsedTransaction], account: Account, accounts: list[Account]
 ) -> None:
-    """Make a transfer internal when its other end is a tracked Account.
+    """Decide every transfer the bank's format left open.
 
-    ADR-0004: both ends must be Accounts the owner tracks, whoever legally
-    owns them, and the other end is recognised by one of its Aliases in the
-    merchant. A closed Account still counts: an old statement must import
-    the same way after its other end was closed. The upload account itself is
-    never the other end: money cannot move from an account to itself, so its
-    own alias in its own row - its owner's name, say - is a person, not a
-    pocket.
-
-    Decided here rather than by each institution's format, because the rule
-    is about the owner's Accounts, not about any bank's export.
+    Here rather than in each institution's format, because the rule is about
+    the owner's Accounts, not about any bank's export. A row the format read
+    as internal already stays so.
     """
-    aliases = [
-        alias
-        for other in accounts
-        if other is not account
-        for alias in other.aliases
-    ]
+    # By identity: an Account that was never saved has no id yet.
+    names = other_end_names(
+        id(account), {id(each): each.aliases for each in accounts}
+    )
     for item in parsed:
         transaction = item.transaction
-        if (
-            transaction.transaction_type
-            is not TransactionType.EXTERNAL_TRANSFER
-        ):
-            continue
-        if any(alias in transaction.merchant for alias in aliases):
-            transaction.transaction_type = TransactionType.INTERNAL_TRANSFER
+        if transaction.transaction_type is TransactionType.EXTERNAL_TRANSFER:
+            transaction.transaction_type = transfer_type(
+                transaction.merchant, names
+            )
 
 
 def read_statement(

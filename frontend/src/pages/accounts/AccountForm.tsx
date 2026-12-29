@@ -12,10 +12,13 @@ import {
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { type ReactNode, useState } from "react";
-import type { Schemas } from "../../api";
+import { fieldErrors, type Schemas } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { placeError } from "../formErrors";
+import { AliasEffect } from "./AliasEffect";
+import { AliasOffers } from "./AliasOffers";
 import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
+import { useAliasChange } from "./useAliasChange";
 
 type Currency = Schemas["Currency"];
 
@@ -121,13 +124,25 @@ export function AccountForm({
       each.id !== account?.id &&
       each.name.trim().toLowerCase() === name.toLowerCase(),
   );
-  const suggestion =
-    product?.alias_pattern && name !== "" && values.currency !== null
-      ? fillPattern(product.alias_pattern, values.currency, name)
+  const guess =
+    bank && product?.alias_pattern && name !== "" && values.currency !== null
+      ? { bank: bank.name, alias: fillPattern(product.alias_pattern, values.currency, name) }
       : null;
 
+  const aliasChange = useAliasChange(account, values.aliases);
+  const aliasRefused = fieldErrors(aliasChange.error).aliases;
+
   function submit({ institution, product, currency, ...rest }: AccountValues) {
+    // A click on Save takes in a name still being typed: what it does has to
+    // be shown first.
+    if (aliasChange.unseen) {
+      return;
+    }
     setFormError(null);
+    const agreement = aliasChange.agree();
+    if (agreement === null) {
+      return;
+    }
     // Per call, not on the hook: a panel already closed must not close the
     // next one when its answer arrives.
     const callbacks = {
@@ -138,10 +153,21 @@ export function AccountForm({
         });
         form.setErrors(byField);
         setFormError(alert);
+        aliasChange.refused(error);
       },
     };
     if (account) {
-      update.mutate({ id: account.id, name: rest.name, aliases: rest.aliases }, callbacks);
+      update.mutate(
+        {
+          id: account.id,
+          name: rest.name,
+          // Left out, the Account keeps the ones it has. The list this form was
+          // opened with may be old by now: sent back, it would undo an Alias
+          // added in another tab since.
+          ...(aliasChange.changed && { aliases: rest.aliases, ...agreement }),
+        },
+        callbacks,
+      );
       return;
     }
     if (institution === null || product === null || currency === null) {
@@ -151,6 +177,7 @@ export function AccountForm({
       {
         name: rest.name,
         aliases: rest.aliases,
+        ...agreement,
         institution,
         product,
         currency,
@@ -227,25 +254,22 @@ export function AccountForm({
               )}
               <Example>{text.personalExample}</Example>
               <Example>{text.jointExample}</Example>
-              {text.aliasesLater}
+              {text.aliasesSaved}
             </>
           }
           // Enter ends an alias, a comma does not: a bank's label may hold one.
           splitChars={[]}
           {...form.getInputProps("aliases")}
+          {...(aliasRefused && { error: <ErrorText of={aliasRefused} /> })}
         />
-        {bank && suggestion && !values.aliases.includes(suggestion) && (
-          <Group gap="xs">
-            <Text size="sm">{text.probablyCalled(bank.name)}</Text>
-            <Button
-              size="compact-sm"
-              variant="light"
-              onClick={() => form.setFieldValue("aliases", [...values.aliases, suggestion])}
-            >
-              {text.addAlias(suggestion)}
-            </Button>
-          </Group>
-        )}
+        {aliasChange.changed && !aliasRefused && <AliasEffect {...aliasChange.effect} />}
+        <AliasOffers
+          account={account}
+          accountName={name}
+          aliases={values.aliases}
+          guess={guess}
+          onAdd={(alias) => form.setFieldValue("aliases", [...values.aliases, alias])}
+        />
         {account === null && (
           <Switch
             label={text.midLife}
@@ -275,7 +299,10 @@ export function AccountForm({
           <Button variant="default" onClick={onCancel}>
             {cancel}
           </Button>
-          <Button type="submit" loading={create.isPending || update.isPending}>
+          <Button
+            type="submit"
+            loading={aliasChange.unseen || create.isPending || update.isPending}
+          >
             {account ? text.save : labels.add}
           </Button>
         </Group>

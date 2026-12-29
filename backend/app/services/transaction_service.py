@@ -164,7 +164,11 @@ async def update_transaction(
     log = logger.bind(transaction_id=str(transaction_id))
     log.info("transaction.update.started", fields=changed_fields)
 
-    transaction = await owned_transaction(session, user, transaction_id)
+    # Locked: whether it may be filed depends on its type, which a change of
+    # Aliases moves.
+    transaction = await owned_transaction(
+        session, user, transaction_id, for_update=True
+    )
 
     if not changes:
         # Nothing was sent, or only nulls on fields that cannot hold one,

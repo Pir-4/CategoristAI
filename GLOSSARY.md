@@ -29,7 +29,8 @@ _Avoid_: wallet, statement, file
 **Product**:
 The bank's own name for the kind of container a statement row belongs to (`Current`,
 `Savings`). One export may mix several Products; only the one belonging to the target
-Account is imported.
+Account is imported. An export that never holds that Product, such as a vault's own
+statement sent to a current account, is refused whole.
 _Avoid_: account type, sub-account
 
 **Pocket**:
@@ -153,7 +154,9 @@ _Avoid_: institution account name, bank name (for this meaning)
 
 **Upload Batch**:
 One statement file's worth of Transactions, taken in as a single unit that is confirmed
-or discarded whole. An Account holds at most one unconfirmed Batch at a time.
+or discarded whole. It remembers what became of every row of its file, the ones that
+did not become Transactions included. An Account holds at most one unconfirmed Batch at a
+time.
 
 **Draft**:
 A Batch that has not been confirmed yet. Its Transactions can be edited and count

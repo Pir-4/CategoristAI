@@ -1,4 +1,5 @@
-"""Credential scrubbing in the validation-error handler.
+"""Scrubbing of sensitive values in the validation-error handler:
+credentials, and aliases, which are often people's names.
 
 The integration case in `tests/integration/test_auth_flow.py` proves the
 wiring for one flat body. These cases reach the shapes HTTP cannot easily
@@ -103,9 +104,35 @@ def test_scrub_redacts_credentials_at_any_depth(label, value, expected):
                 }
             ],
         ),
+        (
+            # The failing field is one item of the list, so its own `loc`
+            # ends in an index.
+            "one_alias_failed",
+            [
+                {
+                    "type": "string_too_long",
+                    "loc": ("body", "aliases", 1),
+                    "msg": "String should have at most 100 characters",
+                    "input": SECRET,
+                }
+            ],
+        ),
+        (
+            "other_field_failed_beside_aliases",
+            [
+                {
+                    "type": "missing",
+                    "loc": ("body", "name"),
+                    "msg": "Field required",
+                    "input": {"aliases": [SECRET]},
+                }
+            ],
+        ),
     ],
 )
-def test_redact_validation_errors_never_returns_the_credential(label, errors):
+def test_redact_validation_errors_never_returns_the_sensitive_value(
+    label, errors
+):
     redacted = redact_validation_errors(errors)
 
     assert SECRET not in repr(redacted)

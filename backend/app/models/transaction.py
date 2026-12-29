@@ -1,6 +1,7 @@
 import datetime as dt
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -54,8 +55,10 @@ class Account(BaseModel):
     """The names other statements use for this account (ADR-0004): the joint
     export names the personal account by its owner, the personal export names
     the joint account by a label of its own. A transfer naming one of these
-    in another Account's statement is internal. The only thing an Account is
-    recognised by; two Accounts may share one.
+    in another Account's statement is internal, whenever it was imported: a
+    write that changes this list re-decides the transfers already saved
+    (`alias_service`). The only thing an Account is recognised by; two
+    Accounts may share one.
 
     The empty-array server default is what lets an INSERT that does not know
     this column - older code, raw SQL - keep working."""
@@ -151,6 +154,13 @@ class UploadBatch(BaseModel):
     confirmed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """What became of every row of the file, as the upload told the owner:
+    an `UploadReport`, written once and never changed. The rows that did not
+    make it have no Transaction, so nothing else remembers them. NULL for a
+    batch uploaded before reports were kept.
+
+    It holds statement rows, like `Transaction.raw_data`: never logged."""
 
 
 class Reconciliation(BaseModel):
@@ -176,8 +186,8 @@ class Reconciliation(BaseModel):
     reported_booked: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2), nullable=True
     )
-    """The statement's own last Reported Balance. Absent when the file
-    supplied none - the savings format has no per-row comparable figure."""
+    """The Reported Balance beside the last booked row. Absent when that row
+    had none - the savings format has no per-row comparable figure."""
 
     computed_available: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     """What we derived once pending card payments are counted too."""

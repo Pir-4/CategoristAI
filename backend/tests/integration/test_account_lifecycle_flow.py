@@ -3,9 +3,10 @@
 Closing hides an Account and keeps its history; deleting undoes one created
 by mistake. Each refusal is pinned by its `code`.
 
-The row lock closing, deleting and uploading share is not covered: every test
-here runs on one connection, so two transactions cannot race. It was shown by
-a local probe instead - an accepted gap.
+The row lock that closing, deleting, uploading, confirming and discarding
+share is not covered: every test here runs on one connection, so two
+transactions cannot race. It was shown by local probes instead - an accepted
+gap.
 """
 
 import pytest
@@ -15,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ErrorCode, TransactionType
 from app.models import Transaction
-from tests.helpers import RegisteredUser
+from tests.helpers import RegisteredUser, auto_test_name
 from tests.test_data.golden import golden_file
 from tests.test_data.revolut_cases import (
     ACCOUNT_HEADER,
@@ -49,6 +50,45 @@ async def _set_active(
     return await auth_client.patch(
         f"/accounts/{account_id}", json={"is_active": is_active}
     )
+
+
+async def test_an_account_says_which_draft_it_has_open(
+    auth_client: AsyncClient, account_factory
+):
+    """The owner finds a Draft from the account it is on, without its id; one
+    already dealt with is no longer offered."""
+    # Given three accounts, two of them with a draft open.
+    first, second, idle = [await account_factory() for _ in range(3)]
+    first_draft = await _draft(auth_client, first["id"])
+    second_draft = await _draft(auth_client, second["id"])
+
+    async def drafts() -> dict[str, str | None]:
+        listed = await auth_client.get("/accounts")
+        assert listed.status_code == 200, listed.text
+        return {each["id"]: each["draft_batch_id"] for each in listed.json()}
+
+    # When the accounts are listed.
+    # Then each names its own draft, or none.
+    assert await drafts() == {
+        first["id"]: first_draft,
+        second["id"]: second_draft,
+        idle["id"]: None,
+    }
+    # And so does the answer to an edit.
+    edited = await auth_client.patch(
+        f"/accounts/{first['id']}", json={"name": auto_test_name()}
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["draft_batch_id"] == first_draft
+
+    # And once one is confirmed and the other discarded, none is left.
+    confirmed = await auth_client.post(
+        f"/uploads/{first_draft}/confirm", json={"available_balance": "0.00"}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    discarded = await auth_client.delete(f"/uploads/{second_draft}")
+    assert discarded.status_code == 200, discarded.text
+    assert set((await drafts()).values()) == {None}
 
 
 async def test_an_account_with_an_open_draft_cannot_be_closed(

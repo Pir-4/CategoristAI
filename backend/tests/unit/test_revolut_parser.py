@@ -25,6 +25,7 @@ from tests.test_data.revolut_cases import (
     UNKNOWN_HEADER,
     UNKNOWN_ROWS,
     UPLOAD_ACCOUNT,
+    VAULT_PRODUCT,
     Failed,
     Parsed,
     RevolutCase,
@@ -35,13 +36,13 @@ from tests.test_data.revolut_cases import (
 )
 
 
-def _account(tracked: TrackedAccount) -> Account:
+def _account(tracked: TrackedAccount, product: str = TARGET_PRODUCT) -> Account:
     """A real, unsaved Account. Needs no database, so a stub would only be a
     second thing to keep in step with the model."""
     return Account(
         institution=Institution.REVOLUT,
         aliases=list(tracked.aliases),
-        product=TARGET_PRODUCT,
+        product=product,
         currency=TARGET_CURRENCY,
     )
 
@@ -50,23 +51,20 @@ def _read(
     header: list[str],
     rows: list[dict[str, str]],
     other_accounts: tuple[TrackedAccount, ...] = OTHER_ACCOUNTS,
+    product: str = TARGET_PRODUCT,
 ) -> Statement:
     """Read rows as one statement into the upload account, given all of the
     user's Accounts - the upload account among them, as the upload flow
     passes them."""
-    account = _account(UPLOAD_ACCOUNT)
+    account = _account(UPLOAD_ACCOUNT, product)
     others = [_account(tracked) for tracked in other_accounts]
     return read_statement(
         to_csv_bytes(header, rows), account, [account, *others]
     )
 
 
-def _parse_one(case: RevolutCase, header: list[str]) -> Statement:
-    return _read(header, [case.row], case.other_accounts)
-
-
-def _assert_case(case: RevolutCase, header: list[str]) -> None:
-    outcome = _parse_one(case, header)
+def _assert_case(case: RevolutCase, header: list[str], product: str) -> None:
+    outcome = _read(header, [case.row], case.other_accounts, product)
 
     match case.expect:
         case Parsed() as expected:
@@ -109,14 +107,25 @@ def _assert_case(case: RevolutCase, header: list[str]) -> None:
     "case", ACCOUNT_CASES, ids=[case.id for case in ACCOUNT_CASES]
 )
 def test_account_row(case: RevolutCase):
-    _assert_case(case, ACCOUNT_HEADER)
+    _assert_case(case, ACCOUNT_HEADER, TARGET_PRODUCT)
 
 
 @pytest.mark.parametrize(
     "case", SAVING_CASES, ids=[case.id for case in SAVING_CASES]
 )
 def test_saving_row(case: RevolutCase):
-    _assert_case(case, SAVING_HEADER)
+    _assert_case(case, SAVING_HEADER, VAULT_PRODUCT)
+
+
+def test_an_account_export_is_read_into_a_vault_too():
+    """Its Product column holds every Product, so a vault takes its own rows
+    from it: only the vault's own layout is tied to one Product."""
+    rows = [account_row(product=VAULT_PRODUCT), account_row()]
+
+    statement = _read(ACCOUNT_HEADER, rows, product=VAULT_PRODUCT)
+
+    assert [item.row.number for item in statement.parsed] == [1]
+    assert [issue.row_number for issue in statement.foreign_product] == [2]
 
 
 def test_foreign_currency_rejects_whole_file():

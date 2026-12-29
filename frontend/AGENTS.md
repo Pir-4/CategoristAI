@@ -39,7 +39,8 @@ app imports it through `src/api/index.ts` only: the `api` client (typed by path:
 `api.GET("/api/v1/users/me")`), `unwrap`, which returns a call's data or throws
 an `ApiError` carrying the backend's error envelope, the `session` and the
 `queryClient`. Every API call goes through `api` and `unwrap`, inside a TanStack
-Query `useQuery` or `useMutation`. Show a failure with `<ErrorText of={error} />`
+Query `useQuery` or `useMutation`. A query is retried when it failed, never when
+the backend refused it (4xx). Show a failure with `<ErrorText of={error} />`
 (see "Languages"), never `error.message`: that one is English only.
 
 The error envelope (`code`, `message`, `request_id`, `details`) is generated
@@ -94,6 +95,24 @@ Reach for a Mantine component (https://mantine.dev/core/package/) before
 writing markup or CSS of your own; the owner assembles screens from it and does
 not maintain hand-written styling.
 
+A page is a directory under `src/pages/` with its `queries.ts`: the feature's
+queries and writes. A write invalidates everything it can change, another
+feature's list included: `ACCOUNTS`, `BATCHES` when the type of a saved row can
+move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
+internal. One that moves a confirmed Balance calls `forgetBalances`, so no page
+shows the old figure. `LoadFailed` stands in for data a page could not load, and
+`Paged` shows a long list a page at a time.
+
+Whatever changes an Account's Aliases goes through `useAliasChange`
+(`src/pages/accounts/`), which ties together the preview of what that does to
+saved transfers, the User's agreement and the save. `TransferNames` beside it
+owns the order of the names offered as Aliases.
+
+A file's or an Account's name can be one long word: the page's root breaks it
+(`overflowWrap: "anywhere"`), so a phone never scrolls it sideways. A table's
+figures and headings opt out (`whole` in `src/pages/tables.ts`), and its other
+columns fold into the first one below `WIDE`.
+
 ## Languages
 
 The UI speaks English and Russian (`src/i18n/`). The choice is kept in
@@ -106,10 +125,16 @@ before anyone signed in. Without one the browser's languages decide.
 - **A text kept in state is an element, not a string**: a form's `validate` and
   a notification use `<Message of={(m) => …} />`, a failure `<ErrorText>`. A
   string would stay in the language it was made in when the User switches.
-- **The backend stays English.** A refusal is translated by its `code`, a 422
+- **The backend stays English.** A refusal is translated by its `code` (a text
+  that names something from it is a function of its `details`), a 422
   by the rule it names (`type`, with the numbers in `ctx`), in `ru.ts` under
-  `errors`. Anything not listed there shows the backend's English text, and
-  nothing fails: a new screen adds the codes and rules its requests can answer.
+  `errors`. `<IssueText>` does the same for a statement row that was left out.
+  Anything not listed there shows the backend's English text, and nothing
+  fails: a new screen adds the codes and rules its requests can answer.
+- **Money and dates** go through `useFormat()` (`src/i18n/format.ts`). A date the
+  bank or the User gave is a calendar day with no time zone: never a local `Date`.
+  Money stays the backend's text until it is shown; two amounts are subtracted
+  with `subtract` (`src/pages/uploads/money.ts`), not as floats.
 - **Not translated:** what a bank or the User named (a Product, an Alias, an
   Account's name). The Russian words for the glossary's terms are at the top of
   `ru.ts`.

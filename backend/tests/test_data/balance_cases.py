@@ -77,6 +77,9 @@ class BalanceCase:
 
     booked_through: date | None = None
 
+    reported_booked: Decimal | None = None
+    """The bank's figure `booked` may be compared with."""
+
 
 BALANCE_CASES: list[BalanceCase] = [
     BalanceCase(
@@ -178,6 +181,26 @@ BALANCE_CASES: list[BalanceCase] = [
         computed_through=date(2026, 1, 5),
         # ...but the bank has booked nothing since the anchor itself.
         booked_through=date(2026, 1, 1),
+    ),
+    BalanceCase(
+        # A vault that took an account export and then its own export, which
+        # prints no comparable figure. The last one printed is about the day
+        # before the later rows, so comparing with it would show the money
+        # moved since as a difference.
+        id="a_reported_balance_older_than_the_last_booked_row_is_no_reference",
+        transactions=[
+            tr(
+                "100.00",
+                reported="100.00",
+                completed="2026-01-10 12:00:00",
+            ),
+            tr("25.00", completed="2026-01-11 00:00:00"),
+        ],
+        booked=Decimal("125.00"),
+        available=Decimal("125.00"),
+        computed_through=date(2026, 1, 11),
+        booked_through=date(2026, 1, 11),
+        reported_booked=None,
     ),
 ]
 

@@ -13,6 +13,7 @@ import { LanguageProvider } from "./i18n";
 import { AccountsPage } from "./pages/accounts/AccountsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
+import { DraftPage } from "./pages/uploads/DraftPage";
 import { Protected, PublicOnly, SessionGate } from "./routes";
 import { Shell } from "./Shell";
 
@@ -39,6 +40,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, element: <Navigate to="/accounts" replace /> },
               { path: "/accounts", element: <AccountsPage /> },
+              { path: "/uploads/:batchId", element: <DraftPage /> },
               { path: "*", element: <Navigate to="/" replace /> },
             ],
           },

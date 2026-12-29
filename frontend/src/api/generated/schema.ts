@@ -26,6 +26,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/aliases/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transfer Names
+         * @description The names your external transfers carry, drafts included, to pick
+         *     aliases from: the most frequent first. One an alias claims is not here.
+         */
+        get: operations["list_transfer_names_api_v1_accounts_aliases_names_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/aliases/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Aliases
+         * @description What giving an account these aliases would change, without changing
+         *     anything. Saving the account decides again for itself.
+         */
+        post: operations["preview_aliases_api_v1_accounts_aliases_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Balances
+         * @description What every account is confirmed to be worth, in the order of the
+         *     accounts, closed ones included. Each in its own currency, never added up.
+         */
+        get: operations["get_balances_api_v1_accounts_balances_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -462,6 +525,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uploads/{batch_id}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Batch Transactions
+         * @description The rows this batch added, in the order of its file.
+         */
+        get: operations["get_batch_transactions_api_v1_uploads__batch_id__transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -523,9 +606,20 @@ export interface components {
         AccountCreate: {
             /**
              * Aliases
-             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.
+             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal, whenever it was uploaded: a change here is applied to the transfers already saved. Refused if one that would become internal belongs to a reimbursement, or has a category and `clear_categories` is not sent. Two accounts may share an alias.
              */
             aliases?: string[];
+            /**
+             * Categorised Fingerprint
+             * @description The preview's, to agree to exactly the transfers and categories it was about: anything filed since then is refused rather than cleared. Left out, the agreement covers whatever is in the way.
+             */
+            categorised_fingerprint?: string | null;
+            /**
+             * Clear Categories
+             * @description Agree to clear the categories of the transfers these aliases make internal. Removing the aliases later does not bring them back.
+             * @default false
+             */
+            clear_categories: boolean;
             /** @description What this account is held in. Accounts in different currencies are never totalled together. */
             currency: components["schemas"]["Currency"];
             institution: components["schemas"]["Institution"];
@@ -556,6 +650,11 @@ export interface components {
             aliases: string[];
             currency: components["schemas"]["Currency"];
             /**
+             * Draft Batch Id
+             * @description The account's open draft, to be confirmed or discarded before the next upload. Absent when it has none.
+             */
+            draft_batch_id?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -572,9 +671,20 @@ export interface components {
         AccountUpdate: {
             /**
              * Aliases
-             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal. Applied to later uploads only. Two accounts may share an alias.
+             * @description The names other statements use for this account, matched case-sensitively as part of a transfer's description: a pocket's name after its currency ('GBP Savings'), the joint account's own label in the personal export ('Transfer to <label>'), or the owner's name in the joint export ('Transfer from <name>'). A transfer naming another of your accounts this way is internal, whenever it was uploaded: a change here is applied to the transfers already saved. Refused if one that would become internal belongs to a reimbursement, or has a category and `clear_categories` is not sent. Two accounts may share an alias.
              */
             aliases?: string[] | null;
+            /**
+             * Categorised Fingerprint
+             * @description The preview's, to agree to exactly the transfers and categories it was about: anything filed since then is refused rather than cleared. Left out, the agreement covers whatever is in the way.
+             */
+            categorised_fingerprint?: string | null;
+            /**
+             * Clear Categories
+             * @description Agree to clear the categories of the transfers these aliases make internal. Removing the aliases later does not bring them back.
+             * @default false
+             */
+            clear_categories: boolean;
             /**
              * Is Active
              * @description false closes the account: it takes no uploads, keeps its history, and is still recognised as the other end of a transfer. Refused while a draft is open. true reopens it.
@@ -582,6 +692,99 @@ export interface components {
             is_active?: boolean | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * AliasConflictTransfer
+         * @description A filed transfer the change would make internal.
+         */
+        AliasConflictTransfer: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Amount */
+            amount: string;
+            /** Category Name */
+            category_name: string | null;
+            /**
+             * Completed Date
+             * Format: date-time
+             */
+            completed_date: string;
+            currency: components["schemas"]["Currency"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Merchant */
+            merchant: string;
+            /** Reimbursement Id */
+            reimbursement_id: string | null;
+        };
+        /** AliasConflicts */
+        AliasConflicts: {
+            /**
+             * Total
+             * @description How many there are, listed or not.
+             */
+            total: number;
+            /**
+             * Transfers
+             * @description The latest ones, capped when there are many.
+             */
+            transfers: components["schemas"]["AliasConflictTransfer"][];
+        };
+        /**
+         * AliasNameCount
+         * @description A name statements use, and how many of the transfers that change
+         *     carry it.
+         */
+        AliasNameCount: {
+            /** Name */
+            name: string;
+            /** Transfers */
+            transfers: number;
+        };
+        /** AliasPreviewRequest */
+        AliasPreviewRequest: {
+            /**
+             * Account Id
+             * @description The account the aliases are for. Left out for one that is not created yet.
+             */
+            account_id?: string | null;
+            /**
+             * Aliases
+             * @description The whole list the account would have, not only new ones.
+             */
+            aliases: string[];
+        };
+        /**
+         * AliasPreviewResponse
+         * @description What saving these aliases would do to the transfers already saved,
+         *     drafts included.
+         */
+        AliasPreviewResponse: {
+            /** @description Transfers that would become internal but have a category. While there is one, saving needs `clear_categories`. */
+            categorised: components["schemas"]["AliasConflicts"];
+            /**
+             * Categorised Fingerprint
+             * @description Stands for `categorised` in full, listed or not. Send it back with `clear_categories`. Null when there is none.
+             */
+            categorised_fingerprint: string | null;
+            /** @description Transfers that would become internal but belong to a reimbursement. While there is one, saving is refused, whatever is agreed to. */
+            in_reimbursement: components["schemas"]["AliasConflicts"];
+            /**
+             * To External
+             * @description The same for the transfers that become external again.
+             */
+            to_external: components["schemas"]["AliasNameCount"][];
+            /**
+             * To Internal
+             * @description The names of the transfers that become internal, the most frequent first. The conflicting ones are counted here too.
+             */
+            to_internal: components["schemas"]["AliasNameCount"][];
         };
         /**
          * BalanceResponse
@@ -608,6 +811,11 @@ export interface components {
             computed_through?: string | null;
             currency: components["schemas"]["Currency"];
             /**
+             * Has History
+             * @description Whether anything says what this account is worth: a confirmed statement or an Opening Balance. When false the figures are zero only because nothing is known yet.
+             */
+            has_history: boolean;
+            /**
              * Reconciled Through
              * @description How far this account's history has been checked against the bank. Statistics built past this date are not verified.
              */
@@ -622,6 +830,22 @@ export interface components {
          * @enum {string}
          */
         BankState: "settled" | "pending" | "reverted";
+        /**
+         * BatchPeriod
+         * @description The days a batch's own rows were completed on, first to last.
+         */
+        BatchPeriod: {
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+        };
         /**
          * BatchResponse
          * @description An Upload Batch and what it is currently worth.
@@ -647,6 +871,10 @@ export interface components {
             created_at: string;
             /** Filename */
             filename?: string | null;
+            /** @description What the statement covers, taken from the rows this batch added. Absent when it added none: every row was already known. */
+            period?: components["schemas"]["BatchPeriod"] | null;
+            /** @description What the upload reported about the file's rows. Absent for a batch uploaded before reports were kept. */
+            report?: components["schemas"]["UploadReport"] | null;
             status: components["schemas"]["BatchStatus"];
         };
         /**
@@ -655,6 +883,59 @@ export interface components {
          * @enum {string}
          */
         BatchStatus: "draft" | "confirmed";
+        /**
+         * BatchTransactionResponse
+         * @description A row of a batch, and where the owner finds it in the file.
+         */
+        BatchTransactionResponse: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Amount */
+            amount: string;
+            bank_state: components["schemas"]["BankState"];
+            /** Batch Id */
+            batch_id: string | null;
+            /** Category Id */
+            category_id: string | null;
+            /**
+             * Completed Date
+             * Format: date-time
+             */
+            completed_date: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fee */
+            fee: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Merchant */
+            merchant: string | null;
+            /** Reimbursement Id */
+            reimbursement_id: string | null;
+            /** Reported Balance */
+            reported_balance: string | null;
+            /**
+             * Row Number
+             * @description Position in the batch's file, counting data rows from 1. Absent for a row imported before positions were kept.
+             */
+            row_number: number | null;
+            /**
+             * Start Date
+             * Format: date-time
+             */
+            start_date: string;
+            status: components["schemas"]["TransactionStatus"];
+            transaction_type: components["schemas"]["TransactionType"];
+        };
         /** Body_upload_batch_api_v1_uploads_post */
         Body_upload_batch_api_v1_uploads_post: {
             /** Upload File */
@@ -763,8 +1044,6 @@ export interface components {
              * @description computed - reported. The sign says which way we are off.
              */
             difference: string;
-            /** Line Number */
-            line_number?: number | null;
             /** Merchant */
             merchant: string;
             /**
@@ -781,7 +1060,7 @@ export interface components {
             } | null;
             /**
              * Row Number
-             * @description Position in the uploaded file, when it was this upload.
+             * @description Position in this batch's file, counting data rows from 1. Absent when the row was imported before this batch.
              */
             row_number?: number | null;
             /**
@@ -809,7 +1088,7 @@ export interface components {
             divergence?: components["schemas"]["DivergenceReport"] | null;
             /**
              * Reported Booked
-             * @description The last Reported Balance the bank gave for this account - the reference `booked` is checked against. Absent for the savings format, which supplies none.
+             * @description The Reported Balance beside the last settled row - the reference `booked` is checked against. Absent when that row has none, as in a vault's own export.
              */
             reported_booked?: string | null;
         };
@@ -818,7 +1097,7 @@ export interface components {
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.
@@ -1189,6 +1468,40 @@ export interface components {
             /** Merchant */
             merchant?: string | null;
         };
+        /**
+         * TransferNameResponse
+         * @description A name external transfers carry: another person, or an account of
+         *     yours the app does not know by it yet. A statement does not tell which.
+         */
+        TransferNameResponse: {
+            /**
+             * Account Ids
+             * @description The accounts whose statements carry it.
+             */
+            account_ids: string[];
+            /**
+             * All Filed
+             * @description Whether every one of these transfers has a category or belongs to a reimbursement.
+             */
+            all_filed: boolean;
+            /**
+             * Can Be Alias
+             * @description False for one too short or too long to be an alias.
+             */
+            can_be_alias: boolean;
+            /**
+             * Fits Bank Pattern
+             * @description Whether it is spelled the way the bank names your own pockets (`alias_pattern`), so it is likely one.
+             */
+            fits_bank_pattern: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Transfers
+             * @description How many external transfers have it.
+             */
+            transfers: number;
+        };
         /** UploadCounters */
         UploadCounters: {
             /**
@@ -1252,6 +1565,29 @@ export interface components {
             row_number?: number | null;
         };
         /**
+         * UploadReport
+         * @description What became of every row of one statement.
+         *
+         *     The upload answers with it and the Batch keeps it, so it is one shape,
+         *     made and cut to size once. What a Batch holds was written by the version
+         *     of the app that took the upload in: a field added here needs a default,
+         *     and one renamed or removed, or an `ErrorCode` or `SkipReason` renamed,
+         *     needs a migration of the reports already stored.
+         */
+        UploadReport: {
+            counters: components["schemas"]["UploadCounters"];
+            /** Duplicates */
+            duplicates: components["schemas"]["UploadIssue"][];
+            /** Failed */
+            failed: components["schemas"]["UploadIssue"][];
+            /** Has Internal Errors */
+            has_internal_errors: boolean;
+            /** Issues Truncated */
+            issues_truncated: boolean;
+            /** Skipped */
+            skipped: components["schemas"]["UploadIssue"][];
+        };
+        /**
          * UploadResult
          * @description Result of one CSV upload, which lands as a Draft rather than history.
          *
@@ -1278,23 +1614,17 @@ export interface components {
             batch_status: components["schemas"]["BatchStatus"];
             counters: components["schemas"]["UploadCounters"];
             /** Duplicates */
-            duplicates?: components["schemas"]["UploadIssue"][];
+            duplicates: components["schemas"]["UploadIssue"][];
             /** Failed */
-            failed?: components["schemas"]["UploadIssue"][];
-            /**
-             * Has Internal Errors
-             * @default false
-             */
+            failed: components["schemas"]["UploadIssue"][];
+            /** Has Internal Errors */
             has_internal_errors: boolean;
-            /**
-             * Issues Truncated
-             * @default false
-             */
+            /** Issues Truncated */
             issues_truncated: boolean;
             /** Skipped */
-            skipped?: components["schemas"]["UploadIssue"][];
+            skipped: components["schemas"]["UploadIssue"][];
             /** Transactions */
-            transactions?: components["schemas"]["TransactionResponse"][];
+            transactions: components["schemas"]["TransactionResponse"][];
             /** Upload Id */
             upload_id: string;
         };
@@ -1386,6 +1716,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_transfer_names_api_v1_accounts_aliases_names_get: {
+        parameters: {
+            query?: {
+                /** @description Look only at the transfers this upload added, and count only them. Left out, every statement counts. */
+                batch_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferNameResponse"][];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_aliases_api_v1_accounts_aliases_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AliasPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AliasPreviewResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_balances_api_v1_accounts_balances_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceResponse"][];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */
@@ -2328,6 +2752,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReconciliationResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_batch_transactions_api_v1_uploads__batch_id__transactions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchTransactionResponse"][];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

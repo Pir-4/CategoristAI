@@ -1,4 +1,5 @@
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from datetime import time as time_of_day
 from decimal import Decimal
@@ -16,14 +17,37 @@ from app.core.exceptions import (
     UnknownAccountProductError,
 )
 from app.models import Account, Transaction, UploadBatch, User
-from app.schemas import AccountCreate, AccountUpdate
+from app.schemas import AccountCreate, AccountUpdate, AliasAgreement
+from app.services import alias_service
 from app.services.institution_parser import products_for
-from app.services.ownership import owned_account
-from app.services.upload_service import open_draft
+from app.services.ownership import (
+    lock_accounts,
+    owned_account,
+    owned_accounts,
+)
+from app.services.upload_service import open_drafts
 
 logger = structlog.get_logger(__name__)
 
 OPENING_BALANCE_MERCHANT = "Opening balance"
+
+
+@dataclass(frozen=True, slots=True)
+class AccountView:
+    """An Account with the Draft it has open, if any."""
+
+    account: Account
+    draft_batch_id: UUID | None = None
+
+
+async def list_accounts(session: AsyncSession, user: User) -> list[AccountView]:
+    """Every Account this user owns, in the order of `owned_accounts`."""
+    accounts = await owned_accounts(session, user)
+    drafts = await open_drafts(session, [account.id for account in accounts])
+    return [
+        AccountView(account, draft_batch_id=drafts.get(account.id))
+        for account in accounts
+    ]
 
 
 def build_opening_transaction(
@@ -57,10 +81,12 @@ async def create_account(
     session: AsyncSession,
     user: User,
     data: AccountCreate,
-) -> Account:
+) -> AccountView:
     """Create an account, with its Opening Balance when one is stated.
 
-    The name is the owner's label and may repeat, so nothing here can clash.
+    Its Aliases apply to the transfers already saved, and the creation is
+    refused when one of those is in the way (`alias_service`).
+    The name is the owner's label and may repeat, so it never clashes.
     """
     started = time.perf_counter()
     # user_id comes from contextvars (bound by get_current_user).
@@ -96,6 +122,14 @@ async def create_account(
         raise IncompleteOpeningBalanceError(
             has_amount=opening_amount is not None,
             has_date=opening_date is not None,
+        )
+
+    # Without Aliases too: a change of another Account's must not run beside
+    # this one, or it would miss what is uploaded here next.
+    await lock_accounts(session, user)
+    if data.aliases:
+        await alias_service.apply_aliases(
+            session, user, None, data.aliases, agreement=data
         )
 
     new_account = Account(
@@ -137,7 +171,7 @@ async def create_account(
         ),
         duration_ms=elapsed_ms(started),
     )
-    return new_account
+    return AccountView(new_account)
 
 
 async def update_account(
@@ -145,18 +179,37 @@ async def update_account(
     user: User,
     account_id: UUID,
     data: AccountUpdate,
-) -> Account:
+) -> AccountView:
     """Apply a partial update. Raises AccountNotFoundError if there is none.
 
     `is_active: false` closes the Account, refused while it has an open
-    Draft; `true` reopens it.
+    Draft; `true` reopens it. New Aliases apply to the transfers already
+    saved; when one of those is in the way and `data` does not agree to
+    clear its Category, nothing of the edit is written.
     """
     started = time.perf_counter()
-    payload = data.model_dump(exclude_none=True)
+    # The agreement goes with the Aliases and is no change to the Account.
+    payload = data.model_dump(
+        exclude_none=True, exclude=set(AliasAgreement.model_fields)
+    )
     changed_fields = sorted(payload)
     logger.info("account.update.started", fields=changed_fields)
 
+    aliases = payload.get("aliases")
+    if aliases is not None:
+        if await alias_service.aliases_change(
+            session, user, account_id, aliases
+        ):
+            await lock_accounts(session, user)
+        else:
+            # A client may send the list back with every edit. The same
+            # names are no change: this Account's own lock is enough.
+            aliases = None
+            del payload["aliases"]
+
     account = await owned_account(session, user, account_id, for_update=True)
+    draft_id = (await open_drafts(session, [account_id])).get(account_id)
+    view = AccountView(account, draft_batch_id=draft_id)
 
     if not payload:
         # Nothing to apply - skip the commit and the refresh, and do not log
@@ -164,16 +217,18 @@ async def update_account(
         # unknown id is a 404 however empty the body is.
         logger.info(
             "account.update.skipped",
-            reason="empty_payload",
+            reason="nothing_to_change",
             duration_ms=elapsed_ms(started),
         )
-        return account
+        return view
 
-    if payload.get("is_active") is False:
-        draft = await open_draft(session, account_id)
-        if draft is not None:
-            raise AccountHasOpenDraftError(batch_id=str(draft.id))
+    if payload.get("is_active") is False and draft_id is not None:
+        raise AccountHasOpenDraftError(batch_id=str(draft_id))
 
+    if aliases is not None:
+        await alias_service.apply_aliases(
+            session, user, account_id, aliases, agreement=data
+        )
     for key, value in payload.items():
         setattr(account, key, value)
 
@@ -181,11 +236,11 @@ async def update_account(
     await session.refresh(account)
     logger.info(
         "account.updated",
-        fields=changed_fields,
+        fields=sorted(payload),
         is_active=account.is_active,
         duration_ms=elapsed_ms(started),
     )
-    return account
+    return view
 
 
 async def delete_account(
@@ -195,10 +250,12 @@ async def delete_account(
 
     Refused once the Account has any Upload Batch, draft or confirmed.
     Discarding a Draft deletes its Batch, so a trial upload that was thrown
-    away does not count.
+    away does not count. The transfers only its Aliases made internal become
+    external again.
     """
     started = time.perf_counter()
     logger.info("account.delete.started")
+    await lock_accounts(session, user)
     account = await owned_account(session, user, account_id, for_update=True)
 
     uploaded = await session.execute(
@@ -208,6 +265,8 @@ async def delete_account(
     )
     if uploaded.scalar_one_or_none() is not None:
         raise AccountHasUploadsError(account_id=str(account_id))
+
+    await alias_service.apply_aliases(session, user, account_id, [])
 
     # Only the Opening Balance, the one row an Account without uploads can
     # hold. Anything else would be history this function must not touch: the

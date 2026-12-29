@@ -12,8 +12,8 @@ and nothing checked them.
 """
 
 import time
-from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
@@ -24,7 +24,7 @@ from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import BatchStatus, elapsed_ms
+from app.core import BatchStatus, elapsed_ms, settings
 from app.core.exceptions import (
     AccountClosedError,
     BatchAlreadyConfirmedError,
@@ -37,13 +37,17 @@ from app.models import (
     UploadBatch,
     User,
 )
-from app.schemas.upload import UploadCounters, UploadIssue
+from app.schemas.upload import UploadCounters, UploadIssue, UploadReport
 from app.services.balance_calculator import ChainReading, read_chain
 from app.services.balance_service import transactions_including_batch
 from app.services.csv_service import read_upload
-from app.services.institution_parser import CsvRow
-from app.services.ownership import owned_account, owned_accounts, owned_batch
-from app.services.statement_reader import read_statement
+from app.services.ownership import (
+    owned_account,
+    owned_accounts,
+    owned_batch,
+    owned_transactions,
+)
+from app.services.statement_reader import Statement, read_statement
 from app.services.transaction_service import SaveReport, save_transactions
 
 logger = structlog.get_logger(__name__)
@@ -63,10 +67,24 @@ class BatchView:
     reading: ChainReading
     """The account's Balance Chain with this batch's rows in it."""
 
-    row_locations: dict[UUID, CsvRow] = field(default_factory=dict)
-    """Where a freshly imported transaction sat in the uploaded file. Only
-    populated by the upload itself; a later read has no file to point into,
-    and falls back to the archived row in `raw_data`."""
+    @property
+    def period(self) -> tuple[date, date] | None:
+        """The first and last day of the batch's own rows - the day each was
+        completed, which is the one a Balance counts it on. None when the
+        batch added no rows."""
+        days = [
+            transaction.completed_date.date()
+            for transaction in self.reading.chain
+            if transaction.batch_id == self.batch.id
+        ]
+        return (min(days), max(days)) if days else None
+
+    @property
+    def report(self) -> UploadReport | None:
+        """What the upload reported, read back from the batch. None for a
+        batch from before reports were kept."""
+        stored = self.batch.report
+        return None if stored is None else UploadReport.model_validate(stored)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,29 +92,58 @@ class UploadDraft:
     """A BatchView plus what happened to every row of the file."""
 
     view: BatchView
-    counters: UploadCounters
+    report: UploadReport
     transactions: list[Transaction]
     """The rows this upload actually wrote - the Draft's own contents, which
     the owner is meant to look at before confirming."""
 
-    skipped: list[UploadIssue]
-    failed: list[UploadIssue]
-    duplicates: list[UploadIssue]
-    has_internal_errors: bool
+
+def _cap(issues: list[UploadIssue]) -> list[UploadIssue]:
+    """Bound the report: a fully broken file would otherwise be stored whole
+    beside its batch, and sent back on every read."""
+    return issues[: settings.upload.max_issues_in_response]
 
 
-async def open_draft(
-    session: AsyncSession, account_id: UUID
-) -> UploadBatch | None:
-    """The account's unconfirmed batch, if it has one. Only ever called
-    after the account was resolved through `owned_account`."""
+def _build_report(statement: Statement, saved: SaveReport) -> UploadReport:
+    """What became of every row: exact counters, and capped lists."""
+    lists = {
+        "duplicates": saved.duplicates,
+        "skipped": statement.skipped,
+        "failed": statement.failed,
+    }
+    capped = {name: _cap(issues) for name, issues in lists.items()}
+    return UploadReport(
+        counters=UploadCounters(
+            total_rows=statement.total_rows,
+            parsed=len(statement.parsed),
+            saved=len(saved.saved),
+            duplicates=len(saved.duplicates),
+            skipped=len(statement.skipped),
+            foreign_product=len(statement.foreign_product),
+            failed=len(statement.failed),
+        ),
+        has_internal_errors=statement.has_internal_errors,
+        issues_truncated=any(
+            len(capped[name]) < len(issues) for name, issues in lists.items()
+        ),
+        **capped,
+    )
+
+
+async def open_drafts(
+    session: AsyncSession, account_ids: list[UUID]
+) -> dict[UUID, UUID]:
+    """The unconfirmed batch of each account that has one, by account id.
+    Only ever called with accounts resolved through `ownership`."""
     result = await session.execute(
-        select(UploadBatch).where(
-            UploadBatch.account_id == account_id,
+        select(UploadBatch.account_id, UploadBatch.id).where(
+            UploadBatch.account_id.in_(account_ids),
             UploadBatch.status == BatchStatus.DRAFT,
         )
     )
-    return result.scalar_one_or_none()
+    drafts = dict(result.tuples().all())
+    logger.debug("drafts.listed", accounts=len(account_ids), count=len(drafts))
+    return drafts
 
 
 async def build_view(
@@ -104,17 +151,13 @@ async def build_view(
     user: User,
     batch: UploadBatch,
     account: Account,
-    row_locations: dict[UUID, CsvRow] | None = None,
 ) -> BatchView:
     """Read the Balance Chain this batch would give the account."""
     transactions = await transactions_including_batch(
         session, user, account.id, batch.id
     )
     return BatchView(
-        batch=batch,
-        account=account,
-        reading=read_chain(transactions),
-        row_locations=row_locations or {},
+        batch=batch, account=account, reading=read_chain(transactions)
     )
 
 
@@ -137,9 +180,9 @@ async def create_draft(
     # Friendly refusal first - the database decides, but an IntegrityError
     # cannot say *which* draft is in the way, and that is what the owner
     # needs in order to go and deal with it.
-    existing = await open_draft(session, account_id)
-    if existing is not None:
-        raise DraftAlreadyOpenError(batch_id=str(existing.id))
+    drafts = await open_drafts(session, [account_id])
+    if account_id in drafts:
+        raise DraftAlreadyOpenError(batch_id=str(drafts[account_id]))
 
     user_accounts = await owned_accounts(session, user)
     statement = read_statement(
@@ -168,18 +211,13 @@ async def create_draft(
     # File order, not chain order: the Draft lists its rows and reports its
     # duplicates the way the owner's statement does. The chain order is for
     # the arithmetic, and the database applies it on every read.
-    report: SaveReport = await save_transactions(
+    saved: SaveReport = await save_transactions(
         session, user, statement.parsed, batch
     )
+    report = _build_report(statement, saved)
+    batch.report = report.model_dump(mode="json")
 
-    # Where each saved row sat in the file, so a divergence can be reported
-    # as "row 431 of your statement" rather than as a UUID.
-    row_locations = {
-        item.transaction.id: item.row
-        for item in statement.parsed
-        if item.transaction.id is not None
-    }
-    view = await build_view(session, user, batch, account, row_locations)
+    view = await build_view(session, user, batch, account)
     reading = view.reading
     # One commit, last: the batch, its rows and the figures the owner is
     # shown exist together or not at all. Committing earlier would leave a
@@ -187,21 +225,12 @@ async def create_draft(
     # next upload to the account until somebody discards it by hand.
     await session.commit()
 
-    counters = UploadCounters(
-        total_rows=statement.total_rows,
-        parsed=len(statement.parsed),
-        saved=len(report.saved),
-        duplicates=len(report.duplicates),
-        skipped=len(statement.skipped),
-        foreign_product=len(statement.foreign_product),
-        failed=len(statement.failed),
-    )
     # has_internal_errors implies failed: an internal error is a failed row.
     log_event = logger.warning if statement.failed else logger.info
     log_event(
         "upload.drafted",
         batch_id=str(batch.id),
-        **counters.model_dump(),
+        **report.counters.model_dump(),
         has_internal_errors=statement.has_internal_errors,
         booked=str(reading.figures.booked),
         available=str(reading.figures.available),
@@ -218,15 +247,7 @@ async def create_draft(
         diverged=reading.divergence is not None,
         duration_ms=elapsed_ms(started),
     )
-    return UploadDraft(
-        view=view,
-        counters=counters,
-        transactions=report.saved,
-        skipped=statement.skipped,
-        failed=statement.failed,
-        duplicates=report.duplicates,
-        has_internal_errors=statement.has_internal_errors,
-    )
+    return UploadDraft(view=view, report=report, transactions=saved.saved)
 
 
 async def read_batch(
@@ -247,6 +268,34 @@ async def read_batch(
         duration_ms=elapsed_ms(started),
     )
     return view
+
+
+async def read_batch_transactions(
+    session: AsyncSession, user: User, batch_id: UUID
+) -> list[Transaction]:
+    """A batch's own rows, in the order its file lists them - the order the
+    owner reads the statement in, not the Balance Chain's.
+
+    Rows from before positions were kept have none. They go by when each was
+    started, which is how the bank sorts an account's export.
+    """
+    batch = await owned_batch(session, user, batch_id)
+    result = await session.execute(
+        owned_transactions(user)
+        .where(Transaction.batch_id == batch.id)
+        .order_by(
+            Transaction.statement_position.nulls_last(),
+            Transaction.start_date,
+            Transaction.id,
+        )
+    )
+    transactions = list(result.scalars().all())
+    logger.debug(
+        "transactions.listed",
+        batch_id=str(batch_id),
+        count=len(transactions),
+    )
+    return transactions
 
 
 def _require_draft(batch: UploadBatch) -> None:
@@ -278,7 +327,7 @@ async def confirm_draft(
         batch_id=str(batch_id),
         reported_available=str(reported_available),
     )
-    batch = await owned_batch(session, user, batch_id)
+    batch = await owned_batch(session, user, batch_id, for_update=True)
     _require_draft(batch)
     account = await owned_account(session, user, batch.account_id)
 
@@ -331,7 +380,7 @@ async def discard_draft(
     """
     started = time.perf_counter()
     logger.info("batch.discard.started", batch_id=str(batch_id))
-    batch = await owned_batch(session, user, batch_id)
+    batch = await owned_batch(session, user, batch_id, for_update=True)
     _require_draft(batch)
 
     # DML returns a CursorResult at runtime; AsyncSession.execute is typed
