@@ -105,6 +105,12 @@ page shows an old Balance or list. `LoadFailed` stands in for data a page could 
 Transactions: an Account's history by Purchase Day with its time (`format.moment`),
 the rows of one `statement` by the day the bank booked them.
 
+`useCategories` (`src/pages/categories/queries.ts`) reads the archived Categories
+too: a row filed under one still shows its name. What offers Categories to choose
+from leaves out those that are not `is_active`.
+
+A Drawer or a Modal about one row of a list is kept by `usePanel`.
+
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to
 saved transfers, the User's agreement and the save. `TransferNames` beside it
