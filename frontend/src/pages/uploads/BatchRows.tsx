@@ -11,7 +11,7 @@ interface BatchRowsProps {
   currency: Account["currency"];
 }
 
-/** The Transactions the Batch adds or updates, the newest first. */
+/** The Transactions the Batch adds or updates, the last booked first. */
 export function BatchRows({ batch, currency }: BatchRowsProps) {
   const { batchRows: text } = useMessages();
   const rows = useBatchRows(batch.batch_id);
@@ -35,7 +35,7 @@ export function BatchRows({ batch, currency }: BatchRowsProps) {
       ) : rows.data.length === 0 ? (
         <Text>{isAllKnown(batch.report) ? text.allKnown : text.noneAdded}</Text>
       ) : (
-        <TransactionTable rows={rows.data} currency={currency} numbered />
+        <TransactionTable rows={rows.data} currency={currency} statement />
       )}
     </Stack>
   );

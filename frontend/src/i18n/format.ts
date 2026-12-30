@@ -12,6 +12,20 @@ function calendarDay(value: string): Date {
 export function createFormat(language: Language) {
   const { locale } = LANGUAGES[language];
   const days = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  // `dateStyle` cannot be combined with a weekday, so this one names its parts.
+  const weekday = {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  } as const;
+  const weekdays = new Intl.DateTimeFormat(locale, weekday);
+  const moments = new Intl.DateTimeFormat(locale, {
+    ...weekday,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   /** The backend sends money as text; two decimals fit a number exactly enough to show. */
   function money(amount: string, currency: string, options?: Intl.NumberFormatOptions): string {
@@ -29,6 +43,15 @@ export function createFormat(language: Language) {
     difference: (amount: string, currency: string) =>
       money(amount, currency, { signDisplay: "exceptZero" }),
     day: (value: string) => days.format(calendarDay(value)),
+    /**
+     * “Tue, 3 Feb 2026, 10:00” for a statement's `2026-02-03T10:00:00`, by the
+     * bank's own clock. 00:00 is how a bank that gives no time is stored: the
+     * day alone then.
+     */
+    moment: (value: string) =>
+      value.slice(11, 16) === "00:00"
+        ? weekdays.format(calendarDay(value))
+        : moments.format(new Date(`${value}Z`)),
     /** “1–4 Feb 2026”; one day when both are the same. */
     period: (first: string, last: string) =>
       days.formatRange(calendarDay(first), calendarDay(last)),

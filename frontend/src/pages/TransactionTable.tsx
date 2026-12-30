@@ -9,14 +9,18 @@ const PAGE_SIZE = 25;
 type Transaction = Schemas["TransactionResponse"];
 type BatchRow = Schemas["BatchTransactionResponse"];
 
-/** The rows of one statement also say where in its file each is. */
+/**
+ * The rows of one statement are read against it: each says where in its file it
+ * is, and the day the bank booked it. An Account's history shows when each
+ * payment was made, its Purchase Day.
+ */
 type TransactionTableProps = { currency: Schemas["Currency"] } & (
-  | { rows: BatchRow[]; numbered: true }
-  | { rows: Transaction[]; numbered?: false }
+  | { rows: BatchRow[]; statement: true }
+  | { rows: Transaction[]; statement?: false }
 );
 
 /** Transactions of one Account, in the order given, a page at a time. */
-export function TransactionTable({ rows, currency, numbered = false }: TransactionTableProps) {
+export function TransactionTable({ rows, currency, statement = false }: TransactionTableProps) {
   const { transactionTable: text } = useMessages();
   return (
     <Paged<Transaction | BatchRow> items={rows} size={PAGE_SIZE}>
@@ -24,7 +28,7 @@ export function TransactionTable({ rows, currency, numbered = false }: Transacti
         <Table>
           <Table.Thead style={whole}>
             <Table.Tr>
-              {numbered && <Table.Th visibleFrom={WIDE}>{text.row}</Table.Th>}
+              {statement && <Table.Th visibleFrom={WIDE}>{text.row}</Table.Th>}
               <Table.Th visibleFrom={WIDE}>{text.date}</Table.Th>
               <Table.Th>{text.description}</Table.Th>
               <Table.Th visibleFrom={WIDE}>{text.type}</Table.Th>
@@ -33,7 +37,7 @@ export function TransactionTable({ rows, currency, numbered = false }: Transacti
           </Table.Thead>
           <Table.Tbody>
             {visible.map((row) => (
-              <Row key={row.id} row={row} currency={currency} numbered={numbered} />
+              <Row key={row.id} row={row} currency={currency} statement={statement} />
             ))}
           </Table.Tbody>
         </Table>
@@ -45,24 +49,24 @@ export function TransactionTable({ rows, currency, numbered = false }: Transacti
 interface RowProps {
   row: Transaction | BatchRow;
   currency: Schemas["Currency"];
-  numbered: boolean;
+  statement: boolean;
 }
 
-function Row({ row, currency, numbered }: RowProps) {
+function Row({ row, currency, statement }: RowProps) {
   const { transactionTable: text, transactionTypes, bankStates } = useMessages();
   const format = useFormat();
-  const day = format.day(row.completed_date);
+  const date = statement ? format.day(row.completed_date) : format.moment(row.start_date);
   const type = transactionTypes[row.transaction_type];
   const position = "row_number" in row ? row.row_number : null;
   return (
     <Table.Tr>
-      {numbered && (
+      {statement && (
         <Table.Td visibleFrom={WIDE} style={whole}>
           {position}
         </Table.Td>
       )}
       <Table.Td visibleFrom={WIDE} style={whole}>
-        {day}
+        {date}
       </Table.Td>
       <Table.Td>
         <Group gap="xs">
@@ -79,7 +83,7 @@ function Row({ row, currency, numbered }: RowProps) {
           )}
         </Group>
         <Text size="xs" c="dimmed" hiddenFrom={WIDE}>
-          {[position !== null && text.rowNumber(position), day, type].filter(Boolean).join(" · ")}
+          {[position !== null && text.rowNumber(position), date, type].filter(Boolean).join(" · ")}
         </Text>
       </Table.Td>
       <Table.Td visibleFrom={WIDE} style={whole}>

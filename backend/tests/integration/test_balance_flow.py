@@ -655,9 +655,9 @@ async def test_an_accounts_history_is_what_its_balance_counts_newest_first(
     client: AsyncClient, register_user
 ):
     """The owner opens an Account to see what is behind its Balance: the
-    confirmed rows from the last booked to the first, two booked in the same
-    second included, and not a Draft's. A reverted row is there and counts
-    for nothing.
+    confirmed rows by Purchase Day, the last made first, whenever the bank
+    booked them, and not a Draft's. A reverted row is there and counts for
+    nothing.
     """
     # 1. Given an Account with an Opening Balance, a confirmed statement, and
     #    an older one still a Draft.
@@ -699,10 +699,11 @@ async def test_an_accounts_history_is_what_its_balance_counts_newest_first(
     await confirm(await upload(TIED_BOOKING.content))
     draft = await upload(WEEK.content)
 
-    # 2. When its history is read, then the Draft is not in it.
-    tied = ["Bakery", "Book Store", "Corner Shop", "ACME PAYROLL LTD"]
+    # 2. When its history is read, then the Draft is not in it, and the row
+    #    made first and booked last ("Bakery") comes after the other three.
+    march = ["Corner Shop", "Book Store", "ACME PAYROLL LTD", "Bakery"]
     assert [t["merchant"] for t in await history()] == [
-        *tied,
+        *march,
         "Opening balance",
     ]
 
@@ -710,7 +711,7 @@ async def test_an_accounts_history_is_what_its_balance_counts_newest_first(
     await confirm(draft)
     rows = await history()
     assert [(t["merchant"], t["bank_state"]) for t in rows] == [
-        *((merchant, "settled") for merchant in tied),
+        *((merchant, "settled") for merchant in march),
         ("Streaming Service", "reverted"),
         ("Transit Operator", "pending"),
         ("Coffee Shop", "settled"),
@@ -731,6 +732,57 @@ async def test_an_accounts_history_is_what_its_balance_counts_newest_first(
     foreign = await client.get(f"/accounts/{account_id}/transactions")
     assert foreign.status_code == 404, foreign.text
     assert foreign.json()["code"] == ErrorCode.ACCOUNT_NOT_FOUND
+
+
+async def test_payments_made_at_the_same_moment_keep_the_banks_order(
+    auth_client: AsyncClient, account_factory
+):
+    """The Purchase Day alone does not order an Account's history: rows can
+    share it, every row of a day where the bank gives no time does. Those stay
+    in the order the bank booked them, the last booked first.
+    """
+    # Given three payments made at one moment, booked in an order that is
+    # neither the file's nor the alphabet's, forwards or backwards: the
+    # database returns rows in either when nothing sorts them.
+    account = await account_factory()
+    made = "2026-04-01 09:00:00"
+    statement = to_csv_bytes(
+        ACCOUNT_HEADER,
+        [
+            account_row(
+                started=made,
+                completed=f"2026-04-{day} 06:00:00",
+                description=merchant,
+                amount="-10.00",
+                balance=balance,
+            )
+            for merchant, day, balance in (
+                ("Bakery", "03", "-20.00"),
+                ("Grocer", "02", "-10.00"),
+                ("Florist", "04", "-30.00"),
+            )
+        ],
+    )
+    uploaded = await auth_client.post(
+        f"/uploads?account_id={account['id']}", files=_upload_file(statement)
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    confirmed = await auth_client.post(
+        f"/uploads/{uploaded.json()['batch_id']}/confirm",
+        json={"available_balance": "-30.00"},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+    # When the Account's history is read.
+    listed = await auth_client.get(f"/accounts/{account['id']}/transactions")
+
+    # Then the last booked comes first.
+    assert listed.status_code == 200, listed.text
+    assert [t["merchant"] for t in listed.json()] == [
+        "Florist",
+        "Bakery",
+        "Grocer",
+    ]
 
 
 async def test_two_savings_vaults_are_distinct_accounts(

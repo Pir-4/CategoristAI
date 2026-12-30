@@ -113,9 +113,10 @@ async def get_account_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[TransactionResponse]:
-    """The account's confirmed history, the newest first: what its balance is
-    counted from, and the reverted transactions, which count in no figure. A
-    draft's rows are not here until it is confirmed."""
+    """The account's confirmed history, the last payment made first, whenever
+    the bank booked it: what its balance is counted from, and the reverted
+    transactions, which count in no figure. A draft's rows are not here until
+    it is confirmed."""
     structlog.contextvars.bind_contextvars(account_id=str(account_id))
     history = await balance_service.account_history(session, user, account_id)
     return [TransactionResponse.model_validate(each) for each in history]
