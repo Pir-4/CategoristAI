@@ -7,21 +7,37 @@ import { startApp } from "../../testing/app";
 import { refusal } from "../../testing/backend";
 
 type Category = Schemas["CategoryResponse"];
+type CategoryGroup = Schemas["CategoryGroupResponse"];
 
 const GROCERIES: Category = {
   id: "c1",
   name: "Groceries",
   description: "Food for the week",
+  group_id: null,
   is_active: true,
   created_at: "2026-12-30T10:00:00Z",
 };
 const TRAVEL: Category = { ...GROCERIES, id: "c2", name: "Travel", is_active: false };
+const BOOKS: Category = { ...GROCERIES, id: "c3", name: "Books", description: null };
+
+const ESSENTIAL: CategoryGroup = { id: "g1", name: "Essential" };
+const WORK: CategoryGroup = { id: "g2", name: "Work" };
+
+/** What the list says, row by row, without its header. */
+function rows() {
+  const [, ...others] = screen.getAllByRole("row");
+  return others.map((row) => {
+    const [heading] = within(row).queryAllByRole("rowheader");
+    return (heading ?? within(row).getAllByRole("cell")[0])?.textContent;
+  });
+}
 
 it("offers to bring back an archived Category that holds the name", async () => {
   // Given an archived Category, left out of the list.
   let travel = TRAVEL;
   const { user, backend } = await startApp("/categories", {
     "GET /categories": () => [GROCERIES, travel],
+    "GET /category-groups": () => [],
     "POST /categories": () =>
       refusal(409, "category_name_taken_by_archived", { archived_category_id: "c2" }),
     "PATCH /categories/{category_id}": ({ body }) => {
@@ -53,6 +69,7 @@ it("clears a description by emptying it", async () => {
   let groceries = GROCERIES;
   const { user, backend } = await startApp("/categories", {
     "GET /categories": () => [groceries],
+    "GET /category-groups": () => [],
     "PATCH /categories/{category_id}": ({ body }) => {
       groceries = { ...groceries, ...(body as Partial<Category>) };
       return groceries;
@@ -69,6 +86,85 @@ it("clears a description by emptying it", async () => {
 
   // Then the backend is told there is none: it refuses an empty text.
   expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
-    { name: "Groceries", description: null },
+    { name: "Groceries", description: null, group_id: null },
   ]);
+});
+
+it("lists Categories under their groups, an empty group too, and those without one last", async () => {
+  // Given a group with a Category, a group without, and a Category in none.
+  await startApp("/categories", {
+    "GET /categories": () => [BOOKS, { ...GROCERIES, description: null, group_id: "g1" }],
+    "GET /category-groups": () => [ESSENTIAL, WORK],
+  });
+  await screen.findByRole("cell", { name: "Groceries" });
+
+  // Then each is under its heading.
+  expect(rows()).toEqual([
+    "Essential",
+    "Groceries",
+    "Work",
+    "No categories here yet. Choose this group when you add or edit a category.",
+    "Without a group",
+    "Books",
+  ]);
+});
+
+it("takes a Category out of its group", async () => {
+  // Given a Category in a group.
+  let groceries: Category = { ...GROCERIES, description: null, group_id: "g1" };
+  const { user, backend } = await startApp("/categories", {
+    "GET /categories": () => [groceries],
+    "GET /category-groups": () => [ESSENTIAL],
+    "PATCH /categories/{category_id}": ({ body }) => {
+      groceries = { ...groceries, ...(body as Partial<Category>) };
+      return groceries;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Actions for Groceries" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+
+  // When the User chooses no group in its form and saves.
+  const panel = await screen.findByRole("dialog", { name: "Edit category" });
+  const field = within(panel).getByRole<HTMLInputElement>("combobox", { name: "Group" });
+  expect(field.value).toBe("Essential");
+  await user.click(field);
+  await user.click(await screen.findByRole("option", { name: "Without a group" }));
+  await user.click(within(panel).getByRole("button", { name: "Save" }));
+  await waitForElementToBeRemoved(panel);
+
+  // Then the backend is told so in as many words: a group left out would stay.
+  expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
+    { name: "Groceries", description: null, group_id: null },
+  ]);
+  expect(rows().slice(-2)).toEqual(["Without a group", "Groceries"]);
+});
+
+it("says what stays before it deletes a group, and shows its Categories without one", async () => {
+  // Given a group with a Category, and a backend that empties the reference.
+  let groups = [ESSENTIAL];
+  let groceries: Category = { ...GROCERIES, description: null, group_id: "g1" };
+  const { user, backend } = await startApp("/categories", {
+    "GET /categories": () => [groceries],
+    "GET /category-groups": () => groups,
+    "DELETE /category-groups/{group_id}": () => {
+      groups = [];
+      groceries = { ...groceries, group_id: null };
+      return undefined;
+    },
+  });
+
+  // When the User chooses to delete it, they are told first.
+  await user.click(await screen.findByRole("button", { name: "Actions for the group Essential" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  const question = await screen.findByRole("dialog", { name: "Delete group?" });
+  expect(question.textContent).toContain("Its categories stay");
+  expect(backend.sent("DELETE /category-groups/{group_id}")).toEqual([]);
+
+  // Then, agreed to, only the heading goes.
+  await user.click(within(question).getByRole("button", { name: "Delete" }));
+  await waitForElementToBeRemoved(question);
+  expect(backend.sent("DELETE /category-groups/{group_id}").map((each) => each.path)).toEqual([
+    { group_id: "g1" },
+  ]);
+  expect(rows()).toEqual(["Groceries"]);
 });

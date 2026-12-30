@@ -6,6 +6,7 @@ from .v1 import (
     auth_router,
     balances_router,
     categories_router,
+    category_groups_router,
     institutions_router,
     reimbursements_router,
     transactions_router,
@@ -39,6 +40,7 @@ for _router in (
     upload_files_router,
     transactions_router,
     categories_router,
+    category_groups_router,
     reimbursements_router,
 ):
     v1_router.include_router(_router)

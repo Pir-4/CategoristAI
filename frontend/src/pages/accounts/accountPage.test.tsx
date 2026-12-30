@@ -41,6 +41,7 @@ const GROCERIES: Schemas["CategoryResponse"] = {
   id: "c1",
   name: "Groceries",
   description: null,
+  group_id: null,
   is_active: true,
   created_at: "2026-12-30T10:00:00Z",
 };
@@ -55,6 +56,7 @@ function openAccount(history: () => Schemas["TransactionResponse"][], routes: Ro
     "GET /accounts/{account_id}/transactions": history,
     "GET /institutions": () => [],
     "GET /categories": () => [GROCERIES, TRAVEL],
+    "GET /category-groups": () => [],
     ...routes,
   });
 }
@@ -242,6 +244,36 @@ it("shows an archived Category in its row and does not offer it", async () => {
   await user.click(picker);
   const options = await screen.findAllByRole("option");
   expect(options.map((each) => each.textContent)).toEqual(["No category", "Groceries"]);
+});
+
+it("offers Categories under their groups and still finds one by its name", async () => {
+  // Given a Category in none, one in a group, and a group nothing can be chosen from.
+  const { user, backend } = await openAccount(() => [PURCHASE], {
+    "GET /categories": () => [GROCERIES, { ...TRAVEL, group_id: "g2" }],
+    "GET /category-groups": () => [
+      { id: "g1", name: "Essential" },
+      { id: "g2", name: "Leisure" },
+    ],
+    "PATCH /transactions/{transaction_id}": () => ({ ...PURCHASE, category_id: "c1" }),
+  });
+  const picker = await pickerOf("Example Shop");
+  await waitFor(() => expect(picker.disabled).toBe(false));
+
+  // Then the headings are in the order of the Categories page, the empty one left out.
+  await user.click(picker);
+  const headings = await screen.findAllByRole("group");
+  expect(headings.map((each) => each.textContent)).toEqual([
+    "LeisureTravel",
+    "Without a groupGroceries",
+  ]);
+
+  // And a search takes the first Category found, not a heading.
+  await user.keyboard("gro{Enter}");
+  await waitFor(() =>
+    expect(backend.sent("PATCH /transactions/{transaction_id}")).toMatchObject([
+      { body: { category_id: "c1" } },
+    ]),
+  );
 });
 
 it("leads from the last row of a page to the first of the next one by keyboard", async () => {

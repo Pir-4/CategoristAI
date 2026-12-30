@@ -2,7 +2,7 @@ import { Combobox, Loader, ScrollArea, TextInput, useCombobox } from "@mantine/c
 import { type Ref, useEffect, useState } from "react";
 import { ApiError, fieldErrors } from "../../api";
 import { ErrorText, useMessages } from "../../i18n";
-import { useCategories, useCreateCategory } from "./queries";
+import { underGroups, useCategories, useCategoryGroups, useCreateCategory } from "./queries";
 
 // What the list offers besides Categories; their own ids are UUIDs.
 const CLEAR = "clear";
@@ -29,8 +29,9 @@ interface CategoryPickerProps {
  * every search, so Enter after a misspelt name would make a new Category.
  */
 export function CategoryPicker({ value, onChange, label, size = "sm", ref }: CategoryPickerProps) {
-  const { categoryPicker: text } = useMessages();
+  const { categoryPicker: text, categories: headings } = useMessages();
   const categories = useCategories();
+  const groups = useCategoryGroups();
   const create = useCreateCategory();
   // What the User is typing, or null while the field shows what is chosen.
   const [search, setSearch] = useState<string | null>(null);
@@ -49,6 +50,12 @@ export function CategoryPicker({ value, onChange, label, size = "sm", ref }: Cat
   const active = categories.data?.filter((each) => each.is_active) ?? [];
   const typed = search?.trim() ?? "";
   const found = active.filter((each) => sameCase(each.name).includes(sameCase(typed)));
+  // Without a group, or when they could not be read, it is a plain list. A
+  // heading with nothing to choose under it would only be in the way.
+  const sections = underGroups(found, groups.data ?? []).filter(
+    (section) => section.categories.length > 0,
+  );
+  const hasGroups = groups.data !== undefined && groups.data.length > 0;
   const missing = typed !== "" && !active.some((each) => sameCase(each.name) === sameCase(typed));
 
   // Enter takes the first Category found, and never the offer to make one:
@@ -85,7 +92,9 @@ export function CategoryPicker({ value, onChange, label, size = "sm", ref }: Cat
           aria-label={label}
           size={size}
           // Whether a row has a Category is not known yet, so nothing is claimed.
-          disabled={categories.data === undefined}
+          // The groups are waited for too: they would reorder an open list, and
+          // what is marked in it is marked by its place.
+          disabled={categories.data === undefined || groups.isPending}
           placeholder={categories.data && text.choose}
           readOnly={create.isPending}
           value={search ?? (create.isPending ? create.variables.name : (chosen?.name ?? ""))}
@@ -121,11 +130,23 @@ export function CategoryPicker({ value, onChange, label, size = "sm", ref }: Cat
                     {text.clear}
                   </Combobox.Option>
                 )}
-                {found.map((each) => (
-                  <Combobox.Option key={each.id} value={each.id} active={each.id === value}>
-                    {each.name}
-                  </Combobox.Option>
-                ))}
+                {sections.map((section) => {
+                  const options = section.categories.map((each) => (
+                    <Combobox.Option key={each.id} value={each.id} active={each.id === value}>
+                      {each.name}
+                    </Combobox.Option>
+                  ));
+                  return hasGroups ? (
+                    <Combobox.Group
+                      key={section.group?.id ?? null}
+                      label={section.group?.name ?? headings.noGroup}
+                    >
+                      {options}
+                    </Combobox.Group>
+                  ) : (
+                    options
+                  );
+                })}
                 {missing && <Combobox.Option value={CREATE}>{text.create(typed)}</Combobox.Option>}
                 {active.length === 0 && !missing && <Combobox.Empty>{text.none}</Combobox.Empty>}
               </>

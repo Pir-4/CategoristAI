@@ -548,6 +548,33 @@ class CategoryArchivedError(AppError):
 # --------------------------------------------------------------------------
 
 
+class CategoryGroupNotFoundError(AppError):
+    """No such Category Group for this user. See AccountNotFound."""
+
+    code = ErrorCode.CATEGORY_GROUP_NOT_FOUND
+    http_status = 404
+    message = "Category group not found"
+
+
+class CategoryGroupNameAlreadyTakenError(AppError):
+    """Violates the (user_id, lower(name)) unique index on category_groups.
+    It ignores case, and the request schema strips surrounding whitespace."""
+
+    code = ErrorCode.CATEGORY_GROUP_NAME_ALREADY_TAKEN
+    http_status = 409
+    message = "You already have a category group with this name"
+
+
+class CategoryGroupReferenceNotFoundError(AppError):
+    """The body of a Category names a group that does not exist for this
+    user. 422 and a code of its own: the path named a resource that exists,
+    so a client can tell a wrong group from a missing Category."""
+
+    code = ErrorCode.CATEGORY_GROUP_REFERENCE_NOT_FOUND
+    http_status = 422
+    message = "The requested category group does not exist"
+
+
 class ReimbursementNotFoundError(AppError):
     """No such Reimbursement for this user. See AccountNotFound."""
 

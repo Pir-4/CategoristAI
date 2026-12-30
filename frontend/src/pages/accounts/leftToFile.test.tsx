@@ -45,6 +45,7 @@ const GROCERIES: Schemas["CategoryResponse"] = {
   id: "c1",
   name: "Groceries",
   description: null,
+  group_id: null,
   is_active: true,
   created_at: "2026-12-30T10:00:00Z",
 };
@@ -68,6 +69,7 @@ function start(address: string, routes: Routes = {}) {
       query.get("status") === "uncategorized" && query.get("account_id") === "a1" ? left() : [],
     "GET /institutions": () => [],
     "GET /categories": () => [GROCERIES],
+    "GET /category-groups": () => [],
     "PATCH /transactions/{transaction_id}": ({ path, body }) => {
       rows = rows.map((row) =>
         row.id === path.transaction_id ? { ...row, category_id: body.category_id ?? null } : row,

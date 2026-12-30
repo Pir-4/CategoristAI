@@ -125,7 +125,8 @@ there.
 too: a row filed under one still shows its name. What offers Categories to choose
 from leaves out those that are not `is_active`. `CategoryPicker` beside it does that,
 wherever a Category is chosen: it searches, clears and creates, and holds no choice of
-its own.
+its own. Wherever Categories are listed, `underGroups` puts them under their Category
+Groups: one order everywhere, those in no group last.
 
 A Drawer or a Modal about one row of a list is kept by `usePanel`.
 

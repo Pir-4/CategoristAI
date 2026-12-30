@@ -113,6 +113,29 @@ class OutsideName(BaseModel):
     Never logged: it is often a person's name."""
 
 
+class CategoryGroup(BaseModel):
+    """A heading over several Categories (GLOSSARY: Category Group).
+
+    One level: a group holds Categories, never groups. Nothing is filed under
+    it, so unlike a Category it is deleted rather than archived.
+    """
+
+    __tablename__ = "category_groups"
+    __table_args__ = (
+        # One name whatever its case, decided by the database: see Category.
+        Index(
+            "uq_category_groups_user_id_lower_name",
+            "user_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(30))
+
+
 class Category(BaseModel):
     __tablename__ = "categories"
     __table_args__ = (
@@ -134,6 +157,11 @@ class Category(BaseModel):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(30))
     description: Mapped[str | None] = mapped_column()
+    group_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("category_groups.id", ondelete="SET NULL")
+    )
+    """The Category Group it is listed under, or none. Emptied by the
+    database when the group is deleted, so no write path can forget to."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
