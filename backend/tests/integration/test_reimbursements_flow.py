@@ -432,6 +432,42 @@ async def test_a_purchase_without_a_day_takes_that_of_the_earliest_transfer(
     assert {p["date"] for p in added.json()["purchases"]} == {"2026-02-27"}
 
 
+async def test_purchases_of_one_day_are_listed_as_they_were_entered(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """Purchases are listed by day, and most of a split share one: a new one
+    comes last there, not at a random place among those already read.
+    """
+    # Given a split with two purchases, entered together.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    transfer = await _outgoing(transaction_factory, user, "-100.00")
+    entered = ["7.00", "3.00", "9.00", "1.00", "8.00", "2.00"]
+    created = await client.post(
+        "/reimbursements",
+        json={
+            "transfer_ids": [str(transfer.id)],
+            "purchases": [
+                {"amount": amount, "category_id": str(category.id)}
+                for amount in entered[:2]
+            ],
+        },
+        headers=user.headers,
+    )
+    assert created.status_code == 200, created.text
+
+    # When more are added one by one.
+    for amount in entered[2:]:
+        body = (
+            await _add_purchase(
+                client, user, created.json()["id"], amount, category.id
+            )
+        ).json()
+
+    # Then they are listed in that order.
+    assert [p["amount"] for p in body["purchases"]] == entered
+
+
 @pytest.mark.parametrize(
     "case",
     PURCHASE_CATEGORY_CASES,

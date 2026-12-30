@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.partial_update import PartialUpdate
+from app.schemas.text import Storable
 
 # Bounded by the column, String(30). Surrounding whitespace is stripped
 # before the bounds are checked, so "Groceries " is stored as "Groceries" and
@@ -13,10 +14,12 @@ from app.schemas.partial_update import PartialUpdate
 CategoryName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+    Storable,
     Field(title="Category name"),
 ]
 CategoryDescription = Annotated[
     str,
+    Storable,
     Field(
         min_length=5,
         title="Category description",

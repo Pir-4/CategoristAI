@@ -17,11 +17,16 @@ from app.core import (
     TransactionType,
 )
 from app.schemas.partial_update import PartialUpdate
+from app.schemas.text import Storable
 
 # Bounded by the column, String(200), once the spaces around it are gone.
 # Blank text says nothing, so it is no Note: the same as an explicit null.
 TransactionNote = Annotated[
-    Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+    Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=200),
+        Storable,
+    ]
     | None,
     AfterValidator(lambda note: note or None),
 ]
@@ -85,7 +90,7 @@ class TransactionUpdate(PartialUpdate):
             "the Category stays as it is."
         ),
     )
-    merchant: str | None = None
+    merchant: Annotated[str, Storable] | None = None
     amount: Decimal | None = None
     fee: Decimal | None = None
     note: TransactionNote = Field(

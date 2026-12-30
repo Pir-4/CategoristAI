@@ -2,7 +2,7 @@ import datetime as dt
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid7
 
 from sqlalchemy import (
     JSON,
@@ -459,7 +459,10 @@ class ReimbursedPurchase(BaseModel):
         ),
     )
 
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    """Version 7, which grows with time: purchases of one day are listed by
+    it, in the order they were entered."""
+
     reimbursement_id: Mapped[UUID] = mapped_column(
         ForeignKey("reimbursements.id"), index=True
     )

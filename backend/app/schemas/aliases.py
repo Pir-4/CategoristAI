@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core import Currency
 
 from .accounts import Aliases
+from .text import Storable
 
 
 class AliasPreviewRequest(BaseModel):
@@ -123,7 +125,7 @@ class OutsideNameUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(
+    name: Annotated[str, Storable] = Field(
         max_length=150,
         description="The whole name, as the list of names spells it.",
     )

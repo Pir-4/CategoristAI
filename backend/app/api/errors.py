@@ -46,15 +46,15 @@ def _request_id(request: Request) -> str | None:
     return getattr(request.state, "request_id", None)
 
 
-def _scrub(value):
-    """Replace every value stored under a sensitive key, at any depth."""
+def _scrub(value, names: frozenset[str] = SENSITIVE_FIELDS):
+    """Replace every value stored under one of these names, at any depth."""
     if isinstance(value, dict):
         return {
-            key: REDACTED if str(key) in SENSITIVE_FIELDS else _scrub(inner)
+            key: REDACTED if str(key) in names else _scrub(inner, names)
             for key, inner in value.items()
         }
     if isinstance(value, list):
-        return [_scrub(item) for item in value]
+        return [_scrub(item, names) for item in value]
     return value
 
 
@@ -63,11 +63,21 @@ def redact_validation_errors(errors: Sequence[dict]) -> list[dict]:
 
     Applied before the errors are logged *and* before they are returned: the
     same structure feeds both.
+
+    A value under a name no field has is stripped too: `noet` may well be a
+    misspelt `note`. Every request schema forbids extra fields, so each such
+    name has an error of its own, which is where it is learnt from.
     """
+    unknown = {
+        str(error["loc"][-1])
+        for error in errors
+        if error.get("type") == "extra_forbidden" and error.get("loc")
+    }
+    names = SENSITIVE_FIELDS | unknown
     safe: list[dict] = []
     for error in errors:
         location = error.get("loc") or ()
-        if any(str(part) in SENSITIVE_FIELDS for part in location):
+        if any(str(part) in names for part in location):
             # The rejected value itself is the sensitive one.
             error = {**error, "input": REDACTED}
         elif location == ("body",) and not isinstance(error.get("input"), dict):
@@ -76,7 +86,7 @@ def redact_validation_errors(errors: Sequence[dict]) -> list[dict]:
             error = {**error, "input": REDACTED}
         elif "input" in error:
             # Some other field failed, but `input` may still carry the body.
-            error = {**error, "input": _scrub(error["input"])}
+            error = {**error, "input": _scrub(error["input"], names)}
         safe.append(error)
     return safe
 

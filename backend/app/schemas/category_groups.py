@@ -3,12 +3,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.text import Storable
+
 # Bounded by the column, String(30), and stripped like a Category's name.
 # Compared ignoring case in the database
 # (uq_category_groups_user_id_lower_name).
 CategoryGroupName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+    Storable,
     Field(title="Category group name"),
 ]
 

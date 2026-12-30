@@ -192,7 +192,9 @@ request field whose value must stay out of the log, a credential, `aliases`, a
 `note`, a `merchant` or a `description`, is listed in `SENSITIVE_FIELDS` (`backend/app/api/errors.py`): its
 value is replaced wherever it sits, in the log and in the response. The field (`loc`)
 and the rule it broke stay, and they are what a form shows its error by. A body
-that is not an object has no fields to go by, so it is replaced whole.
+that is not an object has no fields to go by, so it is replaced whole. A value
+under a name the request does not have is replaced too: `noet` may be a misspelt
+`note`. For that every request schema forbids extra fields.
 
 ### Auth logs may be specific; auth responses may not
 

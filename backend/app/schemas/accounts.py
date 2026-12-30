@@ -16,12 +16,14 @@ from app.core import Currency, Institution
 
 from .balances import StatedBalance
 from .partial_update import PartialUpdate
+from .text import Storable
 
 # The owner's own label. Bounded by the column, String(30), after stripping,
 # on both write paths: a name of spaces alone is refused, not stored.
 AccountName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+    Storable,
     Field(
         title="Account name",
         description=(
@@ -35,7 +37,9 @@ AccountName = Annotated[
 # three characters: the match is a substring test, so a blank alias would be
 # found in every description, and one letter in almost every one.
 Alias = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=3, max_length=100),
+    Storable,
 ]
 _ALIAS = TypeAdapter(Alias)
 

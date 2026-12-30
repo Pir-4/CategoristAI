@@ -7,13 +7,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core import Currency
 from app.schemas.partial_update import PartialUpdate
+from app.schemas.text import Storable
 from app.schemas.transactions import TransactionResponse
 
 # Bounded by the columns: note and description String(200), merchant
 # String(150) as on a Transaction.
-ReimbursementNote = Annotated[str, Field(min_length=1, max_length=200)]
-PurchaseMerchant = Annotated[str, Field(min_length=1, max_length=150)]
-PurchaseDescription = Annotated[str, Field(min_length=1, max_length=200)]
+ReimbursementNote = Annotated[
+    str, Storable, Field(min_length=1, max_length=200)
+]
+PurchaseMerchant = Annotated[str, Storable, Field(min_length=1, max_length=150)]
+PurchaseDescription = Annotated[
+    str, Storable, Field(min_length=1, max_length=200)
+]
 PurchaseAmount = Annotated[
     Decimal,
     Field(
