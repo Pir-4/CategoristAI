@@ -665,6 +665,17 @@
             ],
             "title": "Merchant"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "reimbursement_id": {
             "anyOf": [
               {
@@ -734,6 +745,7 @@
           "status",
           "reported_balance",
           "transaction_type",
+          "note",
           "created_at",
           "row_number"
         ],
@@ -1871,6 +1883,17 @@
             ],
             "title": "Merchant"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "reimbursement_id": {
             "anyOf": [
               {
@@ -1922,6 +1945,7 @@
           "status",
           "reported_balance",
           "transaction_type",
+          "note",
           "created_at"
         ],
         "title": "TransactionResponse",
@@ -1952,7 +1976,7 @@
       },
       "TransactionUpdate": {
         "additionalProperties": false,
-        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`\nis optional, so an explicit `null` clears the Category; `merchant`,\n`amount` and `fee` always hold a value, so `null` there changes nothing,\nas on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
+        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`\nand `note` are optional, so an explicit `null` clears them; `merchant`,\n`amount` and `fee` always hold a value, so `null` there changes nothing,\nas on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
         "properties": {
           "amount": {
             "anyOf": [
@@ -2007,6 +2031,19 @@
               }
             ],
             "title": "Merchant"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.",
+            "title": "Note"
           }
         },
         "title": "TransactionUpdate",

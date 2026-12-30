@@ -128,6 +128,19 @@ def test_scrub_redacts_credentials_at_any_depth(label, value, expected):
                 }
             ],
         ),
+        (
+            # Sent as plain text, the body is one string: there is no key to
+            # scrub by.
+            "body_that_is_not_an_object",
+            [
+                {
+                    "type": "model_attributes_type",
+                    "loc": ("body",),
+                    "msg": "Input should be a valid dictionary or object",
+                    "input": f'{{"password": "{SECRET}"}}',
+                }
+            ],
+        ),
     ],
 )
 def test_redact_validation_errors_never_returns_the_sensitive_value(

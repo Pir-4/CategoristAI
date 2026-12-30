@@ -225,6 +225,57 @@ async def test_the_status_follows_the_category_and_null_clears_it(
     assert cleared.json()["status"] == TransactionStatus.UNCATEGORIZED
 
 
+async def test_a_note_is_kept_until_it_is_cleared(
+    client: AsyncClient, register_user, transaction_factory
+):
+    """The owner's own words on a Transaction of any type, one that takes no
+    Category included, stay as written until they are changed or cleared.
+
+    A refusal does not repeat them: what it answers with is what is logged.
+    """
+    # 1. Given a transfer between my Accounts, when I write a Note on it of
+    #    the longest length, then it is stored without the spaces around it.
+    user: RegisteredUser = await register_user()
+    transaction = await transaction_factory(
+        user.user_id, transaction_type=TransactionType.INTERNAL_TRANSFER
+    )
+    longest = "n" * 200
+
+    async def patch(body: dict):
+        return await client.patch(
+            f"/transactions/{transaction.id}", json=body, headers=user.headers
+        )
+
+    async def stored() -> str | None:
+        listed = await client.get("/transactions", headers=user.headers)
+        [row] = listed.json()
+        return row["note"]
+
+    written = await patch({"note": f" {longest}\n"})
+    assert written.status_code == 200, written.text
+    assert written.json()["note"] == longest
+
+    # 2. When one a character longer is sent, it is refused, not repeated,
+    #    and the Note stays.
+    refused = await patch({"note": longest + "n"})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == ErrorCode.REQUEST_VALIDATION_FAILED
+    assert longest not in refused.text
+    assert await stored() == longest
+
+    # 3. When something else is edited, the Note stays too.
+    edited = await patch({"merchant": EDITED_MERCHANT})
+    assert edited.status_code == 200, edited.text
+    assert await stored() == longest
+
+    # 4. When it is sent as null, or as nothing but spaces, there is none.
+    for nothing in (None, "  "):
+        assert (await patch({"note": "Lunch in town"})).status_code == 200
+        cleared = await patch({"note": nothing})
+        assert cleared.status_code == 200, cleared.text
+        assert await stored() is None
+
+
 @pytest.mark.parametrize(
     ("label", "target", "body"),
     [

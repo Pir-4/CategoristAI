@@ -14,10 +14,11 @@ logger = structlog.get_logger(__name__)
 
 REDACTED = "[redacted]"
 
-# Field names whose *value* never reaches a log: credentials, and `aliases`,
-# which are often people's names. Pydantic puts the rejected value in `input`,
-# so "password must be at least 5 characters" would otherwise log and return
-# the plaintext password the caller just tried.
+# Field names whose *value* never reaches a log: credentials, `aliases`, which
+# are often people's names, and `note`, the owner's private words. Pydantic
+# puts the rejected value in `input`, so "password must be at least 5
+# characters" would otherwise log and return the plaintext password the
+# caller just tried.
 #
 # `loc` is not enough to find it. When a *different* field is the one that
 # failed - a missing `login`, say - pydantic reports `loc: ("login",)` and puts
@@ -33,6 +34,7 @@ SENSITIVE_FIELDS = frozenset(
         "secret_key",
         "authorization",
         "aliases",
+        "note",
     }
 )
 
@@ -64,6 +66,10 @@ def redact_validation_errors(errors: Sequence[dict]) -> list[dict]:
         location = error.get("loc") or ()
         if any(str(part) in SENSITIVE_FIELDS for part in location):
             # The rejected value itself is the sensitive one.
+            error = {**error, "input": REDACTED}
+        elif location == ("body",) and not isinstance(error.get("input"), dict):
+            # The whole body, sent as plain text or as a list: it holds the
+            # same values, with no keys to find them by.
             error = {**error, "input": REDACTED}
         elif "input" in error:
             # Some other field failed, but `input` may still carry the body.

@@ -34,6 +34,7 @@ PAID = {
     "amount": "-20.00",
 }
 BOOKED_AT = "2026-02-04 06:00:00"
+NOTE = "Lunch in town"
 
 PENDING = to_csv_bytes(
     ACCOUNT_HEADER,
@@ -127,7 +128,8 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     """Regression: the later row was a duplicate and nothing more, so the
     payment stayed pending for good. Booked, it kept the Booked Balance off;
     cancelled, it kept the Available one short of money that never left."""
-    # 1. Given a confirmed statement with a pending payment, already filed.
+    # 1. Given a confirmed statement with a pending payment, already filed
+    # and with a Note.
     account_id = (await account_factory())["id"]
     first = await _upload(auth_client, account_id, PENDING)
     await _confirm(auth_client, first["batch_id"])
@@ -138,7 +140,7 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     pending = await _payment(auth_client, account_id)
     filed = await auth_client.patch(
         f"/transactions/{pending['id']}",
-        json={"category_id": category.json()["id"]},
+        json={"category_id": category.json()["id"], "note": NOTE},
     )
     assert filed.status_code == 200, filed.text
 
@@ -170,8 +172,8 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     )
     assert await _payment(auth_client, account_id) == filed.json()
 
-    # 6. Confirmed, it is the same Transaction, still filed, and the Batch
-    # tells the same of it.
+    # 6. Confirmed, it is the same Transaction, still filed and with its
+    # Note, and the Batch tells the same of it.
     await _confirm(auth_client, draft["batch_id"])
     assert await _balance(auth_client, account_id) == (worth, worth)
     payment = await _payment(auth_client, account_id)
@@ -179,14 +181,16 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     [(_, state, _)] = [row for row in listed if row[2]]
     assert payment["bank_state"] == state
     assert payment["category_id"] == category.json()["id"]
+    assert payment["note"] == NOTE
     assert (await auth_client.get(rows_url)).json() == rows
 
-    # 7. And an older file uploaded late does not make it pending again.
+    # 7. And an older file uploaded late changes nothing of it.
     late = await _upload(auth_client, account_id, PENDING)
     assert late["counters"]["updated"] == 0
     assert late["counters"]["duplicates"] == 2
     await _confirm(auth_client, late["batch_id"])
     assert await _balance(auth_client, account_id) == (worth, worth)
+    assert await _payment(auth_client, account_id) == payment
 
 
 async def test_a_discarded_draft_leaves_a_pending_payment_as_it_was(

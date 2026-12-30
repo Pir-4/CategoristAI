@@ -419,8 +419,8 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
     is cleared is what the preview listed. A transfer filed since then was
     never shown, so the agreement does not cover it.
     """
-    # 1. Given a transfer to a pocket filed under a Category, and another
-    #    filed one that the alias does not name.
+    # 1. Given a transfer to a pocket filed under a Category and with a
+    #    Note, and another filed one that the alias does not name.
     user: RegisteredUser = await register_user()
     client.headers.update(user.headers)
     category = await category_factory(user.user_id)
@@ -434,6 +434,11 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
     [unrelated] = _named(rows, "Drew Example")
     await _file_under(client, shown, category.id)
     await _file_under(client, unrelated, category.id)
+    note = "For the holiday"
+    noted = await client.patch(
+        f"/transactions/{shown['id']}", json={"note": note}
+    )
+    assert noted.status_code == 200, noted.text
 
     async def filed() -> set[str]:
         return {
@@ -467,7 +472,8 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
     assert refused.json()["code"] == ErrorCode.ALIAS_TRANSFER_CATEGORISED
     assert await filed() == {shown["id"], late["id"], unrelated["id"]}
 
-    # 3. When what is there now is agreed to, the alias applies.
+    # 3. When what is there now is agreed to, the alias applies, and takes
+    #    no Note with the Categories.
     saved = await _save_aliases(
         client, write, pocket, ["GBP Savings"], **await agreement()
     )
@@ -477,6 +483,7 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
         (t["transaction_type"], t["category_id"], t["status"]) for t in named
     } == {(INTERNAL, None, TransactionStatus.UNCATEGORIZED)}
     assert await filed() == {unrelated["id"]}
+    assert [t["note"] for t in named if t["note"] is not None] == [note]
 
     # 4. And removing it later does not bring the Categories back.
     await _set_aliases(client, saved.json()["id"], [])

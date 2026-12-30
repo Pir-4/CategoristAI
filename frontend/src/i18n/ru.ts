@@ -3,8 +3,9 @@ import type { Messages } from "./en";
 // The domain's words (GLOSSARY.md), the same on every screen: Account — счёт,
 // Alias — псевдоним, Product — продукт, Opening Balance — начальный баланс,
 // Draft — черновик, statement — выписка, Reimbursement — возмещение, Internal
-// Transfer — перевод между своими счетами. A bank's own names (“Current”, “GBP
-// Savings”) stay as the bank writes them: they are matched by letter.
+// Transfer — перевод между своими счетами, Note — заметка. A bank's own names
+// (“Current”, “GBP Savings”) stay as the bank writes them: they are matched by
+// letter.
 export const ru: Messages = {
   language: "Язык",
   cancel: "Отмена",
@@ -285,6 +286,13 @@ export const ru: Messages = {
     wasPending: "Был в ожидании",
   },
 
+  transactionNote: {
+    label: "Заметка",
+    add: "Добавить заметку",
+    edit: "Изменить заметку",
+    save: "Сохранить",
+  },
+
   transactionTypes: {
     expense: "Трата",
     income: "Доход",
@@ -322,6 +330,7 @@ export const ru: Messages = {
       draft_already_open:
         "У этого счёта уже есть незавершённый черновик. Подтвердите или удалите его, прежде чем загружать новую выписку.",
       batch_not_found: "Такой загрузки нет",
+      transaction_not_found: "Операция не найдена",
       batch_already_confirmed: "Эта выписка уже подтверждена",
       unsupported_institution: "Выписки этого банка пока не поддерживаются",
       empty_csv_file: "Файл пустой, или в нём нет ни одной операции",

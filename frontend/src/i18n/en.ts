@@ -301,6 +301,14 @@ export const en = {
     wasPending: "Was pending",
   },
 
+  /** The User's own words on a Transaction (GLOSSARY: Note). */
+  transactionNote: {
+    label: "Note",
+    add: "Add a note",
+    edit: "Edit note",
+    save: "Save",
+  },
+
   transactionTypes: {
     expense: "Spending",
     income: "Income",

@@ -947,6 +947,8 @@ export interface components {
             id: string;
             /** Merchant */
             merchant: string | null;
+            /** Note */
+            note: string | null;
             /** Reimbursement Id */
             reimbursement_id: string | null;
             /** Reported Balance */
@@ -1453,6 +1455,8 @@ export interface components {
             id: string;
             /** Merchant */
             merchant: string | null;
+            /** Note */
+            note: string | null;
             /** Reimbursement Id */
             reimbursement_id: string | null;
             /** Reported Balance */
@@ -1485,7 +1489,7 @@ export interface components {
          *
          *     A partial update: a field left out stays as it is. `null` means
          *     different things per field, by what the column can hold: `category_id`
-         *     is optional, so an explicit `null` clears the Category; `merchant`,
+         *     and `note` are optional, so an explicit `null` clears them; `merchant`,
          *     `amount` and `fee` always hold a value, so `null` there changes nothing,
          *     as on the other update endpoints.
          *
@@ -1517,6 +1521,11 @@ export interface components {
             fee?: number | string | null;
             /** Merchant */
             merchant?: string | null;
+            /**
+             * Note
+             * @description Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.
+             */
+            note?: string | null;
         };
         /**
          * TransferNameResponse

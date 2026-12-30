@@ -44,16 +44,46 @@ export function useBalances() {
   });
 }
 
+const historyOf = (accountId: string) => [...CONFIRMED, "history", accountId];
+
 /** The confirmed Transactions of one Account by Purchase Day, the newest first. */
 export function useAccountHistory(id: string) {
   return useQuery({
-    queryKey: [...CONFIRMED, "history", id],
+    queryKey: historyOf(id),
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/accounts/{account_id}/transactions", {
           params: { path: { account_id: id } },
         }),
       ),
+  });
+}
+
+/**
+ * Writes the User's Note on a Transaction, or clears it with null. The answer
+ * takes the row's place in the history: that is long, and nothing else in it
+ * changed, so it is not read again.
+ */
+export function useSaveNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) =>
+      unwrap(
+        api.PATCH("/api/v1/transactions/{transaction_id}", {
+          params: { path: { transaction_id: id } },
+          body: { note },
+        }),
+      ),
+    onSuccess: (saved) => {
+      const queryKey = historyOf(saved.account_id);
+      queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
+        rows?.map((row) => (row.id === saved.id ? saved : row)),
+      );
+      if (queryClient.isFetching({ queryKey }) > 0) {
+        // It was asked for before the Note was saved, and would take it back.
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
   });
 }
 

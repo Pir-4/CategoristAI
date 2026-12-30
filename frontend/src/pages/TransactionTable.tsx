@@ -1,6 +1,7 @@
 import { Badge, Group, Table, Text } from "@mantine/core";
 import type { Schemas } from "../api";
 import { useFormat, useMessages } from "../i18n";
+import { TransactionNote } from "./accounts/TransactionNote";
 import { Paged } from "./Paged";
 import { WIDE, whole } from "./tables";
 
@@ -12,7 +13,7 @@ type BatchRow = Schemas["BatchTransactionResponse"];
 /**
  * The rows of one statement are read against it: each says where in its file it
  * is, and the day the bank booked it. An Account's history shows when each
- * payment was made, its Purchase Day.
+ * payment was made, its Purchase Day, and the User's Note on it.
  */
 type TransactionTableProps = { currency: Schemas["Currency"] } & (
   | { rows: BatchRow[]; statement: true }
@@ -85,6 +86,7 @@ function Row({ row, currency, statement }: RowProps) {
         <Text size="xs" c="dimmed" hiddenFrom={WIDE}>
           {[position !== null && text.rowNumber(position), date, type].filter(Boolean).join(" · ")}
         </Text>
+        {!statement && <TransactionNote transaction={row} />}
       </Table.Td>
       <Table.Td visibleFrom={WIDE} style={whole}>
         {type}

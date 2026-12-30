@@ -346,6 +346,11 @@ class Transaction(BaseModel):
     one carries no Category of its own: its Status follows the group's
     settlement instead."""
 
+    note: Mapped[str | None] = mapped_column(String(200))
+    """The owner's own words on this Transaction (GLOSSARY: Note), or NULL.
+    No statement writes it, and it is no part of the identity above. Never
+    logged: it is private."""
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

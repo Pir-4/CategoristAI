@@ -102,8 +102,10 @@ move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
 internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
 `Paged` shows a long list a page at a time, and `TransactionTable` does so for
-Transactions: an Account's history by Purchase Day with its time (`format.moment`),
-the rows of one `statement` by the day the bank booked them.
+Transactions: an Account's history by Purchase Day with its time (`format.moment`)
+and the User's Notes (`TransactionNote`), the rows of one `statement` by the day the
+bank booked them. The history is long, so a write to one of its rows puts the answer
+in that row's place instead of reading it all again (`useSaveNote`).
 
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to
