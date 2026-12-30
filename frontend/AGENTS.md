@@ -86,7 +86,7 @@ no part of the session goes to `localStorage`. The `api` client attaches it.
   `nextPath(next)` (`src/nextPath.ts`: an in-app path, or `/`). Forms and
   buttons change the session, never the location. `/` leads to `/accounts`,
   the first page of the side navigation. A new protected screen is a child
-  route of the `Shell` in `src/main.tsx`, and an entry in its `PAGES`
+  route of the `Shell` in `src/App.tsx`, and an entry in its `PAGES`
   (`src/Shell.tsx`) if it belongs in the navigation.
 
 ## UI
@@ -153,10 +153,33 @@ and the network log rather than asserting it. Playwright writes its files to `.p
 ## Tests
 
 `make web-test` runs Vitest once (`pnpm test`; in `make check` and CI's `web`
-job). Tests sit beside what they test (`session.test.ts`) and go through its
-public interface. Only `fetch` is replaced, because it is the network: a test
-builds a small fake backend that answers like the real one and then reads which
-requests reached it (`src/api/session.test.ts`). The standard is the backend's
-`docs/testing.md`: the fewest tests that catch a regression, each proven by
-breaking the code on purpose. Screens have no automated tests: check them in a
-browser.
+job). Tests sit beside what they test and go through its public interface. The
+standard is `docs/testing.md`: the fewest tests that catch a regression, each
+proven by breaking the code on purpose. What to test through a screen, and what
+not to, is in its §3.
+
+Only `fetch` is replaced, because it is the network: `fakeBackend`
+(`src/testing/backend.ts`) answers like the real backend and records what
+reached it.
+
+- A route is `"GET /uploads/{batch_id}"`, the path as the OpenAPI document writes
+  it without `/api/v1`, and a function that returns the data, `undefined` for a
+  204, or a `refusal(status, code)`. It is typed by the generated client.
+  Keep what changes between requests in a variable the routes read.
+- A request without a route fails the test, even when the page copes with it.
+- `backend.sent("PATCH /transactions/{transaction_id}")` lists the requests to
+  one address, with their `path`, `query`, `body` and `bearer`.
+
+A screen is tested in the whole app (`src/pages/uploads/confirmDraft.test.tsx`):
+
+- The file starts with `// @vitest-environment jsdom`; other tests need no DOM.
+- `startApp(address, routes)` (`src/testing/app.tsx`) starts the app there as a
+  signed-in User and returns the `user` who types and clicks, and the `backend`.
+  Every test gets its own session, query cache and `localStorage`.
+- Find elements by role and visible English text, never by class or test id. An
+  element that a width hides (`visibleFrom`) is there all the same, and so is
+  the text of a closed dropdown: look for its `option`, not for text.
+- jsdom draws nothing. `app.tsx` stands in for what Mantine asks of a browser,
+  so a picker opens, searches and chooses by keyboard, and `document.activeElement`
+  is the focus. Layout, a phone's width, scrolling and Russian are still checked
+  in a browser.
