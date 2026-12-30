@@ -114,6 +114,8 @@ it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers a
 never the list: a filed row keeps its place until the list is opened again. So that list is
 read once each time it is shown, not on coming back to the window, and is not kept after.
 Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
+A confirmed Draft leads there too (`StatementSaved`): it says at once that the statement is
+saved, and asks only with a number read after the confirmation.
 A row from before the Account's Filing Start keeps its picker, which then shows a dash
 instead of asking to choose.
 

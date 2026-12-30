@@ -337,6 +337,13 @@ export const en = {
     confirmedBalance: (account: string, figure: string) => `“${account}” now holds ${figure}.`,
     differenceRecorded: (difference: string) =>
       `The difference with your banking app is recorded: ${difference}.`,
+    countingLeft: "Counting the transactions without a category…",
+    leftToFile: (account: string, count: string) =>
+      `Transactions without a category in “${account}”: ${count}`,
+    leftToFileWhy:
+      "This counts the whole account, not only this statement. If you leave it for later, the number stays beside the account.",
+    fileNow: "File now",
+    fileLater: "Later",
     discard: "Discard draft",
     discardTitle: "Discard draft?",
     discardWarning: (account: string) =>
