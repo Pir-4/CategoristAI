@@ -2921,7 +2921,7 @@
     },
     "/api/v1/accounts/{account_id}/transactions": {
       "get": {
-        "description": "The account's confirmed history, the newest first: what its balance is\ncounted from, and the reverted transactions, which count in no figure. A\ndraft's rows are not here until it is confirmed.",
+        "description": "The account's confirmed history, the last payment made first, whenever\nthe bank booked it: what its balance is counted from, and the reverted\ntransactions, which count in no figure. A draft's rows are not here until\nit is confirmed.",
         "operationId": "get_account_transactions_api_v1_accounts__account_id__transactions_get",
         "parameters": [
           {

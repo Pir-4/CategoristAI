@@ -44,7 +44,7 @@ export function useBalances() {
   });
 }
 
-/** The confirmed Transactions of one Account, the newest first. */
+/** The confirmed Transactions of one Account by Purchase Day, the newest first. */
 export function useAccountHistory(id: string) {
   return useQuery({
     queryKey: [...CONFIRMED, "history", id],

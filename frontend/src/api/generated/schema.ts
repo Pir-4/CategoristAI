@@ -165,9 +165,10 @@ export interface paths {
         };
         /**
          * Get Account Transactions
-         * @description The account's confirmed history, the newest first: what its balance is
-         *     counted from, and the reverted transactions, which count in no figure. A
-         *     draft's rows are not here until it is confirmed.
+         * @description The account's confirmed history, the last payment made first, whenever
+         *     the bank booked it: what its balance is counted from, and the reverted
+         *     transactions, which count in no figure. A draft's rows are not here until
+         *     it is confirmed.
          */
         get: operations["get_account_transactions_api_v1_accounts__account_id__transactions_get"];
         put?: never;

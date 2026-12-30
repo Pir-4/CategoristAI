@@ -102,17 +102,25 @@ async def _confirmed_transactions(
 async def account_history(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Transaction]:
-    """One Account's confirmed Transactions, the newest first, as a banking
-    app lists them. Raises AccountNotFoundError.
+    """One Account's confirmed Transactions by Purchase Day, the newest first,
+    as a banking app lists them. Raises AccountNotFoundError.
 
     The rows its Balance is counted from, and the reverted ones, which count
-    in no figure. A Draft's are not here until it is confirmed. The order is
-    the Balance Chain backwards.
+    in no figure. A Draft's are not here until it is confirmed.
+
+    The order is for reading only: a payment is found by when it was made,
+    while the Balance is counted in the order the bank booked it.
     """
     started = time.perf_counter()
     await owned_account(session, user, account_id)
     histories = await _confirmed_transactions(session, user, [account_id])
-    transactions = list(read_chain(histories[account_id]).chain[::-1])
+    # Sorted oldest first and then turned round, not with `reverse=True`: the
+    # sort is stable, so rows made at one moment are turned round with it and
+    # the last booked comes first.
+    transactions = sorted(
+        read_chain(histories[account_id]).chain,
+        key=lambda transaction: transaction.start_date,
+    )[::-1]
     logger.info(
         "account.history.listed",
         count=len(transactions),
