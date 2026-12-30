@@ -107,6 +107,12 @@ and the User's Notes (`TransactionNote`), the rows of one `statement` by the day
 bank booked them. The history is long, so a write to one of its rows puts the answer
 in that row's place instead of reading it all again (`useSaveNote`).
 
+`useCategories` (`src/pages/categories/queries.ts`) reads the archived Categories
+too: a row filed under one still shows its name. What offers Categories to choose
+from leaves out those that are not `is_active`.
+
+A Drawer or a Modal about one row of a list is kept by `usePanel`.
+
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to
 saved transfers, the User's agreement and the save. `TransferNames` beside it

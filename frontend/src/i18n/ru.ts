@@ -3,9 +3,9 @@ import type { Messages } from "./en";
 // The domain's words (GLOSSARY.md), the same on every screen: Account — счёт,
 // Alias — псевдоним, Product — продукт, Opening Balance — начальный баланс,
 // Draft — черновик, statement — выписка, Reimbursement — возмещение, Internal
-// Transfer — перевод между своими счетами, Note — заметка. A bank's own names
-// (“Current”, “GBP Savings”) stay as the bank writes them: they are matched by
-// letter.
+// Transfer — перевод между своими счетами, Category — категория, Note — заметка.
+// A bank's own names (“Current”, “GBP Savings”) stay as the bank writes them:
+// they are matched by letter.
 export const ru: Messages = {
   language: "Язык",
   cancel: "Отмена",
@@ -18,6 +18,7 @@ export const ru: Messages = {
 
   shell: {
     accounts: "Счета",
+    categories: "Категории",
     toggleNavigation: "Открыть или закрыть меню",
     signedInAs: (login) => `Вы вошли как ${login}`,
     logOut: "Выйти",
@@ -193,6 +194,47 @@ export const ru: Messages = {
     confirm: "Удалить",
   },
 
+  categories: {
+    title: "Категории",
+    add: "Добавить категорию",
+    edit: "Изменить категорию",
+    showArchived: "Показать архивные",
+    loadFailed: "Не удалось загрузить категории",
+    bringBackFailed: "Не удалось вернуть категорию",
+    none: "Категорий пока нет",
+    noneHint:
+      "Категория говорит, на что ушли деньги: продукты, жильё, поездки. Вы сами распределяете операции по своим категориям и видите, куда уходят деньги. Создайте первую.",
+    allArchived: "Все ваши категории в архиве",
+    allArchivedHint: "Включите «Показать архивные», чтобы посмотреть их или вернуть.",
+    name: "Название",
+    description: "Описание",
+    actions: "Действия",
+    actionsFor: (name) => `Действия с категорией ${name}`,
+    archived: "В архиве",
+    editAction: "Изменить",
+    archiveAction: "В архив",
+    bringBackAction: "Вернуть",
+  },
+
+  categoryForm: {
+    saveFailed: "Не удалось сохранить категорию",
+    save: "Сохранить",
+    nameHint: "Ваше собственное название. Если его изменить, все операции останутся в категории.",
+    nameMissing: "Введите название",
+    descriptionHint: "Что сюда относится, чтобы различать похожие категории. Необязательно.",
+    bringBackWhy:
+      "Можно не придумывать другое название, а вернуть категорию из архива: такой, какой она была, со всеми её операциями. То, что вы ввели здесь, не сохранится.",
+    bringBack: (name) => `Вернуть «${name}»`,
+  },
+
+  archiveCategory: {
+    title: "Убрать категорию в архив?",
+    what: (name) =>
+      `Категорию «${name}» больше нельзя будет выбрать для новых операций. Всё, что в ней уже есть, останется, а саму категорию можно вернуть в любой момент.`,
+    failed: "Не удалось убрать категорию в архив",
+    confirm: "В архив",
+  },
+
   upload: {
     title: "Загрузить выписку",
     hint: "Выберите CSV-файл, который банк выгружает для этого счёта. Скачайте свежую выписку прямо перед загрузкой: тогда её баланс совпадёт с тем, что показывает приложение банка.",
@@ -345,6 +387,9 @@ export const ru: Messages = {
       duplicate_identity_in_batch: "Внутренняя ошибка: две строки выписки приняты за одну операцию",
       statement_product_mismatch: ({ statement_products, account_product }) =>
         `Эта выписка для счёта с продуктом ${statement_products}, а продукт этого счёта — ${account_product}`,
+      category_not_found: "Категория не найдена",
+      category_name_already_taken: "У вас уже есть категория с таким названием",
+      category_name_taken_by_archived: "Категория с таким названием лежит в архиве",
       // Why a row of a statement was not imported.
       row_validation_failed: ({ columns }) =>
         `Не удалось прочитать значение в столбце: ${Array.isArray(columns) ? columns.join(", ") : "?"}`,

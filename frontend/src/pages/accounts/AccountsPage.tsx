@@ -17,6 +17,7 @@ import { ErrorText, useMessages } from "../../i18n";
 import { LoadFailed } from "../LoadFailed";
 import { WIDE, whole } from "../tables";
 import { UploadStatement } from "../uploads/UploadStatement";
+import { usePanel } from "../usePanel";
 import { AccountForm } from "./AccountForm";
 import { AccountRow } from "./AccountRow";
 import { DeleteAccount } from "./DeleteAccount";
@@ -27,25 +28,6 @@ import {
   useInstitutions,
   useUpdateAccount,
 } from "./queries";
-
-/**
- * What a panel is about, kept while it slides away. `key` is new each time it
- * opens, so a form never starts with the previous Account's values.
- */
-interface Panel<T> {
-  opened: boolean;
-  key: number;
-  about: T;
-}
-
-function usePanel<T>(initial: T) {
-  const [panel, setPanel] = useState<Panel<T>>({ opened: false, key: 0, about: initial });
-  return {
-    ...panel,
-    open: (about: T) => setPanel(({ key }) => ({ opened: true, key: key + 1, about })),
-    close: () => setPanel((last) => ({ ...last, opened: false })),
-  };
-}
 
 /** The User's Accounts: the list, and the panels that add, edit and delete. */
 export function AccountsPage() {

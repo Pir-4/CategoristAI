@@ -9,7 +9,10 @@ import { Message, useMessages } from "./i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
 
 /** The side navigation, in order; `label` is its text in `messages.shell`. */
-const PAGES = [{ to: "/accounts", label: "accounts" }] as const;
+const PAGES = [
+  { to: "/accounts", label: "accounts" },
+  { to: "/categories", label: "categories" },
+] as const;
 
 /**
  * Every protected page: the app's name, who is signed in, Log out, and the

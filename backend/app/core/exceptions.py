@@ -523,10 +523,7 @@ class CategoryNameTakenByArchivedError(CategoryNameAlreadyTakenError):
     """
 
     code = ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED
-    message = (
-        "You already have an archived category with this name: "
-        "unarchive it instead"
-    )
+    message = "You already have an archived category with this name"
 
 
 class CategoryArchivedError(AppError):

@@ -8,6 +8,7 @@ import { queryClient, session } from "./api";
 import { LanguageProvider } from "./i18n";
 import { AccountPage } from "./pages/accounts/AccountPage";
 import { AccountsPage } from "./pages/accounts/AccountsPage";
+import { CategoriesPage } from "./pages/categories/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
 import { DraftPage } from "./pages/uploads/DraftPage";
@@ -43,6 +44,7 @@ export function createApp() {
                 { index: true, element: <Navigate to="/accounts" replace /> },
                 { path: "/accounts", element: <AccountsPage /> },
                 { path: "/accounts/:accountId", element: <AccountPage /> },
+                { path: "/categories", element: <CategoriesPage /> },
                 { path: "/uploads/:batchId", element: <DraftPage /> },
                 { path: "*", element: <Navigate to="/" replace /> },
               ],

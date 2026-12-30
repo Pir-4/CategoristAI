@@ -22,6 +22,7 @@ export const en = {
 
   shell: {
     accounts: "Accounts",
+    categories: "Categories",
     toggleNavigation: "Toggle navigation",
     signedInAs: (login: string) => `Signed in as ${login}`,
     logOut: "Log out",
@@ -201,6 +202,47 @@ export const en = {
     closeFailed: "Could not close the account",
     closeInstead: "Close account instead",
     confirm: "Delete",
+  },
+
+  categories: {
+    title: "Categories",
+    add: "Add category",
+    edit: "Edit category",
+    showArchived: "Show archived",
+    loadFailed: "Could not load your categories",
+    bringBackFailed: "Could not bring the category back",
+    none: "No categories yet",
+    noneHint:
+      "A category says what money went on: groceries, rent, travel. You file transactions under your own categories to see where the money goes. Create the first one.",
+    allArchived: "All your categories are archived",
+    allArchivedHint: "Turn on “Show archived” to see them or bring one back.",
+    name: "Name",
+    description: "Description",
+    actions: "Actions",
+    actionsFor: (name: string) => `Actions for ${name}`,
+    archived: "Archived",
+    editAction: "Edit",
+    archiveAction: "Archive",
+    bringBackAction: "Bring back",
+  },
+
+  categoryForm: {
+    saveFailed: "Could not save the category",
+    save: "Save",
+    nameHint: "Your own word for it. Renaming keeps everything filed there.",
+    nameMissing: "Enter a name",
+    descriptionHint: "What belongs here, to tell two close categories apart. Optional.",
+    bringBackWhy:
+      "You can bring the archived one back as it was, with everything filed there, instead of choosing another name. What you typed here will not be saved.",
+    bringBack: (name: string) => `Bring back “${name}”`,
+  },
+
+  archiveCategory: {
+    title: "Archive category?",
+    what: (name: string) =>
+      `“${name}” will no longer be offered for new transactions. Everything already filed there stays, and you can bring the category back at any time.`,
+    failed: "Could not archive the category",
+    confirm: "Archive",
   },
 
   upload: {
