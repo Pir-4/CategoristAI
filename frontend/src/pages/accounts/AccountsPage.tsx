@@ -26,14 +26,16 @@ import {
   useAccounts,
   useBalances,
   useInstitutions,
+  useLeftToFileCounts,
   useUpdateAccount,
 } from "./queries";
 
 /** The User's Accounts: the list, and the panels that add, edit and delete. */
 export function AccountsPage() {
-  const { accounts: text, deleteAccount } = useMessages();
+  const { accounts: text, deleteAccount, leftToFile } = useMessages();
   const accounts = useAccounts();
   const balances = useBalances();
+  const counts = useLeftToFileCounts();
   const institutions = useInstitutions();
   const setActive = useUpdateAccount();
   const [showClosed, setShowClosed] = useState(false);
@@ -110,6 +112,15 @@ export function AccountsPage() {
         />
       )}
 
+      {all.length > 0 && counts.error && (
+        <LoadFailed
+          title={leftToFile.countFailed}
+          error={counts.error}
+          retrying={counts.isFetching}
+          onRetry={() => counts.refetch()}
+        />
+      )}
+
       {all.length === 0 && (
         <EmptyState py="xl" title={text.none} description={text.noneHint}>
           <EmptyState.Actions>{addButton}</EmptyState.Actions>
@@ -142,6 +153,7 @@ export function AccountsPage() {
                     // While they cannot be read, none is shown: the last ones may be out of date.
                     balances.error ? null : balances.data?.get(account.id)
                   }
+                  leftToFile={counts.error ? undefined : counts.data?.get(account.id)}
                   switching={setActive.isPending && setActive.variables.id === account.id}
                   onUpload={() => openPanel(uploading, account)}
                   onEdit={() => openPanel(form, account)}

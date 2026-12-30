@@ -3,6 +3,7 @@ from app.schemas.accounts import (
     AccountResponse,
     AccountUpdate,
     AliasAgreement,
+    LeftToFileResponse,
     can_be_alias,
 )
 from app.schemas.aliases import (
@@ -63,6 +64,7 @@ __all__ = [
     "AccountResponse",
     "AccountUpdate",
     "AliasAgreement",
+    "LeftToFileResponse",
     "can_be_alias",
     "AliasConflicts",
     "AliasConflictTransfer",

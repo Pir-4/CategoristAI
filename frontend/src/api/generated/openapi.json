@@ -1248,6 +1248,26 @@
         "title": "InstitutionResponse",
         "type": "object"
       },
+      "LeftToFileResponse": {
+        "description": "How many of an account's transactions still need a category. Not a\nfield of the account, so that filing one reads only the numbers again.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "count"
+        ],
+        "title": "LeftToFileResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2737,6 +2757,47 @@
         ]
       }
     },
+    "/api/v1/accounts/left-to-file": {
+      "get": {
+        "description": "How many transactions of every account are left to file, in the order\nof the accounts, closed ones and zeros included. As many as\n`GET /transactions?status=uncategorized` lists for the account.",
+        "operationId": "get_left_to_file_api_v1_accounts_left_to_file_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeftToFileResponse"
+                  },
+                  "title": "Response Get Left To File Api V1 Accounts Left To File Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Left To File",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/{account_id}": {
       "delete": {
         "description": "Undo an account created by mistake, its Opening Balance included.\nRefused once a statement was uploaded to it: close it instead.",
@@ -3955,10 +4016,11 @@
     },
     "/api/v1/transactions": {
       "get": {
+        "description": "Your transactions, the last payment made first, whenever the bank\nbooked it.",
         "operationId": "get_transactions_api_v1_transactions_get",
         "parameters": [
           {
-            "description": "uncategorized for what still needs filing: a fileable type, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
+            "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
             "in": "query",
             "name": "status",
             "required": false,
@@ -3972,7 +4034,7 @@
                   "type": "null"
                 }
               ],
-              "description": "uncategorized for what still needs filing: a fileable type, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
+              "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
               "title": "Status"
             }
           },

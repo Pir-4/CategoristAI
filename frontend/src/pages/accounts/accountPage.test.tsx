@@ -51,6 +51,7 @@ function openAccount(history: () => Schemas["TransactionResponse"][], routes: Ro
   return startApp("/accounts/a1", {
     "GET /accounts": () => [ACCOUNT],
     "GET /accounts/balances": () => [],
+    "GET /accounts/left-to-file": () => [],
     "GET /accounts/{account_id}/transactions": history,
     "GET /institutions": () => [],
     "GET /categories": () => [GROCERIES, TRAVEL],

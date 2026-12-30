@@ -405,6 +405,15 @@ async def test_listing_transactions_returns_only_the_callers_own(
     assert str(theirs.id) not in listed
 
 
+async def _left_to_file(
+    client: AsyncClient, user: RegisteredUser
+) -> dict[str, int]:
+    """The number each of the user's Accounts shows, by its id."""
+    response = await client.get("/accounts/left-to-file", headers=user.headers)
+    assert response.status_code == 200, response.text
+    return {each["account_id"]: each["count"] for each in response.json()}
+
+
 # The setups that put the Transaction in a Reimbursement, as a transfer
 # that paid someone back.
 GROUPED = ("open_group", "settled_group")
@@ -422,11 +431,12 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     case: QueueCase,
 ):
     """`?status=uncategorized` lists what is left to file, one Transaction
-    at a time: a fileable type that moved money, no Category, not in a
-    settled Reimbursement; a Draft's rows included.
+    at a time: a fileable type that moved money, confirmed, no Category, not
+    in a settled Reimbursement. The number shown beside the Account is the
+    length of that list, whatever the case.
 
     Each case asks for the queue of the one Account its Transaction is on,
-    as the owner files one statement at a time; a listed row names the
+    as the owner files one Account at a time; a listed row names the
     Reimbursement it belongs to.
     """
     # Given one Transaction, alone on its Account, shaped by `setup`.
@@ -492,6 +502,35 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
     queue = [(row["id"], row["reimbursement_id"]) for row in response.json()]
     expected = [(str(transaction.id), reimbursement_id)] if case.queued else []
     assert queue == expected
+
+    # And the Account's count says the same.
+    counts = await _left_to_file(client, user)
+    assert counts[str(transaction.account_id)] == len(expected)
+
+
+async def test_each_account_of_mine_has_its_own_number_left_to_file(
+    client: AsyncClient, register_user, transaction_factory
+):
+    """The numbers lead the owner to where work is waiting: each Account has
+    its own, one with nothing left says zero, and another User's Accounts are
+    not there at all.
+    """
+    # Given two Transactions to file on one Account of mine, none on another,
+    # and one on another User's.
+    user: RegisteredUser = await register_user()
+    other: RegisteredUser = await register_user()
+    waiting = await transaction_factory(user.user_id)
+    await transaction_factory(user.user_id, account_id=waiting.account_id)
+    done = await transaction_factory(
+        user.user_id, transaction_type=TransactionType.INTEREST
+    )
+    await transaction_factory(other.user_id)
+
+    # When I ask what is left to file, then it is told Account by Account.
+    assert await _left_to_file(client, user) == {
+        str(waiting.account_id): 2,
+        str(done.account_id): 0,
+    }
 
 
 async def test_the_list_narrows_to_one_account_or_one_category_of_mine(

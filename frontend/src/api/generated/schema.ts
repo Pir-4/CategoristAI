@@ -94,6 +94,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/left-to-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Left To File
+         * @description How many transactions of every account are left to file, in the order
+         *     of the accounts, closed ones and zeros included. As many as
+         *     `GET /transactions?status=uncategorized` lists for the account.
+         */
+        get: operations["get_left_to_file_api_v1_accounts_left_to_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -462,7 +484,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Transactions */
+        /**
+         * Get Transactions
+         * @description Your transactions, the last payment made first, whenever the bank
+         *     booked it.
+         */
         get: operations["get_transactions_api_v1_transactions_get"];
         put?: never;
         post?: never;
@@ -1176,6 +1202,20 @@ export interface components {
             name: string;
             /** Products */
             products: components["schemas"]["ProductResponse"][];
+        };
+        /**
+         * LeftToFileResponse
+         * @description How many of an account's transactions still need a category. Not a
+         *     field of the account, so that filing one reads only the numbers again.
+         */
+        LeftToFileResponse: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Count */
+            count: number;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1910,6 +1950,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BalanceResponse"][];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_left_to_file_api_v1_accounts_left_to_file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftToFileResponse"][];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */
@@ -2696,7 +2765,7 @@ export interface operations {
     get_transactions_api_v1_transactions_get: {
         parameters: {
             query?: {
-                /** @description uncategorized for what still needs filing: a fileable type, not reverted, no Category, not in a settled Reimbursement. Left out, everything. */
+                /** @description uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement. Left out, everything. */
                 status?: "uncategorized" | null;
                 /** @description Only this Account's Transactions. */
                 account_id?: string | null;

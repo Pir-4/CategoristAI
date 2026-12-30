@@ -6,6 +6,7 @@ import {
   EmptyState,
   Group,
   Loader,
+  SegmentedControl,
   Stack,
   Text,
   Title,
@@ -16,12 +17,15 @@ import { useCategories } from "../categories/queries";
 import { LoadFailed } from "../LoadFailed";
 import { TransactionTable } from "../TransactionTable";
 import { pendingIn } from "./BalanceFigures";
+import { useOnlyLeftToFile } from "./leftToFileView";
 import {
   type Account,
   useAccountHistory,
   useAccounts,
   useBalances,
   useInstitutions,
+  useLeftToFile,
+  useLeftToFileCounts,
 } from "./queries";
 
 /** One Account at an address of its own: what it holds, and the Transactions behind that. */
@@ -135,41 +139,80 @@ function AccountBalance({ account }: { account: Account }) {
   );
 }
 
+/** The Transactions behind the Balance: all of them, or those that still need a Category. */
 function History({ account }: { account: Account }) {
-  const { accountPage: text, categories: labels } = useMessages();
-  const history = useAccountHistory(account.id);
-  const categories = useCategories();
+  const { accountPage: text, leftToFile: labels } = useMessages();
+  const format = useFormat();
+  const [onlyLeft, setOnlyLeft] = useOnlyLeftToFile();
+  const counts = useLeftToFileCounts();
+  const left = counts.error ? undefined : counts.data?.get(account.id);
   return (
     <Stack gap="sm">
-      <Title order={3}>{text.transactions}</Title>
-      {history.data === undefined ? (
-        history.error ? (
-          <LoadFailed
-            title={text.loadFailed}
-            error={history.error}
-            retrying={history.isFetching}
-            onRetry={() => history.refetch()}
-          />
-        ) : (
-          <Center py="xl">
-            <Loader />
-          </Center>
-        )
-      ) : history.data.length === 0 ? (
-        <Text>{text.none}</Text>
-      ) : (
-        <>
-          {categories.data === undefined && categories.error && (
-            <LoadFailed
-              title={labels.loadFailed}
-              error={categories.error}
-              retrying={categories.isFetching}
-              onRetry={() => categories.refetch()}
-            />
-          )}
-          <TransactionTable rows={history.data} currency={account.currency} />
-        </>
-      )}
+      <Group justify="space-between">
+        <Title order={3}>{text.transactions}</Title>
+        <SegmentedControl
+          aria-label={labels.shown}
+          value={onlyLeft ? "left" : "all"}
+          onChange={(value) => setOnlyLeft(value === "left")}
+          data={[
+            { value: "left", label: left ? labels.count(format.count(left)) : labels.title },
+            { value: "all", label: labels.all },
+          ]}
+        />
+      </Group>
+      {onlyLeft ? <LeftToFile account={account} /> : <EveryTransaction account={account} />}
     </Stack>
+  );
+}
+
+function EveryTransaction({ account }: { account: Account }) {
+  const { accountPage: text } = useMessages();
+  return <Rows account={account} read={useAccountHistory(account.id)} none={text.none} />;
+}
+
+function LeftToFile({ account }: { account: Account }) {
+  const { leftToFile: text } = useMessages();
+  return <Rows account={account} read={useLeftToFile(account.id)} none={text.nothing} />;
+}
+
+interface RowsProps {
+  account: Account;
+  read: ReturnType<typeof useAccountHistory>;
+  /** What to say when there are none. */
+  none: string;
+}
+
+function Rows({ account, read, none }: RowsProps) {
+  const { accountPage: text, categories: labels } = useMessages();
+  const categories = useCategories();
+  if (read.data === undefined) {
+    return read.error ? (
+      <LoadFailed
+        title={text.loadFailed}
+        error={read.error}
+        retrying={read.isFetching}
+        onRetry={() => read.refetch()}
+      />
+    ) : (
+      <Center py="xl">
+        <Loader />
+      </Center>
+    );
+  }
+  if (read.data.length === 0) {
+    return <Text>{none}</Text>;
+  }
+  return (
+    <>
+      {categories.data === undefined && categories.error && (
+        <LoadFailed
+          title={labels.loadFailed}
+          error={categories.error}
+          retrying={categories.isFetching}
+          onRetry={() => categories.refetch()}
+        />
+      )}
+      <TransactionTable rows={read.data} currency={account.currency} />
+    </>
   );
 }

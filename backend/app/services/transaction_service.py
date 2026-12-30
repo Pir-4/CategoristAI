@@ -3,13 +3,11 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 import structlog
-from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import (
     CATEGORISABLE_TYPES,
-    BankState,
     ErrorCode,
     elapsed_ms,
 )
@@ -25,8 +23,10 @@ from app.models import Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
 from app.services import reimbursement_service
+from app.services.balance_calculator import newest_purchase_first
 from app.services.bank_updates import bank_update
 from app.services.category_service import usable_category
+from app.services.filing_service import left_to_file
 from app.services.institution_parser import ParsedTransaction
 from app.services.ownership import (
     owned_account,
@@ -74,44 +74,28 @@ async def get_transactions(
     account_id: UUID | None = None,
     category_id: UUID | None = None,
 ) -> list[Transaction]:
-    """This user's Transactions, narrowed when asked. An `account_id` or
+    """This user's Transactions, narrowed when asked, in the order of an
+    Account's history (`newest_purchase_first`). An `account_id` or
     `category_id` that is not the user's raises its typed not-found, as a
     missing one does, rather than answering with an empty list that would
     tell the two apart.
 
-    `uncategorised` keeps what still needs filing (spec: Transaction list):
-    a fileable type (`CATEGORISABLE_TYPES`) that moved money, no Category,
-    and not a transfer of a settled Reimbursement. A REVERTED Transaction
-    never moved money (GLOSSARY: Bank State), so it is no to-do work, though
-    it can still be filed by hand; a Draft's rows stay in, as the owner files
-    while reconciling. It is read from those facts, not from the
-    Status column that mirrors them: a write path that forgot to restatus
-    would otherwise hide a Transaction from the owner for good, and rows
-    whose Status was once written by hand would never come back.
+    `uncategorised` keeps what still needs filing, by the one rule the counts
+    share (`filing_service.left_to_file`).
     """
-    query = owned_transactions(user)
+    query = (
+        await left_to_file(session, user)
+        if uncategorised
+        else owned_transactions(user)
+    )
     if account_id is not None:
         await owned_account(session, user, account_id)
         query = query.where(Transaction.account_id == account_id)
     if category_id is not None:
         await owned_category(session, user, category_id)
         query = query.where(Transaction.category_id == category_id)
-    if uncategorised:
-        query = query.where(
-            Transaction.transaction_type.in_(CATEGORISABLE_TYPES),
-            Transaction.bank_state != BankState.REVERTED,
-            Transaction.category_id.is_(None),
-        )
-        settled = await reimbursement_service.settled_ids(session, user)
-        if settled:
-            query = query.where(
-                or_(
-                    Transaction.reimbursement_id.is_(None),
-                    Transaction.reimbursement_id.not_in(settled),
-                )
-            )
     result = await session.execute(query)
-    transactions = list(result.scalars().all())
+    transactions = newest_purchase_first(result.scalars())
     logger.debug(
         "transactions.listed",
         count=len(transactions),

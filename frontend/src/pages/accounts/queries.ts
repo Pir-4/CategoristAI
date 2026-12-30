@@ -28,7 +28,7 @@ export function useAccounts() {
   });
 }
 
-/** Everything read from the confirmed history: the Balances and the history itself. */
+/** Everything read from the confirmed history: the Balances, the history, what of it is left to file. */
 const CONFIRMED = ["confirmed"];
 
 /**
@@ -59,10 +59,69 @@ export function useAccountHistory(id: string) {
   });
 }
 
+const leftToFileOf = (accountId: string) => [...CONFIRMED, "left-to-file", accountId];
+
+/**
+ * The Transactions of one Account that still need a Category, in the order of
+ * its history. Read once each time the list is opened: a row filed since is no
+ * longer in the backend's answer, and must not vanish from under the User when
+ * they come back to the window. Not kept once the list is left, so that opening
+ * it again never starts from the old one.
+ */
+export function useLeftToFile(id: string) {
+  return useQuery({
+    queryKey: leftToFileOf(id),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/transactions", {
+          params: { query: { status: "uncategorized", account_id: id } },
+        }),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+}
+
+const LEFT_TO_FILE_COUNTS = ["left-to-file-counts"];
+
+/**
+ * How many Transactions each Account has left to file, by its id. A query of
+ * its own for the same reasons as the Balances, and apart from them: filing a
+ * row changes no Balance.
+ */
+export function useLeftToFileCounts() {
+  return useQuery({
+    queryKey: LEFT_TO_FILE_COUNTS,
+    queryFn: () => unwrap(api.GET("/api/v1/accounts/left-to-file")),
+    select: (counts) => new Map(counts.map((each) => [each.account_id, each.count])),
+  });
+}
+
+/**
+ * Reads again, and drops an answer that is still on its way: it was asked for
+ * before the change. Invalidating alone would wait for it when it is the first.
+ */
+async function readAgain(queryClient: QueryClient, queryKey: string[]) {
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
+}
+
+/**
+ * For every write that can change what is left to file: a Transaction filed,
+ * the confirmed history changed, a transfer's type moved by an Alias. Only the
+ * counts are read again. A list that is open keeps its rows, the filed ones
+ * included, until it is opened again.
+ */
+export function refreshLeftToFile(queryClient: QueryClient) {
+  // Not awaited by its callers: a write is done without waiting for the counts.
+  void readAgain(queryClient, LEFT_TO_FILE_COUNTS);
+}
+
 /**
  * The one write to a saved Transaction: its Category, its Note, or whatever
- * else of it is sent. The answer takes the row's place in the history: that is
- * long, and nothing else in it changed, so it is not read again.
+ * else of it is sent. The answer takes the row's place in the history and in
+ * the list of what is left to file. Nothing else in them changed, so they are
+ * not read again: the one is long, and the other would lose the row.
  */
 export function useUpdateTransaction(id: string) {
   const queryClient = useQueryClient();
@@ -81,14 +140,16 @@ export function useUpdateTransaction(id: string) {
         }),
       ),
     onSuccess: (saved) => {
-      const queryKey = historyOf(saved.account_id);
-      queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
-        rows?.map((row) => (row.id === saved.id ? saved : row)),
-      );
-      if (queryClient.isFetching({ queryKey }) > 0) {
-        // It was asked for before the change was saved, and would take it back.
-        void queryClient.invalidateQueries({ queryKey });
+      for (const queryKey of [historyOf(saved.account_id), leftToFileOf(saved.account_id)]) {
+        queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
+          rows?.map((row) => (row.id === saved.id ? saved : row)),
+        );
+        if (queryClient.isFetching({ queryKey }) > 0) {
+          // It was asked for before the change was saved, and would take it back.
+          void readAgain(queryClient, queryKey);
+        }
       }
+      refreshLeftToFile(queryClient);
     },
   });
 }
@@ -100,6 +161,7 @@ export function useUpdateTransaction(id: string) {
 export function forgetConfirmed(queryClient: QueryClient) {
   // Not awaited by its callers: a write is done without waiting for the sums.
   void queryClient.resetQueries({ queryKey: CONFIRMED });
+  refreshLeftToFile(queryClient);
 }
 
 /** The supported banks and what an Account at each can be. */
@@ -170,7 +232,8 @@ export function useAliasPreview(
  * lists that already show the change. A refusal reads them again too: what it
  * was decided on may be old.
  * The Balances follow in their own time: a new Account has one to read. So do
- * the histories and the Batches: a change of Aliases moves the type of their rows.
+ * the histories, what is left to file and the Batches: a change of Aliases
+ * moves the type of their rows.
  */
 function useAccountWrite<V>(mutationFn: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
@@ -178,6 +241,7 @@ function useAccountWrite<V>(mutationFn: (variables: V) => Promise<unknown>) {
     mutationFn,
     onSettled: (_data, error) => {
       void queryClient.invalidateQueries({ queryKey: CONFIRMED });
+      refreshLeftToFile(queryClient);
       void queryClient.invalidateQueries({ queryKey: BATCHES });
       if (error) {
         // Refused over what the preview may not have shown yet.

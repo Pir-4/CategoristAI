@@ -45,6 +45,9 @@ const SIGNED_IN: Routes = {
  * Starts the app at an address, as a reload of that page would: the real
  * routes and providers, with a session and a query cache of their own. The
  * User is signed in, unless `routes` answers `POST /auth/refresh` otherwise.
+ *
+ * `reload` does what the browser's button does: the app starts again at the
+ * address the test has come to, over the same `localStorage` and backend.
  */
 export async function startApp(address: string, routes: Routes) {
   const backend = fakeBackend({ ...SIGNED_IN, ...routes });
@@ -58,10 +61,20 @@ export async function startApp(address: string, routes: Routes) {
     notifications.clean();
   });
 
-  // The session and the query cache are the app's own modules: loaded anew,
-  // they are this test's alone, and start as they do in a browser.
-  vi.resetModules();
-  const { createApp } = await import("../App");
-  render(createApp());
-  return { user: userEvent.setup(), backend };
+  async function load() {
+    // The session and the query cache are the app's own modules: loaded anew,
+    // they are this test's alone, and start as they do in a browser.
+    vi.resetModules();
+    const { createApp } = await import("../App");
+    render(createApp());
+  }
+  await load();
+  return {
+    user: userEvent.setup(),
+    backend,
+    reload: () => {
+      cleanup();
+      return load();
+    },
+  };
 }

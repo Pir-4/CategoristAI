@@ -53,7 +53,7 @@ class QueueCase:
 # What the uncategorised queue holds (spec: user stories 80-82): money that
 # crosses the edge of the Accounts (FILEABLE), that moved (not REVERTED), with
 # no Category, and not a transfer whose Reimbursement is settled. A Draft's
-# rows are in it: the owner files while reconciling (story 32).
+# rows are not in it: the owner files what is confirmed (categories-ui, 47).
 QUEUE_CASES: list[QueueCase] = [
     *(
         QueueCase(id=f"unfiled_{t}", transaction_type=t, queued=FILEABLE[t])
@@ -94,9 +94,16 @@ QUEUE_CASES: list[QueueCase] = [
         queued=False,
     ),
     QueueCase(
-        id="unfiled_in_a_draft_upload_still_needs_filing",
+        # It may still be thrown away with its Draft.
+        id="unfiled_in_a_draft_is_not_asked_about_yet",
         transaction_type=TransactionType.EXPENSE,
         batch_status=BatchStatus.DRAFT,
+        queued=False,
+    ),
+    QueueCase(
+        id="unfiled_in_a_confirmed_upload_needs_filing",
+        transaction_type=TransactionType.EXPENSE,
+        batch_status=BatchStatus.CONFIRMED,
         queued=True,
     ),
 ]

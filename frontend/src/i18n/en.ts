@@ -94,6 +94,16 @@ export const en = {
     none: "No confirmed transactions yet.",
   },
 
+  /** The Transactions that still need a Category: their number, and the switch that shows them. */
+  leftToFile: {
+    title: "Without a category",
+    count: (count: string) => `Without a category: ${count}`,
+    all: "All",
+    shown: "Which transactions to show",
+    nothing: "Nothing left to file: every transaction that needs a category has one.",
+    countFailed: "Could not count the transactions without a category",
+  },
+
   accountForm: {
     saveFailed: "Could not save the account",
     save: "Save",

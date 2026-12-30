@@ -45,6 +45,7 @@ it("confirms a Draft with the figure the User was shown", async () => {
   const { user, backend } = await startApp("/uploads/b1", {
     "GET /accounts": () => [ACCOUNT],
     "GET /accounts/balances": () => [],
+    "GET /accounts/left-to-file": () => [],
     "GET /accounts/aliases/names": () => [],
     "GET /institutions": () => [],
     "GET /uploads/{batch_id}": () => DRAFT,

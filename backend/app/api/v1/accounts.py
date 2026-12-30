@@ -15,12 +15,18 @@ from app.schemas import (
     AliasPreviewRequest,
     AliasPreviewResponse,
     BalanceResponse,
+    LeftToFileResponse,
     OutsideNameUpdate,
     ReconciliationResponse,
     TransactionResponse,
     TransferNameResponse,
 )
-from app.services import account_service, alias_service, balance_service
+from app.services import (
+    account_service,
+    alias_service,
+    balance_service,
+    filing_service,
+)
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
@@ -56,6 +62,21 @@ async def get_balances(
     accounts, closed ones included. Each in its own currency, never added up."""
     balances = await balance_service.list_balances(session, user)
     return [BalanceResponse.of(balance) for balance in balances]
+
+
+@router.get("/left-to-file")
+async def get_left_to_file(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LeftToFileResponse]:
+    """How many transactions of every account are left to file, in the order
+    of the accounts, closed ones and zeros included. As many as
+    `GET /transactions?status=uncategorized` lists for the account."""
+    counts = await filing_service.count_left_to_file(session, user)
+    return [
+        LeftToFileResponse(account_id=account_id, count=count)
+        for account_id, count in counts.items()
+    ]
 
 
 @router.post("/aliases/preview")

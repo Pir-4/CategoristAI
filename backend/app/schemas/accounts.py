@@ -167,6 +167,14 @@ class AccountResponse(BaseModel):
         )
 
 
+class LeftToFileResponse(BaseModel):
+    """How many of an account's transactions still need a category. Not a
+    field of the account, so that filing one reads only the numbers again."""
+
+    account_id: UUID
+    count: int
+
+
 class AccountUpdate(AliasAgreement):
     model_config = ConfigDict(extra="forbid")
 

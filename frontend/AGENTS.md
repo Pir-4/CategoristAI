@@ -108,6 +108,13 @@ of one `statement` by the day the bank booked them. Every change of a saved Tran
 goes through `useUpdateTransaction`: the history is long, so the answer takes the row's
 place instead of all of it being read again.
 
+What is left to file is a list of an Account (`useLeftToFile`) and a number beside each
+(`useLeftToFileCounts`); the backend has the one rule for both. Every write that can change
+it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers again and
+never the list: a filed row keeps its place until the list is opened again. So that list is
+read once each time it is shown, not on coming back to the window, and is not kept after.
+Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
+
 A choice in a row moves the focus to the next row with a picker, and at the end of a page
 to the button of the next one; `Paged` tells its list when a page was turned by keyboard.
 On a touch screen the field is left instead: the next one would bring up the keyboard.
@@ -193,7 +200,8 @@ A screen is tested in the whole app (`src/pages/uploads/confirmDraft.test.tsx`):
 - The file starts with `// @vitest-environment jsdom`; other tests need no DOM.
 - `startApp(address, routes)` (`src/testing/app.tsx`) starts the app there as a
   signed-in User and returns the `user` who types and clicks, and the `backend`.
-  Every test gets its own session, query cache and `localStorage`.
+  Every test gets its own session, query cache and `localStorage`. Its `reload` starts
+  the app again at the address the test has come to, as the browser's button does.
 - Find elements by role and visible English text, never by class or test id. An
   element that a width hides (`visibleFrom`) is there all the same, and so is
   the text of a closed dropdown: look for its `option`, not for text.

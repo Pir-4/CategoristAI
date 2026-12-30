@@ -726,7 +726,20 @@ async def test_an_accounts_history_is_what_its_balance_counts_newest_first(
         Decimal(t["amount"]) - Decimal(t["fee"]) for t in counted
     )
 
-    # 5. And another User's Account reads as missing.
+    # 5. And what of it is left to file is listed in the same order.
+    left = await client.get(
+        "/transactions",
+        params={"status": "uncategorized", "account_id": account_id},
+    )
+    assert left.status_code == 200, left.text
+    assert [t["merchant"] for t in left.json()] == [
+        *march,
+        "Transit Operator",
+        "Coffee Shop",
+        "ACME PAYROLL LTD",
+    ]
+
+    # 6. And another User's Account reads as missing.
     stranger = await register_user()
     client.headers.update(stranger.headers)
     foreign = await client.get(f"/accounts/{account_id}/transactions")

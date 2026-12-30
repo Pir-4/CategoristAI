@@ -193,6 +193,23 @@ def read_chain(
     )
 
 
+def newest_purchase_first(
+    transactions: Iterable[Transaction],
+) -> list[Transaction]:
+    """Transactions as a banking app lists them: by Purchase Day, the last
+    made first, and of those made at one moment the last booked first, the
+    Balance Chain backwards.
+
+    For reading only: a payment is found by when it was made, while the
+    Balance is counted in the order the bank booked it.
+    """
+    return sorted(
+        transactions,
+        key=lambda each: (each.start_date, _chain_key(each)),
+        reverse=True,
+    )
+
+
 def _effect(transaction: Transaction) -> Decimal:
     """How much this row moved the account.
 

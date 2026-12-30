@@ -26,7 +26,11 @@ from app.models import (
     UploadBatch,
     User,
 )
-from app.services.balance_calculator import BalanceFigures, read_chain
+from app.services.balance_calculator import (
+    BalanceFigures,
+    newest_purchase_first,
+    read_chain,
+)
 from app.services.bank_updates import with_updates
 from app.services.ownership import (
     owned_account,
@@ -107,20 +111,11 @@ async def account_history(
 
     The rows its Balance is counted from, and the reverted ones, which count
     in no figure. A Draft's are not here until it is confirmed.
-
-    The order is for reading only: a payment is found by when it was made,
-    while the Balance is counted in the order the bank booked it.
     """
     started = time.perf_counter()
     await owned_account(session, user, account_id)
     histories = await _confirmed_transactions(session, user, [account_id])
-    # Sorted oldest first and then turned round, not with `reverse=True`: the
-    # sort is stable, so rows made at one moment are turned round with it and
-    # the last booked comes first.
-    transactions = sorted(
-        read_chain(histories[account_id]).chain,
-        key=lambda transaction: transaction.start_date,
-    )[::-1]
+    transactions = newest_purchase_first(histories[account_id])
     logger.info(
         "account.history.listed",
         count=len(transactions),

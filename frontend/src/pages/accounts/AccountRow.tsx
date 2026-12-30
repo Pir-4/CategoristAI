@@ -11,9 +11,10 @@ import {
   Text,
 } from "@mantine/core";
 import { Link } from "react-router";
-import { useMessages } from "../../i18n";
+import { useFormat, useMessages } from "../../i18n";
 import { WIDE, whole } from "../tables";
 import { BalanceFigures } from "./BalanceFigures";
+import { leftToFilePath } from "./leftToFileView";
 import type { Account, Balance } from "./queries";
 
 interface AccountRowProps {
@@ -21,6 +22,8 @@ interface AccountRowProps {
   bankName: string;
   /** Undefined while it is being read, null when it could not be. */
   balance: Balance | null | undefined;
+  /** How many of its Transactions have no Category yet; undefined while that is not known. */
+  leftToFile: number | undefined;
   /** Being closed or reopened. */
   switching: boolean;
   onUpload: () => void;
@@ -34,13 +37,15 @@ export function AccountRow({
   account,
   bankName,
   balance,
+  leftToFile,
   switching,
   onUpload,
   onEdit,
   onSetActive,
   onDelete,
 }: AccountRowProps) {
-  const { accounts: text } = useMessages();
+  const { accounts: text, leftToFile: labels } = useMessages();
+  const format = useFormat();
   return (
     <Table.Tr>
       <Table.Td>
@@ -62,6 +67,11 @@ export function AccountRow({
         <Text size="xs" c="dimmed" hiddenFrom={WIDE}>
           {[bankName, account.product, account.currency].join(" · ")}
         </Text>
+        {!!leftToFile && (
+          <Anchor component={Link} to={leftToFilePath(account.id)} size="xs" display="block">
+            {labels.count(format.count(leftToFile))}
+          </Anchor>
+        )}
         <StatementButton account={account} onUpload={onUpload} hiddenFrom={WIDE} mt="xs" px="xs" />
       </Table.Td>
       <Table.Td visibleFrom={WIDE} style={whole}>
