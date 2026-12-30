@@ -15,6 +15,7 @@ from app.schemas.aliases import (
     OutsideNameUpdate,
     TransferNameResponse,
 )
+from app.schemas.arrangement import CategoryPlace, Place
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.balances import BalanceResponse, TotalBalanceResponse
 from app.schemas.batches import (
@@ -62,6 +63,8 @@ __all__ = [
     "UserUpdate",
     "LoginRequest",
     "TokenResponse",
+    "Place",
+    "CategoryPlace",
     "CategoryCreate",
     "CategoryUpdate",
     "CategoryResponse",

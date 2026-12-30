@@ -145,7 +145,8 @@ A heading the user puts several Categories under, such as "Essential" over groce
 transport. There is one level of them: a group holds Categories, never other groups. A
 Category is in one group or in none, and groups of income Categories are no different
 from the rest. A Transaction is filed under a Category, never under a group. Deleting a
-group leaves its Categories, and everything filed under them, without a group.
+group leaves its Categories, and everything filed under them, without a group. The user
+puts the groups, and the Categories within each, in an order of their own.
 _Avoid_: parent category, category type
 
 **Note**:

@@ -99,6 +99,10 @@ class Account(BaseModel):
     beginning. It decides what is left to file and nothing else: moving it
     changes no Transaction."""
 
+    position: Mapped[int | None] = mapped_column()
+    """Its place in the owner's list; none until they arrange it
+    (`services/arrangement.py`)."""
+
 
 class OutsideName(BaseModel):
     """A name the owner said is not one of their Accounts (GLOSSARY: Outside
@@ -140,6 +144,9 @@ class CategoryGroup(BaseModel):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(30))
+    position: Mapped[int | None] = mapped_column()
+    """Its place among the owner's groups; none until they arrange them
+    (`services/arrangement.py`)."""
 
 
 class Category(BaseModel):
@@ -168,6 +175,9 @@ class Category(BaseModel):
     )
     """The Category Group it is listed under, or none. Emptied by the
     database when the group is deleted, so no write path can forget to."""
+    position: Mapped[int | None] = mapped_column()
+    """Its place within its group, or among those in none; none until the
+    owner arranges them (`services/arrangement.py`)."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

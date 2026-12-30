@@ -17,6 +17,7 @@ from app.schemas import (
     BalanceResponse,
     LeftToFileResponse,
     OutsideNameUpdate,
+    Place,
     ReconciliationResponse,
     TransactionResponse,
     TransferNameResponse,
@@ -47,8 +48,9 @@ async def get_accounts(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[AccountResponse]:
-    """Every account, closed ones included (`is_active: false`), by name
-    regardless of case, then oldest first."""
+    """Every account, closed ones included (`is_active: false`), in your
+    order. Those with no place yet follow: the main ones before the savings,
+    each by name."""
     views = await account_service.list_accounts(session, user)
     return [AccountResponse.of(view) for view in views]
 
@@ -203,3 +205,16 @@ async def get_reconciliations(
         session, user, account_id
     )
     return [ReconciliationResponse.model_validate(r) for r in records]
+
+
+@router.put("/{account_id}/place", status_code=status.HTTP_204_NO_CONTENT)
+async def place_account(
+    account_id: UUID,
+    data: Place,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Put an account in its place in your list, closed ones included."""
+    structlog.contextvars.bind_contextvars(account_id=str(account_id))
+    await account_service.place_account(session, user, account_id, data)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

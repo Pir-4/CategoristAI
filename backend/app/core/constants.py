@@ -74,6 +74,9 @@ class ErrorCode(StrEnum):
     CATEGORY_NAME_TAKEN_BY_ARCHIVED = auto()
     CATEGORY_ARCHIVED = auto()
 
+    # --- the owner's order of accounts, categories and groups ---
+    PLACE_NOT_FOUND = auto()
+
     # --- category groups ---
     CATEGORY_GROUP_NOT_FOUND = auto()
     CATEGORY_GROUP_NAME_ALREADY_TAKEN = auto()

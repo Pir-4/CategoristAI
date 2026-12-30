@@ -11,6 +11,7 @@ from app.schemas import (
     CategoryGroupCreate,
     CategoryGroupResponse,
     CategoryGroupUpdate,
+    Place,
 )
 from app.services import category_group_service
 
@@ -22,7 +23,8 @@ async def get_category_groups(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[CategoryGroupResponse]:
-    """Your groups by name. Which one a category is in, the category says."""
+    """Your groups in your order, those with no place yet last, by name.
+    Which one a category is in, the category says."""
     groups = await category_group_service.list_groups(session, user)
     return [CategoryGroupResponse.model_validate(group) for group in groups]
 
@@ -61,4 +63,17 @@ async def delete_category_group(
     everything filed under them."""
     structlog.contextvars.bind_contextvars(group_id=str(group_id))
     await category_group_service.delete_group(session, user, group_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{group_id}/place", status_code=status.HTTP_204_NO_CONTENT)
+async def place_category_group(
+    group_id: UUID,
+    data: Place,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Put a group in its place among the others."""
+    structlog.contextvars.bind_contextvars(group_id=str(group_id))
+    await category_group_service.place_group(session, user, group_id, data)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

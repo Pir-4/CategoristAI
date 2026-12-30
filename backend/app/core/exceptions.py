@@ -548,6 +548,16 @@ class CategoryArchivedError(AppError):
 # --------------------------------------------------------------------------
 
 
+class PlaceNotFoundError(AppError):
+    """A row is to be put before one that is not in that list: deleted or
+    moved away since the client read it, somebody else's, or the row itself.
+    422, as a reference in the body that cannot be used."""
+
+    code = ErrorCode.PLACE_NOT_FOUND
+    http_status = 422
+    message = "The list has changed since you opened it. Try again"
+
+
 class CategoryGroupNotFoundError(AppError):
     """No such Category Group for this user. See AccountNotFound."""
 
