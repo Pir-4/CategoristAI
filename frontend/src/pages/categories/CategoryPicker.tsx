@@ -19,6 +19,8 @@ interface CategoryPickerProps {
   onChange: (id: string | null) => void;
   /** What it is the Category of, for a screen reader. */
   label: string;
+  /** What the field says while nothing is chosen. By default it asks to choose. */
+  placeholder?: string;
   size?: "xs" | "sm" | "md";
   ref?: Ref<HTMLInputElement>;
 }
@@ -28,7 +30,14 @@ interface CategoryPickerProps {
  * one that is missing. Not Mantine's Select: that marks its first option on
  * every search, so Enter after a misspelt name would make a new Category.
  */
-export function CategoryPicker({ value, onChange, label, size = "sm", ref }: CategoryPickerProps) {
+export function CategoryPicker({
+  value,
+  onChange,
+  label,
+  placeholder,
+  size = "sm",
+  ref,
+}: CategoryPickerProps) {
   const { categoryPicker: text, categories: headings } = useMessages();
   const categories = useCategories();
   const groups = useCategoryGroups();
@@ -95,7 +104,7 @@ export function CategoryPicker({ value, onChange, label, size = "sm", ref }: Cat
           // The groups are waited for too: they would reorder an open list, and
           // what is marked in it is marked by its place.
           disabled={categories.data === undefined || groups.isPending}
-          placeholder={categories.data && text.choose}
+          placeholder={categories.data && (placeholder ?? text.choose)}
           readOnly={create.isPending}
           value={search ?? (create.isPending ? create.variables.name : (chosen?.name ?? ""))}
           onChange={(event) => {

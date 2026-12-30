@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Input, NumberInput, Stack, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { CategoryPicker } from "../categories/CategoryPicker";
 import { placeError } from "../formErrors";
@@ -36,6 +36,7 @@ export function PurchaseForm({
   onCancel,
 }: PurchaseFormProps) {
   const { cancel, split: text } = useMessages();
+  const dayField = useRef<HTMLInputElement>(null);
   const form = useForm({
     initialValues: {
       // Text, as typed: money never passes through a float.
@@ -51,6 +52,9 @@ export function PurchaseForm({
       amount: (value) => (isAmount(value) ? null : <Message of={(m) => m.split.amountMissing} />),
       category_id: (value) =>
         value === null ? <Message of={(m) => m.split.categoryMissing} /> : null,
+      // Typed in part it reads as empty, and would be taken for the default.
+      date: () =>
+        dayField.current?.validity.badInput ? <Message of={(m) => m.split.dayIncomplete} /> : null,
     },
   });
   const [formError, setFormError] = useState<Error | null>(null);
@@ -129,6 +133,7 @@ export function PurchaseForm({
           />
         </Input.Wrapper>
         <TextInput
+          ref={dayField}
           type="date"
           label={text.day}
           description={text.dayHint}

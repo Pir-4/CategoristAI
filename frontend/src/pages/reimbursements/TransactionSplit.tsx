@@ -2,12 +2,15 @@ import { Anchor, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
+import { isBeforeFiling } from "../accounts/TransactionCategory";
 import { useReimbursements } from "./queries";
 
 interface TransactionSplitProps {
   /** One that `canBeSplit`. */
   transaction: Schemas["TransactionResponse"];
   currency: Schemas["Currency"];
+  /** The day its Account is filed from (GLOSSARY: Filing Start), if it has one. */
+  filingStart: string | null;
   /** Called with the button, for the focus to come back to when the panel closes. */
   onOpen: (button: HTMLElement) => void;
   /** Its Category, for one that is not split. */
@@ -21,6 +24,7 @@ interface TransactionSplitProps {
 export function TransactionSplit({
   transaction,
   currency,
+  filingStart,
   onOpen,
   children,
 }: TransactionSplitProps) {
@@ -28,7 +32,11 @@ export function TransactionSplit({
   const isSplit = transaction.reimbursement_id !== null;
   return (
     <Stack gap={4} align="stretch">
-      {isSplit ? <SplitState transaction={transaction} currency={currency} /> : children}
+      {isSplit ? (
+        <SplitState transaction={transaction} currency={currency} filingStart={filingStart} />
+      ) : (
+        children
+      )}
       {/* One button for both, so that the one the panel was opened with stays. */}
       <Anchor
         component="button"
@@ -49,7 +57,8 @@ export function TransactionSplit({
 function SplitState({
   transaction,
   currency,
-}: Pick<TransactionSplitProps, "transaction" | "currency">) {
+  filingStart,
+}: Pick<TransactionSplitProps, "transaction" | "currency" | "filingStart">) {
   const { split: text } = useMessages();
   const format = useFormat();
   const reimbursements = useReimbursements();
@@ -57,9 +66,9 @@ function SplitState({
     return <Text size="sm">{text.done}</Text>;
   }
   const found = reimbursements.data?.find((each) => each.id === transaction.reimbursement_id);
+  // An old one is not left to file, so its row asks for nothing: the panel does.
+  const asks = found !== undefined && !isBeforeFiling(transaction, filingStart);
   return (
-    <Text size="sm">
-      {found ? text.left(format.money(found.remainder, currency)) : text.inPart}
-    </Text>
+    <Text size="sm">{asks ? text.left(format.money(found.remainder, currency)) : text.inPart}</Text>
   );
 }

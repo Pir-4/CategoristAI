@@ -14,6 +14,7 @@ const ACCOUNT: Schemas["AccountResponse"] = {
   currency: "GBP",
   aliases: [],
   is_active: true,
+  filing_start: null,
   draft_batch_id: null,
 };
 
@@ -323,4 +324,23 @@ it("leaves the focus where the User went while a Note was being saved", async ()
   // Then the Note is there, and they are still at the Category.
   expect(await row.findByRole("button", { name: "Edit note" })).toBeDefined();
   expect(document.activeElement).toBe(picker);
+});
+
+it("asks for no Category before the Filing Start, and still lets one be chosen", async () => {
+  // Given a purchase made the day before the Account's Filing Start and
+  // booked after it, and one made on the day itself.
+  await openAccount(
+    () => [
+      { ...PURCHASE, id: "t2", merchant: "Example Cafe", start_date: "2026-11-30T00:00:00" },
+      PURCHASE,
+    ],
+    { "GET /accounts": () => [{ ...ACCOUNT, filing_start: "2026-11-30" }] },
+  );
+
+  // Then only the later one invites a choice, and both can take one.
+  const later = await pickerOf("Example Cafe");
+  const earlier = await pickerOf("Example Shop");
+  await waitFor(() => expect(later.placeholder).toBe("Choose a category"));
+  expect(earlier.placeholder).not.toBe("Choose a category");
+  expect(earlier.disabled).toBe(false);
 });

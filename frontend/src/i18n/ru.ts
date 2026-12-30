@@ -109,6 +109,11 @@ export const ru: Messages = {
     productHint: "Как банк называет этот вид счёта.",
     productMissing: "Выберите продукт",
     currencyMissing: "Выберите валюту",
+    filingStart: "Распределять операции с",
+    filingStartHint:
+      "Операции, сделанные до этого дня, останутся в истории, но не будут считаться оставшимися без категории. Оставьте поле пустым, чтобы распределять с самого начала. День можно изменить в любой момент.",
+    filingStartIncomplete: "Введите дату целиком или очистите поле",
+    filingStartClear: "Очистить дату",
     aliases: "Псевдонимы",
     aliasesHint:
       "Как этот счёт называют выписки других ваших счетов. Перевод, в котором встретился псевдоним, считается переводом между своими счетами, а не тратой. После каждого нажмите Enter. Необязательно.",
@@ -320,6 +325,12 @@ export const ru: Messages = {
     confirmedNotice: "Выписка подтверждена",
     confirmedBalance: (account, figure) => `Теперь на счёте «${account}» ${figure}.`,
     differenceRecorded: (difference) => `Записана разница с приложением банка: ${difference}.`,
+    countingLeft: "Считаем операции без категории…",
+    leftToFile: (account, count) => `Операции без категории на счёте «${account}»: ${count}`,
+    leftToFileWhy:
+      "Это по всему счёту, а не только по этой выписке. Если отложить, число останется рядом со счётом.",
+    fileNow: "Распределить сейчас",
+    fileLater: "Позже",
     discard: "Удалить черновик",
     discardTitle: "Удалить черновик?",
     discardWarning: (account) =>
@@ -366,6 +377,7 @@ export const ru: Messages = {
   },
 
   transactionCategory: {
+    notAsked: "—",
     of: (merchant) => (merchant === null ? "Категория" : `Категория операции ${merchant}`),
     notSaved: (merchant) =>
       `Категория не сохранена${merchant === null ? "" : ` для операции «${merchant}»`}`,
@@ -406,6 +418,7 @@ export const ru: Messages = {
     category: "Категория",
     categoryMissing: "Выберите категорию",
     day: "День",
+    dayIncomplete: "Введите дату целиком или очистите поле",
     dayHint: "День перевода, если не изменить.",
     merchant: "Магазин (необязательно)",
     description: "Что куплено (необязательно)",

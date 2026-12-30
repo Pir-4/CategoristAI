@@ -13,7 +13,7 @@ from sqlalchemy import Select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import CATEGORISABLE_TYPES, BankState, elapsed_ms
-from app.models import Transaction, UploadBatch, User
+from app.models import Account, Transaction, UploadBatch, User
 from app.services import reimbursement_service
 from app.services.balance_service import IS_CONFIRMED
 from app.services.ownership import owned_accounts, owned_transactions
@@ -30,8 +30,10 @@ async def left_to_file(
     A fileable type (`CATEGORISABLE_TYPES`) in the confirmed history, no
     Category, and not a transfer of a settled Reimbursement: one that is not
     settled still has money to account for. A Draft's rows may yet be thrown
-    away with it. A REVERTED Transaction never moved money (GLOSSARY: Bank
-    State), so it is no to-do work, though it can still be filed by hand.
+    away with it. What was made before its Account's Filing Start is not asked
+    about: by the Purchase Day, since the bank may book it days later. A
+    REVERTED Transaction never moved money (GLOSSARY: Bank State), so it is no
+    to-do work. Both can still be filed by hand.
 
     It is read from those facts, not from the Status column that mirrors
     them: a write path that forgot to restatus would otherwise hide a
@@ -46,6 +48,11 @@ async def left_to_file(
             Transaction.bank_state != BankState.REVERTED,
             Transaction.category_id.is_(None),
             IS_CONFIRMED,
+            # The day itself is in: compared with a moment, it is its midnight.
+            or_(
+                Account.filing_start.is_(None),
+                Transaction.start_date >= Account.filing_start,
+            ),
         )
     )
     settled = await reimbursement_service.settled_ids(session, user)

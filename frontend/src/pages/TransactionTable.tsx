@@ -19,15 +19,21 @@ type BatchRow = Schemas["BatchTransactionResponse"];
 /**
  * The rows of one statement are read against it: each says where in its file it
  * is, and the day the bank booked it. An Account's history shows when each
- * payment was made, its Purchase Day, and the User's Category and Note for it.
+ * payment was made, its Purchase Day, and the User's Category and Note for it;
+ * `filingStart` is the Account's own.
  */
 type TransactionTableProps = { currency: Schemas["Currency"] } & (
-  | { rows: BatchRow[]; statement: true }
-  | { rows: Transaction[]; statement?: false }
+  | { rows: BatchRow[]; statement: true; filingStart?: undefined }
+  | { rows: Transaction[]; statement?: false; filingStart: string | null }
 );
 
 /** Transactions of one Account, in the order given, a page at a time. */
-export function TransactionTable({ rows, currency, statement = false }: TransactionTableProps) {
+export function TransactionTable({
+  rows,
+  currency,
+  statement = false,
+  filingStart = null,
+}: TransactionTableProps) {
   const { transactionTable: text, split: splitText } = useMessages();
   const { breakpoints } = useMantineTheme();
   // One picker in a row, wherever it stands: hidden twins would double them.
@@ -76,6 +82,7 @@ export function TransactionTable({ rows, currency, statement = false }: Transact
                 const picker = !statement && canBeFiled(row) && (
                   <TransactionCategory
                     transaction={row}
+                    filingStart={filingStart}
                     // Below 16px an iPhone zooms the page into the field.
                     size={wide ? "xs" : "md"}
                     ref={(input) => {
@@ -106,6 +113,7 @@ export function TransactionTable({ rows, currency, statement = false }: Transact
                     <TransactionSplit
                       transaction={row}
                       currency={currency}
+                      filingStart={filingStart}
                       onOpen={(button) => {
                         splitButton.current = button;
                         split.open(row);

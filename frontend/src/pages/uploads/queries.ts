@@ -3,6 +3,7 @@ import { api, type Schemas, unwrap } from "../../api";
 import { ACCOUNTS, BATCHES, forgetConfirmed, TRANSFER_NAMES } from "../accounts/queries";
 
 export type Batch = Schemas["BatchResponse"];
+export type Reconciliation = Schemas["ReconciliationResponse"];
 
 const batchKey = (id: string) => [...BATCHES, id];
 

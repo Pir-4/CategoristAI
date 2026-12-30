@@ -719,6 +719,11 @@ export interface components {
             clear_categories: boolean;
             /** @description What this account is held in. Accounts in different currencies are never totalled together. */
             currency: components["schemas"]["Currency"];
+            /**
+             * Filing start
+             * @description The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning.
+             */
+            filing_start?: string | null;
             institution: components["schemas"]["Institution"];
             /**
              * Account name
@@ -752,6 +757,11 @@ export interface components {
              */
             draft_batch_id?: string | null;
             /**
+             * Filing Start
+             * @description The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning.
+             */
+            filing_start: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -764,7 +774,11 @@ export interface components {
             /** Product */
             product: string;
         };
-        /** AccountUpdate */
+        /**
+         * AccountUpdate
+         * @description A partial update: a field left out stays as it is. An explicit `null`
+         *     clears `filing_start`; on any other field it changes nothing.
+         */
         AccountUpdate: {
             /**
              * Aliases
@@ -782,6 +796,11 @@ export interface components {
              * @default false
              */
             clear_categories: boolean;
+            /**
+             * Filing start
+             * @description The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning. null clears it. Left out, it stays as it is.
+             */
+            filing_start?: string | null;
             /**
              * Is Active
              * @description false closes the account: it takes no uploads, keeps its history, and is still recognised as the other end of a transfer. Refused while a draft is open. true reopens it.

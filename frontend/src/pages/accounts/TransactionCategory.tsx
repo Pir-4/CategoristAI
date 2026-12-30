@@ -32,8 +32,19 @@ export function canBeSplit(transaction: Transaction): boolean {
   );
 }
 
+/**
+ * Whether it was made before its Account is filed from. Which ones are left to
+ * file is the backend's rule. This only keeps an old row, which can still be
+ * filed, from looking like one that misses something.
+ */
+export function isBeforeFiling(transaction: Transaction, filingStart: string | null): boolean {
+  return filingStart !== null && transaction.start_date < filingStart;
+}
+
 interface TransactionCategoryProps {
   transaction: Transaction;
+  /** The day its Account is filed from (GLOSSARY: Filing Start), if it has one. */
+  filingStart: string | null;
   size: "xs" | "md";
   ref: Ref<HTMLInputElement>;
   /** A Category was chosen, and the User is done with this row. */
@@ -43,6 +54,7 @@ interface TransactionCategoryProps {
 /** The Category of a Transaction in its row: a choice is saved at once. */
 export function TransactionCategory({
   transaction,
+  filingStart,
   size,
   ref,
   onChosen,
@@ -72,6 +84,7 @@ export function TransactionCategory({
       ref={ref}
       size={size}
       label={text.of(transaction.merchant)}
+      {...(isBeforeFiling(transaction, filingStart) && { placeholder: text.notAsked })}
       value={shown}
       onChange={(id) => {
         if (id !== shown) {

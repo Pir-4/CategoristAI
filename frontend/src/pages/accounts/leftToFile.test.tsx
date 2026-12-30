@@ -16,6 +16,7 @@ const ACCOUNT: Schemas["AccountResponse"] = {
   currency: "GBP",
   aliases: [],
   is_active: true,
+  filing_start: null,
   draft_batch_id: null,
 };
 const SAVINGS = { ...ACCOUNT, id: "a2", name: "Rainy day" };
@@ -238,6 +239,52 @@ it("counts again when the Aliases of an Account change", async () => {
   await waitFor(() =>
     expect(screen.queryByRole("link", { name: /Without a category/ })).toBeNull(),
   );
+});
+
+it("sets the day an Account is filed from, and takes it away again", async () => {
+  // Given an Account filed from its beginning.
+  let account = ACCOUNT;
+  const { user, backend } = await start("/accounts", {
+    "GET /accounts": () => [account],
+    "GET /accounts/aliases/names": () => [],
+    "PATCH /accounts/{account_id}": ({ body }) => {
+      const { filing_start = account.filing_start, name } = body;
+      account = { ...account, filing_start, name: name ?? account.name };
+      return account;
+    },
+  });
+  /** Opens the form, changes it and saves; returns what reached the backend. */
+  async function edit(change: (panel: HTMLElement) => Promise<void>) {
+    await user.click(await screen.findByRole("button", { name: /^Actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const panel = await screen.findByRole("dialog", { name: "Edit account" });
+    await change(panel);
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    return backend.sent("PATCH /accounts/{account_id}").at(-1)?.body;
+  }
+
+  const dayIn = (panel: HTMLElement) =>
+    within(panel).getByLabelText<HTMLInputElement>("File transactions from");
+
+  // When the User sets the day, then it is sent.
+  const set = await edit((panel) => user.type(dayIn(panel), "2027-01-01"));
+  expect(set).toMatchObject({ filing_start: "2027-01-01" });
+
+  // When they only rename the Account, then the form shows the day and does
+  // not send it: it may have been moved in another tab since.
+  const renamed = await edit(async (panel) => {
+    expect(dayIn(panel).value).toBe("2027-01-01");
+    await user.type(within(panel).getByLabelText(/^Name/), "!");
+  });
+  expect(renamed).toMatchObject({ name: "Everyday!" });
+  expect(renamed).not.toHaveProperty("filing_start");
+
+  // When they clear it, then that is said, not left out.
+  const cleared = await edit((panel) =>
+    user.click(within(panel).getByRole("button", { name: "Clear the date" })),
+  );
+  expect(cleared).toMatchObject({ filing_start: null });
 });
 
 it("shows the Accounts when what is left to file cannot be counted, and says so", async () => {

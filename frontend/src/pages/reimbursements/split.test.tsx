@@ -16,6 +16,7 @@ const ACCOUNT: Schemas["AccountResponse"] = {
   product: "Current",
   currency: "GBP",
   aliases: [],
+  filing_start: null,
   is_active: true,
   draft_batch_id: null,
 };
@@ -305,4 +306,20 @@ it("offers to split only money sent to someone", async () => {
 
   const offers = await screen.findAllByRole("button", { name: /^Split/ });
   expect(offers.map((each) => each.getAttribute("aria-label"))).toEqual(["Split Sam Example"]);
+});
+
+it("does not ask about a split transfer from before the Filing Start", async () => {
+  // Given an Account filed from the day after a transfer split in part.
+  const split = splitInto([PURCHASE], "40.00");
+  const { user } = await openLeftToFile(() => split, {
+    "GET /accounts": () => [{ ...ACCOUNT, filing_start: "2026-11-30" }],
+    "GET /accounts/left-to-file": () => [{ account_id: "a1", count: 0 }],
+    "GET /transactions": () => [],
+    "GET /accounts/{account_id}/transactions": () => split.transfers,
+  });
+
+  // Then its row in the whole history says that it is split, and asks for nothing.
+  await user.click(await screen.findByRole("radio", { name: "All" }));
+  expect(await screen.findByText("Split in part")).toBeDefined();
+  expect(screen.queryByText(/left to account for/)).toBeNull();
 });

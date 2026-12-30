@@ -117,6 +117,11 @@ export const en = {
     productHint: "What the bank calls this kind of account.",
     productMissing: "Pick a product",
     currencyMissing: "Pick a currency",
+    filingStart: "File transactions from",
+    filingStartHint:
+      "Transactions you made before this day stay in the history, but do not count as left without a category. Leave it empty to file from the very beginning. You can change it at any time.",
+    filingStartIncomplete: "Enter the whole date, or clear it",
+    filingStartClear: "Clear the date",
     aliases: "Aliases",
     aliasesHint:
       "How statements of your other accounts name this one. A transfer that mentions an alias counts as between your accounts, not as spending. Press Enter after each. Optional.",
@@ -332,6 +337,13 @@ export const en = {
     confirmedBalance: (account: string, figure: string) => `“${account}” now holds ${figure}.`,
     differenceRecorded: (difference: string) =>
       `The difference with your banking app is recorded: ${difference}.`,
+    countingLeft: "Counting the transactions without a category…",
+    leftToFile: (account: string, count: string) =>
+      `Transactions without a category in “${account}”: ${count}`,
+    leftToFileWhy:
+      "This counts the whole account, not only this statement. If you leave it for later, the number stays beside the account.",
+    fileNow: "File now",
+    fileLater: "Later",
     discard: "Discard draft",
     discardTitle: "Discard draft?",
     discardWarning: (account: string) =>
@@ -380,6 +392,8 @@ export const en = {
   },
 
   transactionCategory: {
+    /** In place of the invitation to choose, on a row from before the Filing Start. */
+    notAsked: "—",
     /** For a screen reader: which row the picker is in. */
     of: (merchant: string | null) => (merchant === null ? "Category" : `Category of ${merchant}`),
     notSaved: (merchant: string | null) =>
@@ -411,7 +425,7 @@ export const en = {
       merchant === null ? "Purchases" : `Purchases of ${merchant}`,
     done: "Split",
     left: (left: string) => `Split, ${left} left to account for`,
-    /** What is left could not be read. */
+    /** One from before the Filing Start, or what is left could not be read. */
     inPart: "Split in part",
     title: "Split a transfer",
     why: "List what this transfer paid for. Each purchase counts in its own category.",
@@ -424,6 +438,7 @@ export const en = {
     category: "Category",
     categoryMissing: "Choose a category",
     day: "Day",
+    dayIncomplete: "Enter the whole date, or clear it",
     dayHint: "The day of the transfer, unless you change it.",
     merchant: "Shop (optional)",
     description: "What was bought (optional)",

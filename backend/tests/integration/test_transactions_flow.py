@@ -7,7 +7,9 @@ in conftest): no endpoint creates either for a user other than the caller, and
 are pinned by their `code`, never by status alone.
 """
 
+from datetime import date
 from decimal import Decimal
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
@@ -405,6 +407,18 @@ async def test_listing_transactions_returns_only_the_callers_own(
     assert str(theirs.id) not in listed
 
 
+async def _file_from(
+    client: AsyncClient, user: RegisteredUser, account_id: UUID, day: date
+) -> None:
+    """Set the Filing Start of one of the user's Accounts."""
+    response = await client.patch(
+        f"/accounts/{account_id}",
+        json={"filing_start": day.isoformat()},
+        headers=user.headers,
+    )
+    assert response.status_code == 200, response.text
+
+
 async def _left_to_file(
     client: AsyncClient, user: RegisteredUser
 ) -> dict[str, int]:
@@ -432,8 +446,9 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
 ):
     """`?status=uncategorized` lists what is left to file, one Transaction
     at a time: a fileable type that moved money, confirmed, no Category, not
-    in a settled Reimbursement. The number shown beside the Account is the
-    length of that list, whatever the case.
+    in a settled Reimbursement, made on or after the Account's Filing Start.
+    The number shown beside the Account is the length of that list, whatever
+    the case.
 
     Each case asks for the queue of the one Account its Transaction is on,
     as the owner files one Account at a time; a listed row names the
@@ -447,7 +462,13 @@ async def test_the_uncategorised_queue_holds_only_what_still_needs_filing(
         amount=Decimal("-100.00") if case.setup in GROUPED else SEED_AMOUNT,
         bank_state=case.bank_state,
         batch_status=case.batch_status,
+        start_date=case.start_date,
+        completed_date=case.completed_date,
     )
+    if case.filing_start is not None:
+        await _file_from(
+            client, user, transaction.account_id, case.filing_start
+        )
     reimbursement_id = None
     if case.setup == "filed":
         category = await category_factory(user.user_id)
@@ -513,17 +534,16 @@ async def test_each_account_of_mine_has_its_own_number_left_to_file(
 ):
     """The numbers lead the owner to where work is waiting: each Account has
     its own, one with nothing left says zero, and another User's Accounts are
-    not there at all.
+    not there at all. A Filing Start is its Account's alone.
     """
-    # Given two Transactions to file on one Account of mine, none on another,
-    # and one on another User's.
+    # Given two Transactions to file on one Account of mine, one just as old
+    # but before the Filing Start on another, and one on another User's.
     user: RegisteredUser = await register_user()
     other: RegisteredUser = await register_user()
     waiting = await transaction_factory(user.user_id)
     await transaction_factory(user.user_id, account_id=waiting.account_id)
-    done = await transaction_factory(
-        user.user_id, transaction_type=TransactionType.INTEREST
-    )
+    done = await transaction_factory(user.user_id)
+    await _file_from(client, user, done.account_id, date(2027, 1, 1))
     await transaction_factory(other.user_id)
 
     # When I ask what is left to file, then it is told Account by Account.

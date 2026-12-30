@@ -36,6 +36,19 @@
             "$ref": "#/components/schemas/Currency",
             "description": "What this account is held in. Accounts in different currencies are never totalled together."
           },
+          "filing_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning.",
+            "title": "Filing start"
+          },
           "institution": {
             "$ref": "#/components/schemas/Institution"
           },
@@ -117,6 +130,19 @@
             "description": "The account's open draft, to be confirmed or discarded before the next upload. Absent when it has none.",
             "title": "Draft Batch Id"
           },
+          "filing_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning.",
+            "title": "Filing Start"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -145,13 +171,15 @@
           "aliases",
           "currency",
           "product",
-          "is_active"
+          "is_active",
+          "filing_start"
         ],
         "title": "AccountResponse",
         "type": "object"
       },
       "AccountUpdate": {
         "additionalProperties": false,
+        "description": "A partial update: a field left out stays as it is. An explicit `null`\nclears `filing_start`; on any other field it changes nothing.",
         "properties": {
           "aliases": {
             "anyOf": [
@@ -187,6 +215,19 @@
             "description": "Agree to clear the categories of the transfers these aliases make internal. Removing the aliases later does not bring them back.",
             "title": "Clear Categories",
             "type": "boolean"
+          },
+          "filing_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning. null clears it. Left out, it stays as it is.",
+            "title": "Filing start"
           },
           "is_active": {
             "anyOf": [
