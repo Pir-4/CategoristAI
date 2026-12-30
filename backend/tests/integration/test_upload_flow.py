@@ -14,13 +14,14 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import BatchStatus, SkipReason, settings
+from app.core import BatchStatus, ErrorCode, SkipReason, settings
 from tests.test_data.golden import GoldenFile, golden_file
 from tests.test_data.revolut_cases import (
     ACCOUNT_CASES,
     ACCOUNT_HEADER,
     UNKNOWN_HEADER,
     UNKNOWN_ROWS,
+    account_row,
     cases_to_csv,
     counts,
     to_csv_bytes,
@@ -198,6 +199,67 @@ async def test_a_batch_lists_its_own_rows_the_newest_first(
     ]
 
 
+async def test_a_batch_lists_the_transactions_its_file_repeats(
+    auth_client: AsyncClient, account_factory, register_user
+):
+    """The owner checks that what the app calls already known really is the
+    same payment: so it is shown as they left it, and found by its row in the
+    file that repeats it, not in the one that first brought it."""
+
+    def row(day: str, shop: str) -> dict[str, str]:
+        at = f"2026-02-{day} 10:00:00"
+        return account_row(
+            started=at, completed=at, description=shop, amount="-1.00"
+        )
+
+    first, second, third, fourth = (
+        row("01", "First"),
+        row("02", "Second"),
+        row("03", "Third"),
+        row("04", "Fourth"),
+    )
+    # 1. Given a confirmed statement, with a Note on one of its rows since.
+    account_id = (await account_factory())["id"]
+    url = f"/uploads?account_id={account_id}"
+    earlier = await auth_client.post(
+        url,
+        files=_upload_file(
+            to_csv_bytes(ACCOUNT_HEADER, [first, second, third])
+        ),
+    )
+    assert earlier.status_code == 200, earlier.text
+    await _confirm(auth_client, earlier.json()["batch_id"])
+    ids = {t["merchant"]: t["id"] for t in earlier.json()["transactions"]}
+    noted = await auth_client.patch(
+        f"/transactions/{ids['Third']}", json={"note": "Lunch"}
+    )
+    assert noted.status_code == 200, noted.text
+
+    # 2. When the next one repeats two of them and brings a new one.
+    draft = await auth_client.post(
+        url,
+        files=_upload_file(
+            to_csv_bytes(ACCOUNT_HEADER, [second, third, fourth])
+        ),
+    )
+    assert draft.status_code == 200, draft.text
+    known_url = f"/uploads/{draft.json()['batch_id']}/known-transactions"
+    known = await auth_client.get(known_url)
+
+    # 3. Then those two are listed, the newest first, and not the new one.
+    assert known.status_code == 200, known.text
+    assert [(t["id"], t["note"], t["row_number"]) for t in known.json()] == [
+        (ids["Third"], "Lunch", 2),
+        (ids["Second"], None, 1),
+    ]
+
+    # 4. To their owner only.
+    stranger = await register_user()
+    refused = await auth_client.get(known_url, headers=stranger.headers)
+    assert refused.status_code == 404
+    assert refused.json()["code"] == ErrorCode.BATCH_NOT_FOUND
+
+
 async def test_a_batch_from_before_reports_were_kept_still_reads(
     client: AsyncClient,
     session: AsyncSession,
@@ -223,6 +285,7 @@ async def test_a_batch_from_before_reports_were_kept_still_reads(
     url = f"/uploads/{later.batch_id}"
     batch = await client.get(url, headers=owner.headers)
     rows = await client.get(f"{url}/transactions", headers=owner.headers)
+    known = await client.get(f"{url}/known-transactions", headers=owner.headers)
 
     # Then it has no report, and its rows are in order, without a number.
     assert batch.status_code == 200, batch.text
@@ -232,6 +295,8 @@ async def test_a_batch_from_before_reports_were_kept_still_reads(
         (str(later.id), None),
         (str(sooner.id), None),
     ]
+    assert known.status_code == 200, known.text
+    assert known.json() == []
 
 
 async def test_identical_rows_are_all_kept_and_stay_idempotent(

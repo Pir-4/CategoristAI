@@ -34,6 +34,7 @@ PAID = {
     "amount": "-20.00",
 }
 BOOKED_AT = "2026-02-04 06:00:00"
+NOTE = "Lunch in town"
 
 PENDING = to_csv_bytes(
     ACCOUNT_HEADER,
@@ -127,7 +128,8 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     """Regression: the later row was a duplicate and nothing more, so the
     payment stayed pending for good. Booked, it kept the Booked Balance off;
     cancelled, it kept the Available one short of money that never left."""
-    # 1. Given a confirmed statement with a pending payment, already filed.
+    # 1. Given a confirmed statement with a pending payment, already filed
+    # and with a Note.
     account_id = (await account_factory())["id"]
     first = await _upload(auth_client, account_id, PENDING)
     await _confirm(auth_client, first["batch_id"])
@@ -138,7 +140,7 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     pending = await _payment(auth_client, account_id)
     filed = await auth_client.patch(
         f"/transactions/{pending['id']}",
-        json={"category_id": category.json()["id"]},
+        json={"category_id": category.json()["id"], "note": NOTE},
     )
     assert filed.status_code == 200, filed.text
 
@@ -170,8 +172,8 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     )
     assert await _payment(auth_client, account_id) == filed.json()
 
-    # 6. Confirmed, it is the same Transaction, still filed, and the Batch
-    # tells the same of it.
+    # 6. Confirmed, it is the same Transaction, still filed and with its
+    # Note, and the Batch tells the same of it.
     await _confirm(auth_client, draft["batch_id"])
     assert await _balance(auth_client, account_id) == (worth, worth)
     payment = await _payment(auth_client, account_id)
@@ -179,14 +181,16 @@ async def test_a_later_statement_says_what_became_of_a_pending_payment(
     [(_, state, _)] = [row for row in listed if row[2]]
     assert payment["bank_state"] == state
     assert payment["category_id"] == category.json()["id"]
+    assert payment["note"] == NOTE
     assert (await auth_client.get(rows_url)).json() == rows
 
-    # 7. And an older file uploaded late does not make it pending again.
+    # 7. And an older file uploaded late changes nothing of it.
     late = await _upload(auth_client, account_id, PENDING)
     assert late["counters"]["updated"] == 0
     assert late["counters"]["duplicates"] == 2
     await _confirm(auth_client, late["batch_id"])
     assert await _balance(auth_client, account_id) == (worth, worth)
+    assert await _payment(auth_client, account_id) == payment
 
 
 async def test_a_discarded_draft_leaves_a_pending_payment_as_it_was(
@@ -212,3 +216,149 @@ async def test_a_discarded_draft_leaves_a_pending_payment_as_it_was(
     # ...until the statement is uploaded again.
     again = await _upload(auth_client, account_id, SETTLED)
     assert again["counters"]["updated"] == 1
+
+
+@pytest.mark.parametrize(
+    ("final", "booked", "available"),
+    [
+        pytest.param(
+            {"completed": BOOKED_AT, "state": "COMPLETED", "balance": "80.00"},
+            Decimal("80.00"),
+            Decimal("80.00"),
+            id="booked",
+        ),
+        pytest.param(
+            {"completed": "", "state": "REVERTED", "balance": ""},
+            Decimal("100.00"),
+            Decimal("100.00"),
+            id="cancelled",
+        ),
+        pytest.param(
+            {"completed": "", "state": "PENDING", "balance": ""},
+            Decimal("100.00"),
+            Decimal("80.00"),
+            id="still_pending",
+        ),
+    ],
+)
+async def test_a_payment_renamed_by_the_bank_is_still_the_same_one(
+    auth_client: AsyncClient,
+    account_factory,
+    final: dict[str, str],
+    booked: Decimal,
+    available: Decimal,
+):
+    """Regression: a card terminal's own label gave way to the shop's name
+    once the payment was booked. Taken for another payment, it was counted
+    twice, and the Available Balance stayed short of its amount for good."""
+    # 1. Given a confirmed statement with a pending payment, with a Note.
+    account_id = (await account_factory())["id"]
+    first = await _upload(auth_client, account_id, PENDING)
+    await _confirm(auth_client, first["batch_id"])
+    pending = await _payment(auth_client, account_id)
+    noted = await auth_client.patch(
+        f"/transactions/{pending['id']}", json={"note": NOTE}
+    )
+    assert noted.status_code == 200, noted.text
+
+    # 2. When a later one has it under another name, and is uploaded twice.
+    renamed = to_csv_bytes(
+        ACCOUNT_HEADER,
+        [TOPUP, account_row(**{**PAID, "description": "Renamed"}, **final)],
+    )
+    for _ in range(2):
+        draft = await _upload(auth_client, account_id, renamed)
+        assert draft["counters"]["saved"] == 0
+        assert Decimal(draft["balance"]["available"]) == available
+        await _confirm(auth_client, draft["batch_id"])
+        # Still told after confirming: the Transaction has only the new name.
+        rows = await auth_client.get(
+            f"/uploads/{draft['batch_id']}/transactions"
+        )
+        assert [r["pending_merchant"] for r in rows.json()] == [SHOP] * draft[
+            "counters"
+        ]["updated"]
+
+    # 3. And the first file once more: its name for the payment is the old one.
+    late = await _upload(auth_client, account_id, PENDING)
+    assert late["counters"]["duplicates"] == 2
+    await _confirm(auth_client, late["batch_id"])
+
+    # 4. Then it is one payment, with its Note, counted once.
+    listed = await auth_client.get(f"/transactions?account_id={account_id}")
+    [payment] = [t for t in listed.json() if t["amount"] == pending["amount"]]
+    assert (payment["id"], payment["note"]) == (pending["id"], NOTE)
+    assert await _balance(auth_client, account_id) == (booked, available)
+
+
+def _paid(name: str, **state: str) -> dict[str, str]:
+    """A payment of the same amount in the same second, under this name."""
+    return account_row(**{**PAID, "description": name}, **state)
+
+
+SETTLED_STATE = {"completed": BOOKED_AT, "state": "COMPLETED"}
+PENDING_STATE = {"completed": "", "state": "PENDING", "balance": ""}
+
+
+async def test_payments_the_bank_tells_apart_stay_two(
+    auth_client: AsyncClient, account_factory
+):
+    """The same amount in the same second is one payment under two names only
+    where one of the two is still pending: a statement that lists both, or a
+    settled one beside another settled one, means two."""
+    # 1. Given a pending payment and a settled one, both confirmed.
+    account_id = (await account_factory())["id"]
+    pending = _paid(SHOP, **PENDING_STATE)
+    one = _paid("One", **SETTLED_STATE, balance="80.00")
+    first = await _upload(
+        auth_client,
+        account_id,
+        to_csv_bytes(ACCOUNT_HEADER, [TOPUP, pending, one]),
+    )
+    assert first["counters"]["saved"] == 3
+    await _confirm(auth_client, first["batch_id"])
+
+    # 2. When a later statement has the pending one and a third in that
+    # second, but begins after the settled one.
+    two = _paid("Two", **SETTLED_STATE, balance="60.00")
+    later = await _upload(
+        auth_client, account_id, to_csv_bytes(ACCOUNT_HEADER, [pending, two])
+    )
+
+    # 3. Then the third is a payment of its own.
+    assert later["counters"]["duplicates"] == 1
+    assert later["counters"]["saved"] == 1
+
+
+async def test_each_of_several_renamed_payments_is_found(
+    auth_client: AsyncClient, account_factory
+):
+    """Two tickets bought in one second are two payments, also once the bank
+    calls them by the name of a third that was booked before them."""
+    # 1. Given two pending payments that look the same, and a booked one.
+    account_id = (await account_factory())["id"]
+    pending = _paid(SHOP, **PENDING_STATE)
+    booked = [
+        _paid("Renamed", **SETTLED_STATE, balance=balance)
+        for balance in ("80.00", "60.00", "40.00")
+    ]
+    first = await _upload(
+        auth_client,
+        account_id,
+        to_csv_bytes(ACCOUNT_HEADER, [TOPUP, booked[0], pending, pending]),
+    )
+    await _confirm(auth_client, first["batch_id"])
+
+    # 2. When a later statement has all three under one name.
+    later = await _upload(
+        auth_client, account_id, to_csv_bytes(ACCOUNT_HEADER, [TOPUP, *booked])
+    )
+    await _confirm(auth_client, later["batch_id"])
+
+    # 3. Then each of the two was found, and none is counted twice.
+    assert later["counters"]["updated"] == 2
+    assert later["counters"]["saved"] == 0
+    assert await _balance(auth_client, account_id) == (
+        Decimal("40.00"),
+        Decimal("40.00"),
+    )

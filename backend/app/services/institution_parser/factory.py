@@ -59,6 +59,12 @@ def products_for(institution: Institution) -> frozenset[str]:
     return frozenset(product.name for product in _spec(institution).products)
 
 
+def product_rank(institution: Institution, product: str) -> int:
+    """The place of a Product in its bank's own list, the main one first."""
+    names = [each.name for each in _spec(institution).products]
+    return names.index(product)
+
+
 def _format(
     institution: Institution, header: list[str]
 ) -> type[StatementFormat] | None:

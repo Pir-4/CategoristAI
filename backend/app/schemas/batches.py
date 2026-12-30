@@ -2,9 +2,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core import BatchStatus
+from app.core import BatchStatus, MissingPaymentAnswer
 
 from .balances import StatedBalance
 from .transactions import TransactionResponse
@@ -176,9 +176,16 @@ class BatchTransactionResponse(TransactionResponse):
     was_pending: bool = Field(
         default=False,
         description=(
-            "The account already held this payment as pending: the batch "
+            "The account already held this payment, not booked: the batch "
             "does not add it but says what became of it. In a draft the row "
             "is shown as confirming will leave it."
+        ),
+    )
+    pending_merchant: str | None = Field(
+        default=None,
+        description=(
+            "The name the payment had while it was pending, when the bank "
+            "has changed it since."
         ),
     )
 
@@ -186,7 +193,51 @@ class BatchTransactionResponse(TransactionResponse):
     def of(cls, row) -> BatchTransactionResponse:
         """Build from a `BatchRow`."""
         response = cls.model_validate(row.transaction)
-        return response.model_copy(update={"was_pending": row.was_pending})
+        return response.model_copy(
+            update={
+                "row_number": row.row_number,
+                "was_pending": row.was_pending,
+                "pending_merchant": row.pending_merchant,
+            }
+        )
+
+
+class MissingPaymentResponse(BaseModel):
+    """A pending payment the statement covers and does not have, and what the
+    owner says became of it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    transaction: TransactionResponse
+    answer: MissingPaymentAnswer
+    same_as_id: UUID | None
+    candidates: list[TransactionResponse] = Field(
+        description="The Transactions it may be, the likeliest first."
+    )
+
+
+class AnswerMissingPayment(BaseModel):
+    """What became of a missing payment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    answer: MissingPaymentAnswer
+    same_as_id: UUID | None = Field(
+        default=None,
+        description=(
+            "One of the payment's `candidates`: the Transaction it is. Goes "
+            "with the answer `same_payment`, and with no other."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _names_the_same_payment(self) -> AnswerMissingPayment:
+        is_same = self.answer is MissingPaymentAnswer.SAME_PAYMENT
+        if is_same != (self.same_as_id is not None):
+            raise ValueError(
+                "same_as_id goes with same_payment, and only with it"
+            )
+        return self
 
 
 class UploadResult(UploadReport):

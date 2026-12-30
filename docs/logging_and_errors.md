@@ -47,7 +47,7 @@ csv.format.detected    batch.read             balance.computed
 batch.confirm.started  batch.confirmed        balance.total.computed
 batch.discard.started  batch.discarded        reconciliations.listed
 balances.listed        aliases.previewed      aliases.applied
-aliases.names.listed
+aliases.names.listed   filing.left.counted
 ```
 
 Group by prefix so `grep "csv.row."` gives you the per-row story and
@@ -180,14 +180,21 @@ logged by `row_number`, `line_number` and the reason, never by its content
 (`row.data`, `merchant`, `description`). The content is in the upload's report,
 which only its owner reads.
 
+A Note is what the owner wrote for themselves: that it was changed is logged
+(`fields`), its text never. So are the `merchant` and `description` of a
+Reimbursed Purchase.
+
 ### The rejected value in a 422
 
 Pydantic puts the value it refused in the error's `input` - or the whole body,
 when it is another field that failed - and the handler logs those errors. So a
-request field whose value must stay out of the log, a credential or `aliases`,
-is listed in `SENSITIVE_FIELDS` (`backend/app/api/errors.py`): its value is
-replaced wherever it sits, in the log and in the response. The field (`loc`)
-and the rule it broke stay, and they are what a form shows its error by.
+request field whose value must stay out of the log, a credential, `aliases`, a
+`note`, a `merchant` or a `description`, is listed in `SENSITIVE_FIELDS` (`backend/app/api/errors.py`): its
+value is replaced wherever it sits, in the log and in the response. The field (`loc`)
+and the rule it broke stay, and they are what a form shows its error by. A body
+that is not an object has no fields to go by, so it is replaced whole. A value
+under a name the request does not have is replaced too: `noet` may be a misspelt
+`note`. For that every request schema forbids extra fields.
 
 ### Auth logs may be specific; auth responses may not
 

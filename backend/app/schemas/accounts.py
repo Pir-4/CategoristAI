@@ -15,12 +15,15 @@ from pydantic import (
 from app.core import Currency, Institution
 
 from .balances import StatedBalance
+from .partial_update import PartialUpdate
+from .text import Storable
 
 # The owner's own label. Bounded by the column, String(30), after stripping,
 # on both write paths: a name of spaces alone is refused, not stored.
 AccountName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=30),
+    Storable,
     Field(
         title="Account name",
         description=(
@@ -34,7 +37,9 @@ AccountName = Annotated[
 # three characters: the match is a substring test, so a blank alias would be
 # found in every description, and one letter in almost every one.
 Alias = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=3, max_length=100),
+    Storable,
 ]
 _ALIAS = TypeAdapter(Alias)
 
@@ -65,6 +70,13 @@ ALIASES_DESCRIPTION = (
     "saved. Refused if one that would become internal belongs to a "
     "reimbursement, or has a category and `clear_categories` is not sent. Two "
     "accounts may share an alias."
+)
+
+
+FILING_START_DESCRIPTION = (
+    "The day you file transactions under categories from. Those made earlier, "
+    "whenever the bank booked them, stay in the history and are not counted "
+    "as left to file. Without one the account is filed from its beginning."
 )
 
 
@@ -132,6 +144,11 @@ class AccountCreate(AliasAgreement):
         title="Opening balance date",
         description="The date the opening balance applies from.",
     )
+    filing_start: date | None = Field(
+        default=None,
+        title="Filing start",
+        description=FILING_START_DESCRIPTION,
+    )
 
 
 class AccountResponse(BaseModel):
@@ -142,6 +159,7 @@ class AccountResponse(BaseModel):
     currency: Currency
     product: str
     is_active: bool
+    filing_start: date | None = Field(description=FILING_START_DESCRIPTION)
     draft_batch_id: UUID | None = Field(
         default=None,
         description=(
@@ -163,11 +181,23 @@ class AccountResponse(BaseModel):
             currency=account.currency,
             product=account.product,
             is_active=account.is_active,
+            filing_start=account.filing_start,
             draft_batch_id=view.draft_batch_id,
         )
 
 
-class AccountUpdate(AliasAgreement):
+class LeftToFileResponse(BaseModel):
+    """How many of an account's transactions still need a category. Not a
+    field of the account, so that filing one reads only the numbers again."""
+
+    account_id: UUID
+    count: int
+
+
+class AccountUpdate(AliasAgreement, PartialUpdate):
+    """A partial update: a field left out stays as it is. An explicit `null`
+    clears `filing_start`; on any other field it changes nothing."""
+
     model_config = ConfigDict(extra="forbid")
 
     name: AccountName | None = None
@@ -183,8 +213,18 @@ class AccountUpdate(AliasAgreement):
             "transfer. Refused while a draft is open. true reopens it."
         ),
     )
+    filing_start: date | None = Field(
+        default=None,
+        title="Filing start",
+        description=(
+            f"{FILING_START_DESCRIPTION} null clears it. Left out, it stays "
+            "as it is."
+        ),
+    )
     # institution, currency and product are not editable: they are what
     # already-imported rows were read, filtered and chained against, so
     # changing one would make the account's existing history mean something
     # different. The product is also validated against its institution only
     # once, at creation.
+
+    clearable = frozenset({"filing_start"})

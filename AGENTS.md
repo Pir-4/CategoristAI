@@ -104,11 +104,11 @@ Before saying a change is done, run `make lint` and `make test` (or `make check`
 ## 6. Project Roadmap (Phases)
 - **Phase 1: Local Foundation:** Core config, SQLAlchemy models, Migrations (Alembic).
 - **Phase 2: Ingestion & Categories:** CSV parsing, deduplication, balances and reconciliation; manual categorisation (Category CRUD, single and bulk assignment). Splitting one transaction across several Categories is answered by ADR-0005: a Reimbursement, not a split (`docs/adr/`, local).
-- **Phase 3: Web UI:** Login, balances, manual categorisation, per-currency spending statistics by Category.
+- **Phase 3: Web UI:** Login, balances, manual categorisation, Category Groups (one level of headings over Categories; there is no deeper hierarchy), per-currency spending statistics by Category.
 - **Phase 4: Deploy to Raspberry Pi:** Infrastructure setup, Tailscale, Docker Compose, e2e smoke test. Day-to-day use starts here.
 - **Phase 5: AI Categorisation:** Pydantic AI Agent + Search Tools, rolled out gradually onto the running deployment.
 - **Phase 6: Memory & RAG:** Qdrant integration and Outbox Sync Pattern.
-- **Later (unscheduled):** currency conversion (GBP/EUR), Telegram bot, merchant → category rules, category hierarchy.
+- **Later (unscheduled):** currency conversion (GBP/EUR), Telegram bot, merchant → category rules.
 
 The order is deliberate: manual use on the Pi first, AI on top of a system already in use. Do not pull AI work forward into Phases 2–4.
 

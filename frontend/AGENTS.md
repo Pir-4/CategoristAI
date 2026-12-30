@@ -86,7 +86,7 @@ no part of the session goes to `localStorage`. The `api` client attaches it.
   `nextPath(next)` (`src/nextPath.ts`: an in-app path, or `/`). Forms and
   buttons change the session, never the location. `/` leads to `/accounts`,
   the first page of the side navigation. A new protected screen is a child
-  route of the `Shell` in `src/main.tsx`, and an entry in its `PAGES`
+  route of the `Shell` in `src/App.tsx`, and an entry in its `PAGES`
   (`src/Shell.tsx`) if it belongs in the navigation.
 
 ## UI
@@ -101,8 +101,62 @@ feature's list included: `ACCOUNTS`, `BATCHES` when the type of a saved row can
 move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
 internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
-`Paged` shows a long list a page at a time, and `TransactionTable` does so for
-Transactions.
+`Paged` shows a long list a page at a time. Transactions have two tables, over shared cells
+(`transactionCells.tsx`): `HistoryTable`, an Account's by Purchase Day with its time
+(`format.moment`), with the User's Category (`TransactionCategory`) and Note
+(`TransactionNote`), and `StatementTable`, the rows of one file by the day the bank booked
+them. What a row of the history offers is in `accounts/filing.ts`. Every change of a saved Transaction
+goes through `useUpdateTransaction`: the history is long, so what was sent is taken from
+the answer into the row instead of all of it being read again.
+
+What is left to file is a list of an Account (`useLeftToFile`) and a number beside each
+(`useLeftToFileCounts`); the backend has the one rule for both. Every write that can change
+it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers again and
+never the list: a filed row keeps its place until the list is opened again. So that list is
+read once each time it is shown, not on coming back to the window, and is not kept after.
+Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
+A confirmed Draft leads there too (`StatementSaved`): it says at once that the statement is
+saved, and asks only with a number read after the confirmation.
+A row that need not be filed, from before the Account's Filing Start or reverted by the
+bank, keeps its picker, which then shows a dash instead of asking to choose.
+
+A form that edits sends only what was changed in it: what it was opened with may be old by
+now, and would take back a change made in another tab.
+
+A choice in a row moves the focus to the next row with a picker, and at the end of a page
+to the button of the next one; `Paged` tells its list when a page was turned by keyboard.
+On a touch screen the field is left instead: the next one would bring up the keyboard.
+A field that closes when its save is answered takes the focus only if the User is still
+there.
+
+`useCategories` (`src/pages/categories/queries.ts`) reads the archived Categories
+too: a row filed under one still shows its name. What offers Categories to choose
+from leaves out those that are not `is_active`. `CategoryPicker` beside it does that,
+wherever a Category is chosen: it searches, clears and creates, and holds no choice of
+its own. Wherever Categories are listed, `underGroups` puts them under their Category
+Groups: one order everywhere, those in no group last.
+
+The order of the Accounts, the Category Groups and the Categories in one is the User's, and
+the backend's to keep: a page lists what it was given and sorts nothing itself.
+`src/pages/arranging.tsx` holds what changing it takes: `useDragging`, and `MoveItems` for the
+menu. Whatever dragging does, a menu does too (`MoveItems`, `MoveCategory`), for a keyboard
+and a phone. Tests drag with `pickUp` (`src/testing/dragging.ts`).
+
+A Drawer or a Modal about one row of a list is kept by `usePanel`; `ConfirmAction` is the
+body of one that asks before it does something.
+
+A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
+`SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
+Reimbursement. It is created by its first purchase and goes with its last one, which the
+answer to deleting it tells and not the page: an empty one would keep the transfer from being
+filed. Other transfers join it from any Account
+(`SplitTransfers.tsx`): offered is what the backend says is left to file, and those chosen
+before the first purchase are only sent with it. Whatever releases several transfers at once
+asks first. A purchase is no Transaction, so its writes change
+only the rows of the transfers (`changeRows`), the Reimbursements and the counts.
+
+What can be changed on an Account at any time is offered twice, in the drawer (`AccountForm`)
+and on its page (`AccountSettings.tsx`): both take the fields from `accountFields.tsx`.
 
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to
@@ -136,7 +190,10 @@ before anyone signed in. Without one the browser's languages decide.
 - **Money and dates** go through `useFormat()` (`src/i18n/format.ts`). A date the
   bank or the User gave is a calendar day with no time zone: never a local `Date`.
   Money stays the backend's text until it is shown; two amounts are subtracted
-  with `subtract` (`src/pages/uploads/money.ts`), not as floats.
+  with `subtract` (`src/pages/uploads/money.ts`), not as floats. One is entered in
+  an `AmountInput` and sent as `readAmount` reads it: "279,21" and "1,234.56" as
+  meant, and what could be two amounts refused in words. Mantine's `NumberInput`
+  makes 27921 of the first.
 - **Not translated:** what a bank or the User named (a Product, an Alias, an
   Account's name). The Russian words for the glossary's terms are at the top of
   `ru.ts`.
@@ -153,10 +210,36 @@ and the network log rather than asserting it. Playwright writes its files to `.p
 ## Tests
 
 `make web-test` runs Vitest once (`pnpm test`; in `make check` and CI's `web`
-job). Tests sit beside what they test (`session.test.ts`) and go through its
-public interface. Only `fetch` is replaced, because it is the network: a test
-builds a small fake backend that answers like the real one and then reads which
-requests reached it (`src/api/session.test.ts`). The standard is the backend's
-`docs/testing.md`: the fewest tests that catch a regression, each proven by
-breaking the code on purpose. Screens have no automated tests: check them in a
-browser.
+job). Tests sit beside what they test and go through its public interface. The
+standard is `docs/testing.md`: the fewest tests that catch a regression, each
+proven by breaking the code on purpose. What to test through a screen, and what
+not to, is in its §3.
+
+Only `fetch` is replaced, because it is the network: `fakeBackend`
+(`src/testing/backend.ts`) answers like the real backend and records what
+reached it.
+
+- A route is `"GET /uploads/{batch_id}"`, the path as the OpenAPI document writes
+  it without `/api/v1`, and a function that returns the data, `undefined` for a
+  204, or a `refusal(status, code)`. It is typed by the generated client.
+  Keep what changes between requests in a variable the routes read.
+- A request without a route fails the test, even when the page copes with it.
+- `backend.sent("PATCH /transactions/{transaction_id}")` lists the requests to
+  one address, with their `path`, `query`, `body` and `bearer`.
+
+A screen is tested in the whole app (`src/pages/uploads/confirmDraft.test.tsx`):
+
+- The file starts with `// @vitest-environment jsdom`; other tests need no DOM.
+- `startApp(address, routes)` (`src/testing/app.tsx`) starts the app there as a
+  signed-in User and returns the `user` who types and clicks, and the `backend`.
+  Every test gets its own session, query cache and `localStorage`. Its `reload` starts
+  the app again at the address the test has come to, as the browser's button does.
+- Vary the Account, Transaction and Category of `src/testing/fixtures.ts`
+  (`{ ...ACCOUNT, name: "Joint" }`), so that a new field of the API is added once.
+- Find elements by role and visible English text, never by class or test id. An
+  element that a width hides (`visibleFrom`) is there all the same, and so is
+  the text of a closed dropdown: look for its `option`, not for text.
+- jsdom draws nothing. `app.tsx` stands in for what Mantine asks of a browser,
+  so a picker opens, searches and chooses by keyboard, and `document.activeElement`
+  is the focus. Layout, a phone's width, scrolling and Russian are still checked
+  in a browser.

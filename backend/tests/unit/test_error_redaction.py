@@ -128,6 +128,38 @@ def test_scrub_redacts_credentials_at_any_depth(label, value, expected):
                 }
             ],
         ),
+        (
+            # Sent as plain text, the body is one string: there is no key to
+            # scrub by.
+            "body_that_is_not_an_object",
+            [
+                {
+                    "type": "model_attributes_type",
+                    "loc": ("body",),
+                    "msg": "Input should be a valid dictionary or object",
+                    "input": f'{{"password": "{SECRET}"}}',
+                }
+            ],
+        ),
+        (
+            # A `note` misspelt: the name says nothing about the value, and
+            # the value sits in the body of the other failure too.
+            "value_under_an_unknown_name",
+            [
+                {
+                    "type": "missing",
+                    "loc": ("body", "purchases", 0, "amount"),
+                    "msg": "Field required",
+                    "input": {"noet": SECRET},
+                },
+                {
+                    "type": "extra_forbidden",
+                    "loc": ("body", "purchases", 0, "noet"),
+                    "msg": "Extra inputs are not permitted",
+                    "input": SECRET,
+                },
+            ],
+        ),
     ],
 )
 def test_redact_validation_errors_never_returns_the_sensitive_value(

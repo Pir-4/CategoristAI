@@ -8,11 +8,13 @@ from app.api.dependencies import get_current_user
 from app.core import AsyncSession, get_session
 from app.models import User
 from app.schemas import (
+    AnswerMissingPayment,
     BatchResponse,
     BatchTransactionResponse,
     ConfirmBatchRequest,
     DiscardBatchResponse,
     DraftBalance,
+    MissingPaymentResponse,
     ReconciliationResponse,
     TransactionResponse,
     UploadResult,
@@ -82,6 +84,48 @@ async def get_batch_transactions(
     structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
     rows = await upload_service.read_batch_transactions(session, user, batch_id)
     return [BatchTransactionResponse.of(row) for row in rows]
+
+
+@router.get("/{batch_id}/known-transactions")
+async def get_known_transactions(
+    batch_id: UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[BatchTransactionResponse]:
+    """The Transactions this batch's file repeats, the newest first. The
+    account held them already, so the batch does not add them."""
+    structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
+    rows = await upload_service.read_known_transactions(session, user, batch_id)
+    return [BatchTransactionResponse.of(row) for row in rows]
+
+
+@router.get("/{batch_id}/missing-payments")
+async def get_missing_payments(
+    batch_id: UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[MissingPaymentResponse]:
+    """The pending payments this draft's file should have and does not, the
+    newest first. Empty once the batch is confirmed."""
+    structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
+    views = await upload_service.read_missing_payments(session, user, batch_id)
+    return [MissingPaymentResponse.model_validate(view) for view in views]
+
+
+@router.put("/{batch_id}/missing-payments/{transaction_id}", status_code=204)
+async def answer_missing_payment(
+    batch_id: UUID,
+    transaction_id: UUID,
+    data: AnswerMissingPayment,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Say what became of one. The draft's balance counts the answer at once;
+    the account changes when the batch is confirmed."""
+    structlog.contextvars.bind_contextvars(batch_id=str(batch_id))
+    await upload_service.answer_missing_payment(
+        session, user, batch_id, transaction_id, data.answer, data.same_as_id
+    )
 
 
 @router.post("/{batch_id}/confirm")

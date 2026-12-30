@@ -13,6 +13,7 @@ section before acting on a row below. Anything that touches files under
 | a rule only a whole statement shows (order, ties, identical rows, chain, links) | a new golden scenario directory | `tests/test_data/AGENTS.md`, §5 |
 | a balance rule (booked, available, divergence, chain order) | a case in `tests/test_data/balance_cases.py` | §2, §6 |
 | routing, auth, serialisation, what is stored and read back, SQL agreeing with Python | one test in `tests/integration/` | §3, §4, §6 |
+| what a page itself decides (what a choice sends, what shows after it, where the focus goes) | not here: a screen test in `frontend/src/` | §3, `frontend/AGENTS.md` |
 | a bug that reached a user | a regression case named after the mistake | §2, §6 |
 
 Unit first. An integration test earns its place only for wiring the unit

@@ -20,7 +20,10 @@ export const ACCOUNTS = ["accounts"];
  */
 export const BATCHES = ["batches"];
 
-/** Every Account of the User, closed ones included, in the backend's order. */
+/**
+ * Every Account of the User, closed ones included, in the order the User put
+ * them in; until then the main ones come before the savings.
+ */
 export function useAccounts() {
   return useQuery({
     queryKey: ACCOUNTS,
@@ -28,7 +31,7 @@ export function useAccounts() {
   });
 }
 
-/** Everything read from the confirmed history: the Balances and the history itself. */
+/** Everything read from the confirmed history: the Balances, the history, what of it is left to file. */
 const CONFIRMED = ["confirmed"];
 
 /**
@@ -44,10 +47,12 @@ export function useBalances() {
   });
 }
 
-/** The confirmed Transactions of one Account, the newest first. */
+const historyOf = (accountId: string) => [...CONFIRMED, "history", accountId];
+
+/** The confirmed Transactions of one Account by Purchase Day, the newest first. */
 export function useAccountHistory(id: string) {
   return useQuery({
-    queryKey: [...CONFIRMED, "history", id],
+    queryKey: historyOf(id),
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/accounts/{account_id}/transactions", {
@@ -58,12 +63,159 @@ export function useAccountHistory(id: string) {
 }
 
 /**
+ * What the last confirmed statement was compared with, and how far apart the
+ * two were. Null for an Account that has none.
+ */
+export function useLastReconciliation(id: string) {
+  return useQuery({
+    queryKey: [...CONFIRMED, "reconciliations", id],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/accounts/{account_id}/reconciliations", {
+          params: { path: { account_id: id } },
+        }),
+      ),
+    // The newest first.
+    select: ([last = null]) => last,
+  });
+}
+
+const leftToFileOf = (accountId: string) => [...CONFIRMED, "left-to-file", accountId];
+
+/**
+ * The Transactions of one Account that still need a Category, in the order of
+ * its history. Read once each time the list is opened: a row filed since is no
+ * longer in the backend's answer, and must not vanish from under the User when
+ * they come back to the window. Not kept once the list is left, so that opening
+ * it again never starts from the old one.
+ */
+export function useLeftToFile(id: string) {
+  return useQuery({
+    queryKey: leftToFileOf(id),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/transactions", {
+          params: { query: { status: "uncategorized", account_id: id } },
+        }),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+}
+
+/**
+ * The same over every Account of the User, the newest first. Read anew for each
+ * look at it: unlike the rows of a page, none of these has to stay in its place.
+ */
+export function useLeftToFileEverywhere() {
+  return useQuery({
+    queryKey: [...CONFIRMED, "left-to-file-everywhere"],
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/transactions", { params: { query: { status: "uncategorized" } } })),
+    gcTime: 0,
+  });
+}
+
+const LEFT_TO_FILE_COUNTS = ["left-to-file-counts"];
+
+/**
+ * How many Transactions each Account has left to file, by its id. A query of
+ * its own for the same reasons as the Balances, and apart from them: filing a
+ * row changes no Balance.
+ */
+export function useLeftToFileCounts() {
+  return useQuery({
+    queryKey: LEFT_TO_FILE_COUNTS,
+    queryFn: () => unwrap(api.GET("/api/v1/accounts/left-to-file")),
+    select: (counts) => new Map(counts.map((each) => [each.account_id, each.count])),
+  });
+}
+
+/**
+ * Reads again, and drops an answer that is still on its way: it was asked for
+ * before the change. Invalidating alone would wait for it when it is the first.
+ */
+export async function readAgain(queryClient: QueryClient, queryKey: string[]) {
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
+}
+
+/**
+ * For every write that can change what is left to file: a Transaction filed,
+ * the confirmed history changed, a transfer's type moved by an Alias. Only the
+ * counts are read again. A list that is open keeps its rows, the filed ones
+ * included, until it is opened again.
+ */
+export function refreshLeftToFile(queryClient: QueryClient) {
+  // Not awaited by its callers: a write is done without waiting for the counts.
+  void readAgain(queryClient, LEFT_TO_FILE_COUNTS);
+}
+
+/**
+ * Changes rows of an Account where they stand, in its history and in the list
+ * of what is left to file, for a write whose answer says how they read now.
+ * The lists are not read again: the one is long, and the other would lose the
+ * rows. The counts are `refreshLeftToFile`'s.
+ */
+export function changeRows(
+  queryClient: QueryClient,
+  accountId: string,
+  change: (row: Schemas["TransactionResponse"]) => Schemas["TransactionResponse"],
+) {
+  for (const queryKey of [historyOf(accountId), leftToFileOf(accountId)]) {
+    queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
+      rows?.map(change),
+    );
+    if (queryClient.isFetching({ queryKey }) > 0) {
+      // It was asked for before the change was saved, and would take it back.
+      void readAgain(queryClient, queryKey);
+    }
+  }
+}
+
+/**
+ * The one write to a saved Transaction: its Category or its Note. The answer
+ * is the whole row as it was then, so only what was sent is taken from it: a
+ * split has an answer of its own, and may have changed the rest meanwhile.
+ */
+export function useUpdateTransaction(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    // One at a time for a Transaction: an earlier answer arriving last would
+    // take the later change back.
+    scope: { id: `transaction ${id}` },
+    // Without a connection it fails at once. By default it would wait for one,
+    // and the page would show as chosen what a closed tab loses.
+    networkMode: "always",
+    mutationFn: (body: Pick<Schemas["TransactionUpdate"], "category_id" | "note">) =>
+      unwrap(
+        api.PATCH("/api/v1/transactions/{transaction_id}", {
+          params: { path: { transaction_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: (saved, sent) => {
+      const { note, category_id, status } = saved;
+      const change = {
+        ...("note" in sent && { note }),
+        ...("category_id" in sent && { category_id, status }),
+      };
+      changeRows(queryClient, saved.account_id, (row) =>
+        row.id === saved.id ? { ...row, ...change } : row,
+      );
+      refreshLeftToFile(queryClient);
+    },
+  });
+}
+
+/**
  * For a write that changes the confirmed history. The old figures are dropped,
  * not shown until the new ones come: a page opened next must not present them.
  */
 export function forgetConfirmed(queryClient: QueryClient) {
   // Not awaited by its callers: a write is done without waiting for the sums.
   void queryClient.resetQueries({ queryKey: CONFIRMED });
+  refreshLeftToFile(queryClient);
 }
 
 /** The supported banks and what an Account at each can be. */
@@ -134,7 +286,8 @@ export function useAliasPreview(
  * lists that already show the change. A refusal reads them again too: what it
  * was decided on may be old.
  * The Balances follow in their own time: a new Account has one to read. So do
- * the histories and the Batches: a change of Aliases moves the type of their rows.
+ * the histories, what is left to file and the Batches: a change of Aliases
+ * moves the type of their rows.
  */
 function useAccountWrite<V>(mutationFn: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
@@ -142,6 +295,7 @@ function useAccountWrite<V>(mutationFn: (variables: V) => Promise<unknown>) {
     mutationFn,
     onSettled: (_data, error) => {
       void queryClient.invalidateQueries({ queryKey: CONFIRMED });
+      refreshLeftToFile(queryClient);
       void queryClient.invalidateQueries({ queryKey: BATCHES });
       if (error) {
         // Refused over what the preview may not have shown yet.
@@ -175,6 +329,21 @@ function editAccount({ id, ...edit }: AccountEdit) {
 
 export function useUpdateAccount() {
   return useAccountWrite(editAccount);
+}
+
+/** Puts an Account before another, or last. Only the order of the list changes. */
+export function usePlaceAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Schemas["Place"] & { id: string }) =>
+      unwrap(
+        api.PUT("/api/v1/accounts/{account_id}/place", {
+          params: { path: { account_id: id } },
+          body,
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS }),
+  });
 }
 
 /**

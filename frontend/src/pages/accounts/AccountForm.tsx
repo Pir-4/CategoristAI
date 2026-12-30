@@ -1,22 +1,12 @@
-import {
-  Alert,
-  Button,
-  Group,
-  NumberInput,
-  Select,
-  Stack,
-  Switch,
-  TagsInput,
-  Text,
-  TextInput,
-} from "@mantine/core";
+import { Alert, Button, Group, Select, Stack, Switch, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { type ReactNode, useState } from "react";
-import { fieldErrors, type Schemas } from "../../api";
+import { useRef, useState } from "react";
+import type { Schemas } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
+import { AmountInput } from "../AmountInput";
 import { placeError } from "../formErrors";
-import { AliasEffect } from "./AliasEffect";
-import { AliasOffers } from "./AliasOffers";
+import { readAmount } from "../uploads/money";
+import { AliasesInput, FilingStartInput, NameInput } from "./accountFields";
 import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
 import { useAliasChange } from "./useAliasChange";
 
@@ -28,12 +18,15 @@ interface AccountValues {
   product: string | null;
   currency: Currency | null;
   aliases: string[];
+  /** Empty where the Account is filed from its beginning. */
+  filing_start: string;
   hasOpeningBalance: boolean;
-  opening_balance: number | string;
+  /** As typed: `readAmount` says what it amounts to. */
+  opening_balance: string;
   opening_balance_date: string;
 }
 
-const EDITABLE = ["name", "aliases"] as const;
+const EDITABLE = ["name", "aliases", "filing_start"] as const;
 const FIELDS = [
   ...EDITABLE,
   "institution",
@@ -42,21 +35,6 @@ const FIELDS = [
   "opening_balance",
   "opening_balance_date",
 ] as const;
-
-/** A bank's `alias_pattern`, filled in. */
-function fillPattern(pattern: string, currency: string, name: string): string {
-  // Functions, so that a `$&` in a name stays what the User typed.
-  return pattern.replace("{currency}", () => currency).replace("{name}", () => name);
-}
-
-/** One line of a field's description. A span: the description is a `<p>`, which holds no list. */
-function Example({ children }: { children: ReactNode }) {
-  return (
-    <Text span inherit display="block" my={4}>
-      • {children}
-    </Text>
-  );
-}
 
 interface AccountFormProps {
   /** The Account being edited, or null to add one. */
@@ -76,6 +54,7 @@ export function AccountForm({
   onCancel,
 }: AccountFormProps) {
   const { cancel, accounts: labels, accountForm: text } = useMessages();
+  const filingStart = useRef<HTMLInputElement>(null);
   const form = useForm<AccountValues>({
     initialValues: {
       name: account?.name ?? "",
@@ -84,6 +63,7 @@ export function AccountForm({
       // Never preselected: a wrong one is easy to save by not looking.
       currency: account?.currency ?? null,
       aliases: account?.aliases ?? [],
+      filing_start: account?.filing_start ?? "",
       hasOpeningBalance: false,
       opening_balance: "",
       opening_balance_date: "",
@@ -98,8 +78,13 @@ export function AccountForm({
         value === null ? <Message of={(m) => m.accountForm.productMissing} /> : null,
       currency: (value) =>
         value === null ? <Message of={(m) => m.accountForm.currencyMissing} /> : null,
+      // Half a date reads as an empty field: saved, it would take the day away.
+      filing_start: () =>
+        filingStart.current?.validity.badInput ? (
+          <Message of={(m) => m.accountForm.filingStartIncomplete} />
+        ) : null,
       opening_balance: (value, { hasOpeningBalance }) =>
-        hasOpeningBalance && value === "" ? (
+        hasOpeningBalance && readAmount(value) === null ? (
           <Message of={(m) => m.accountForm.openingBalanceMissing} />
         ) : null,
       opening_balance_date: (value, { hasOpeningBalance }) =>
@@ -115,22 +100,8 @@ export function AccountForm({
   const { values } = form;
   const name = values.name.trim();
   const bank = institutions.find((each) => each.institution === values.institution);
-  const product = bank?.products.find((each) => each.name === values.product);
-  const bankPattern = bank?.products.find((each) => each.alias_pattern !== null)?.alias_pattern;
-
-  const nameTaken = accounts.some(
-    (each) =>
-      each.is_active &&
-      each.id !== account?.id &&
-      each.name.trim().toLowerCase() === name.toLowerCase(),
-  );
-  const guess =
-    bank && product?.alias_pattern && name !== "" && values.currency !== null
-      ? { bank: bank.name, alias: fillPattern(product.alias_pattern, values.currency, name) }
-      : null;
 
   const aliasChange = useAliasChange(account, values.aliases);
-  const aliasRefused = fieldErrors(aliasChange.error).aliases;
 
   function submit({ institution, product, currency, ...rest }: AccountValues) {
     // A click on Save takes in a name still being typed: what it does has to
@@ -160,11 +131,13 @@ export function AccountForm({
       update.mutate(
         {
           id: account.id,
-          name: rest.name,
-          // Left out, the Account keeps the ones it has. The list this form was
-          // opened with may be old by now: sent back, it would undo an Alias
-          // added in another tab since.
+          // Left out, the Account keeps what it has. What this form was opened
+          // with may be old by now: sent back, it would undo a change made in
+          // another tab since, such as an Alias added there.
+          ...(form.isDirty("name") && { name: rest.name }),
           ...(aliasChange.changed && { aliases: rest.aliases, ...agreement }),
+          // Null, and not left out, is what takes the day away.
+          ...(form.isDirty("filing_start") && { filing_start: rest.filing_start || null }),
         },
         callbacks,
       );
@@ -181,9 +154,10 @@ export function AccountForm({
         institution,
         product,
         currency,
+        filing_start: rest.filing_start || null,
         ...(rest.hasOpeningBalance && {
           // Text, not a float: the backend reads money as a decimal.
-          opening_balance: String(rest.opening_balance),
+          opening_balance: readAmount(rest.opening_balance),
           // The native input's own YYYY-MM-DD, never a Date: no time zone.
           opening_balance_date: rest.opening_balance_date,
         }),
@@ -200,14 +174,13 @@ export function AccountForm({
             <ErrorText of={formError} />
           </Alert>
         )}
-        <TextInput
-          label={labels.name}
-          description={text.nameHint}
-          withAsterisk
+        <NameInput
+          account={account}
+          accounts={accounts}
           data-autofocus
           {...form.getInputProps("name")}
+          value={values.name}
         />
-        {nameTaken && <Alert color="yellow">{text.nameTaken(name)}</Alert>}
         <Select
           label={labels.bank}
           description={text.fixed}
@@ -242,33 +215,22 @@ export function AccountForm({
           data={bank?.currencies ?? []}
           {...form.getInputProps("currency")}
         />
-        <TagsInput
-          label={text.aliases}
-          description={
-            <>
-              {text.aliasesHint}
-              {bank && bankPattern && (
-                <Example>
-                  {text.pocketExample(bank.name, fillPattern(bankPattern, "GBP", "Savings"))}
-                </Example>
-              )}
-              <Example>{text.personalExample}</Example>
-              <Example>{text.jointExample}</Example>
-              {text.aliasesSaved}
-            </>
-          }
-          // Enter ends an alias, a comma does not: a bank's label may hold one.
-          splitChars={[]}
-          {...form.getInputProps("aliases")}
-          {...(aliasRefused && { error: <ErrorText of={aliasRefused} /> })}
+        <FilingStartInput
+          field={filingStart}
+          onClear={() => form.setFieldValue("filing_start", "")}
+          {...form.getInputProps("filing_start")}
+          value={values.filing_start}
         />
-        {aliasChange.changed && !aliasRefused && <AliasEffect {...aliasChange.effect} />}
-        <AliasOffers
+        <AliasesInput
           account={account}
           accountName={name}
+          bank={bank}
+          product={values.product}
+          currency={values.currency}
+          change={aliasChange}
+          error={form.errors.aliases}
           aliases={values.aliases}
-          guess={guess}
-          onAdd={(alias) => form.setFieldValue("aliases", [...values.aliases, alias])}
+          onAliases={(aliases) => form.setFieldValue("aliases", aliases)}
         />
         {account === null && (
           <Switch
@@ -278,13 +240,12 @@ export function AccountForm({
         )}
         {values.hasOpeningBalance && (
           <>
-            <NumberInput
+            <AmountInput
               label={text.openingBalance}
               description={text.openingBalanceHint}
               withAsterisk
-              hideControls
-              decimalScale={2}
               {...form.getInputProps("opening_balance")}
+              value={values.opening_balance}
             />
             <TextInput
               type="date"

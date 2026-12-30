@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -17,6 +18,10 @@ class UploadIssue(BaseModel):
     """The statement row as it arrived, for the owner to recognise it by. A
     row left out has no Transaction to archive it, so this is the only copy.
     Absent for a duplicate: the Account already holds that row."""
+
+    transaction_id: UUID | None = None
+    """The Transaction a duplicate repeats: what the owner recognises it by.
+    Absent for every other row, and in reports stored before it was kept."""
 
     details: dict[str, Any] | None = None
 

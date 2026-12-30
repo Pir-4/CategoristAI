@@ -1,6 +1,6 @@
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useNavigate } from "react-router";
-import { ErrorText, useMessages } from "../../i18n";
+import { useMessages } from "../../i18n";
+import { ConfirmAction } from "../ConfirmAction";
 import { useDiscardDraft } from "./queries";
 
 interface DiscardDraftProps {
@@ -11,32 +11,20 @@ interface DiscardDraftProps {
 
 /** Asks before throwing a Draft away, then returns to the Accounts. */
 export function DiscardDraft({ batchId, accountName, onCancel }: DiscardDraftProps) {
-  const { cancel, draft: text } = useMessages();
+  const { draft: text } = useMessages();
   const navigate = useNavigate();
   const discard = useDiscardDraft();
 
   return (
-    <Stack style={{ overflowWrap: "anywhere" }}>
-      <Text>{text.discardWarning(accountName)}</Text>
-      {discard.error && (
-        <Alert color="red" title={text.discardFailed}>
-          <ErrorText of={discard.error} />
-        </Alert>
-      )}
-      <Group justify="flex-end">
-        <Button variant="default" onClick={onCancel}>
-          {cancel}
-        </Button>
-        <Button
-          color="red"
-          loading={discard.isPending}
-          onClick={() =>
-            discard.mutate({ id: batchId }, { onSuccess: () => navigate("/accounts") })
-          }
-        >
-          {text.discard}
-        </Button>
-      </Group>
-    </Stack>
+    <ConfirmAction
+      confirm={text.discard}
+      destructive
+      write={discard}
+      failed={text.discardFailed}
+      onConfirm={() => discard.mutate({ id: batchId }, { onSuccess: () => navigate("/accounts") })}
+      onCancel={onCancel}
+    >
+      {text.discardWarning(accountName)}
+    </ConfirmAction>
   );
 }

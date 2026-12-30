@@ -2,7 +2,7 @@ import datetime as dt
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid7
 
 from sqlalchemy import (
     JSON,
@@ -25,6 +25,7 @@ from app.core import (
     BatchStatus,
     Currency,
     Institution,
+    MissingPaymentAnswer,
     TransactionStatus,
     TransactionType,
 )
@@ -93,6 +94,16 @@ class Account(BaseModel):
     then takes no uploads, but keeps its history and is still recognised as
     the other end of an Internal Transfer."""
 
+    filing_start: Mapped[dt.date | None] = mapped_column(Date)
+    """The day the owner files this Account's Transactions from (GLOSSARY:
+    Filing Start), compared with their Purchase Day; none means from the
+    beginning. It decides what is left to file and nothing else: moving it
+    changes no Transaction."""
+
+    position: Mapped[int | None] = mapped_column()
+    """Its place in the owner's list; none until they arrange it
+    (`services/arrangement.py`)."""
+
 
 class OutsideName(BaseModel):
     """A name the owner said is not one of their Accounts (GLOSSARY: Outside
@@ -111,6 +122,32 @@ class OutsideName(BaseModel):
     name: Mapped[str] = mapped_column(String(150), primary_key=True)
     """The whole text of a transfer, `Transaction.merchant` as it is stored.
     Never logged: it is often a person's name."""
+
+
+class CategoryGroup(BaseModel):
+    """A heading over several Categories (GLOSSARY: Category Group).
+
+    One level: a group holds Categories, never groups. Nothing is filed under
+    it, so unlike a Category it is deleted rather than archived.
+    """
+
+    __tablename__ = "category_groups"
+    __table_args__ = (
+        # One name whatever its case, decided by the database: see Category.
+        Index(
+            "uq_category_groups_user_id_lower_name",
+            "user_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(30))
+    position: Mapped[int | None] = mapped_column()
+    """Its place among the owner's groups; none until they arrange them
+    (`services/arrangement.py`)."""
 
 
 class Category(BaseModel):
@@ -134,6 +171,14 @@ class Category(BaseModel):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(30))
     description: Mapped[str | None] = mapped_column()
+    group_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("category_groups.id", ondelete="SET NULL")
+    )
+    """The Category Group it is listed under, or none. Emptied by the
+    database when the group is deleted, so no write path can forget to."""
+    position: Mapped[int | None] = mapped_column()
+    """Its place within its group, or among those in none; none until the
+    owner arranges them (`services/arrangement.py`)."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -346,6 +391,11 @@ class Transaction(BaseModel):
     one carries no Category of its own: its Status follows the group's
     settlement instead."""
 
+    note: Mapped[str | None] = mapped_column(String(200))
+    """The owner's own words on this Transaction (GLOSSARY: Note), or NULL.
+    No statement writes it, and it is no part of the identity above. Never
+    logged: it is private."""
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -371,12 +421,53 @@ class BankUpdate(BaseModel):
         ForeignKey("transactions.id"), primary_key=True
     )
 
+    pending_merchant: Mapped[str] = mapped_column(String(150))
+    """The name the payment was pending under, which the bank may have changed
+    since. Applying the update overwrites it on the Transaction."""
+
     # Each means what the Transaction's column of the same name does.
+    merchant: Mapped[str] = mapped_column(String(150))
+    occurrence: Mapped[int] = mapped_column()
     statement_position: Mapped[int | None] = mapped_column()
     bank_state: Mapped[BankState] = mapped_column(StrEnumType(BankState, 20))
     completed_date: Mapped[datetime] = mapped_column(DateTime(timezone=False))
     reported_balance: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     raw_data: Mapped[dict] = mapped_column(JSON)
+
+
+class MissingPayment(BaseModel):
+    """A question a Draft asks: its file covers the day of this pending
+    payment and does not have it. What became of it?
+
+    Lives as long as the Draft. Confirming carries the answer out and
+    discarding drops it, so either way the question is gone.
+    """
+
+    __tablename__ = "missing_payments"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "same_as_id"),
+        CheckConstraint(
+            "(answer = 'same_payment') = (same_as_id IS NOT NULL)",
+            name="ck_missing_payments_same_as_id",
+        ),
+    )
+
+    batch_id: Mapped[UUID] = mapped_column(
+        ForeignKey("upload_batches.id"), primary_key=True
+    )
+    transaction_id: Mapped[UUID] = mapped_column(
+        ForeignKey("transactions.id"), primary_key=True
+    )
+    answer: Mapped[MissingPaymentAnswer] = mapped_column(
+        StrEnumType(MissingPaymentAnswer, 20),
+        default=MissingPaymentAnswer.STILL_PENDING,
+    )
+    """Not answered is the same as still pending: nothing changes."""
+
+    same_as_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("transactions.id")
+    )
+    """The Transaction it is, when it is another one."""
 
 
 class Reimbursement(BaseModel):
@@ -420,7 +511,10 @@ class ReimbursedPurchase(BaseModel):
         ),
     )
 
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    """Version 7, which grows with time: purchases of one day are listed by
+    it, in the order they were entered."""
+
     reimbursement_id: Mapped[UUID] = mapped_column(
         ForeignKey("reimbursements.id"), index=True
     )

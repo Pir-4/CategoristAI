@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import (
     AccountNotFoundError,
     BatchNotFoundError,
+    CategoryGroupNotFoundError,
     CategoryNotFoundError,
     ReimbursedPurchaseNotFoundError,
     ReimbursementNotFoundError,
@@ -29,27 +30,53 @@ from app.core.exceptions import (
 from app.models import (
     Account,
     Category,
+    CategoryGroup,
     ReimbursedPurchase,
     Reimbursement,
     Transaction,
     UploadBatch,
     User,
 )
+from app.services.institution_parser import product_rank
 
 logger = structlog.get_logger(__name__)
 
 
 async def owned_accounts(session: AsyncSession, user: User) -> list[Account]:
-    """Every Account this user owns, closed ones included, by name
-    regardless of case, then oldest first: names may repeat."""
+    """Every Account this user owns, closed ones included, in the order the
+    owner put them in. Those with no place yet follow: the main Accounts
+    before the savings, each by name regardless of case, then oldest first,
+    as names may repeat."""
     result = await session.execute(
         select(Account)
         .where(Account.user_id == user.id)
         .order_by(func.lower(Account.name), Account.created_at)
     )
-    accounts = list(result.scalars().all())
+    # Sorted here and not in the query: which Product is the main one is for
+    # its bank to say. The sort is stable, so names stay in order within one.
+    accounts = sorted(
+        result.scalars().all(),
+        key=lambda account: (
+            (0, account.position)
+            if account.position is not None
+            else (1, product_rank(account.institution, account.product))
+        ),
+    )
     logger.debug("accounts.listed", count=len(accounts))
     return accounts
+
+
+async def lock_user(session: AsyncSession, user: User) -> None:
+    """Lock the user's own row until the caller commits, against another
+    writer of something that belongs to the user as a whole, such as the
+    order of a list."""
+    await session.execute(
+        # FOR NO KEY UPDATE: a row that merely refers to the user, such as
+        # a new Category, need not wait.
+        select(User.id)
+        .where(User.id == user.id)
+        .with_for_update(key_share=True)
+    )
 
 
 async def lock_accounts(session: AsyncSession, user: User) -> None:
@@ -65,13 +92,7 @@ async def lock_accounts(session: AsyncSession, user: User) -> None:
     the order of their ids. Everything that locks more than one of these
     rows keeps that order, and takes a Reimbursement only after them.
     """
-    await session.execute(
-        # FOR NO KEY UPDATE: a row that merely refers to the user, such as
-        # a new Category, need not wait.
-        select(User.id)
-        .where(User.id == user.id)
-        .with_for_update(key_share=True)
-    )
+    await lock_user(session, user)
     await session.execute(
         select(Account.id)
         .where(Account.user_id == user.id)
@@ -240,6 +261,38 @@ async def owned_category(
     if category is None:
         raise CategoryNotFoundError(category_id=str(category_id))
     return category
+
+
+def owned_category_groups(user: User) -> Select[tuple[CategoryGroup]]:
+    """A query over every Category Group this user owns, unexecuted."""
+    return select(CategoryGroup).where(CategoryGroup.user_id == user.id)
+
+
+async def owned_category_group(
+    session: AsyncSession,
+    user: User,
+    group_id: UUID,
+    *,
+    for_key_share: bool = False,
+) -> CategoryGroup:
+    """One of this user's Category Groups. Raises CategoryGroupNotFoundError.
+
+    `for_key_share` locks the row until the caller commits, against its
+    deletion alone: that is the foreign key's own lock, weaker than
+    `for_update`. For a write that renames the group or refers to it: found
+    and then gone, it would break that write instead of reading as missing.
+    """
+    query = owned_category_groups(user).where(CategoryGroup.id == group_id)
+    if for_key_share:
+        query = query.with_for_update(read=True, key_share=True)
+    result = await session.execute(query)
+    group = result.scalar_one_or_none()
+    logger.debug(
+        "category_group.get", group_id=str(group_id), found=group is not None
+    )
+    if group is None:
+        raise CategoryGroupNotFoundError(group_id=str(group_id))
+    return group
 
 
 def owned_reimbursements(user: User) -> Select[tuple[Reimbursement]]:

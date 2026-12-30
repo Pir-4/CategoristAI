@@ -36,6 +36,19 @@
             "$ref": "#/components/schemas/Currency",
             "description": "What this account is held in. Accounts in different currencies are never totalled together."
           },
+          "filing_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning.",
+            "title": "Filing start"
+          },
           "institution": {
             "$ref": "#/components/schemas/Institution"
           },
@@ -117,6 +130,19 @@
             "description": "The account's open draft, to be confirmed or discarded before the next upload. Absent when it has none.",
             "title": "Draft Batch Id"
           },
+          "filing_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning.",
+            "title": "Filing Start"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -145,13 +171,15 @@
           "aliases",
           "currency",
           "product",
-          "is_active"
+          "is_active",
+          "filing_start"
         ],
         "title": "AccountResponse",
         "type": "object"
       },
       "AccountUpdate": {
         "additionalProperties": false,
+        "description": "A partial update: a field left out stays as it is. An explicit `null`\nclears `filing_start`; on any other field it changes nothing.",
         "properties": {
           "aliases": {
             "anyOf": [
@@ -187,6 +215,19 @@
             "description": "Agree to clear the categories of the transfers these aliases make internal. Removing the aliases later does not bring them back.",
             "title": "Clear Categories",
             "type": "boolean"
+          },
+          "filing_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day you file transactions under categories from. Those made earlier, whenever the bank booked them, stay in the history and are not counted as left to file. Without one the account is filed from its beginning. null clears it. Left out, it stays as it is.",
+            "title": "Filing start"
           },
           "is_active": {
             "anyOf": [
@@ -409,6 +450,33 @@
           "in_reimbursement"
         ],
         "title": "AliasPreviewResponse",
+        "type": "object"
+      },
+      "AnswerMissingPayment": {
+        "additionalProperties": false,
+        "description": "What became of a missing payment.",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/MissingPaymentAnswer"
+          },
+          "same_as_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the payment's `candidates`: the Transaction it is. Goes with the answer `same_payment`, and with no other.",
+            "title": "Same As Id"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerMissingPayment",
         "type": "object"
       },
       "BalanceResponse": {
@@ -665,6 +733,29 @@
             ],
             "title": "Merchant"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "pending_merchant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the payment had while it was pending, when the bank has changed it since.",
+            "title": "Pending Merchant"
+          },
           "reimbursement_id": {
             "anyOf": [
               {
@@ -714,7 +805,7 @@
           },
           "was_pending": {
             "default": false,
-            "description": "The account already held this payment as pending: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.",
+            "description": "The account already held this payment, not booked: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.",
             "title": "Was Pending",
             "type": "boolean"
           }
@@ -734,6 +825,7 @@
           "status",
           "reported_balance",
           "transaction_type",
+          "note",
           "created_at",
           "row_number"
         ],
@@ -771,6 +863,18 @@
             ],
             "title": "Description"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "name": {
             "maxLength": 30,
             "minLength": 1,
@@ -782,6 +886,95 @@
           "name"
         ],
         "title": "CategoryCreate",
+        "type": "object"
+      },
+      "CategoryGroupCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Category group name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CategoryGroupCreate",
+        "type": "object"
+      },
+      "CategoryGroupResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CategoryGroupResponse",
+        "type": "object"
+      },
+      "CategoryGroupUpdate": {
+        "additionalProperties": false,
+        "description": "A new name. Required, unlike in the other updates: it is the only\nthing a group has to change.",
+        "properties": {
+          "name": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Category group name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CategoryGroupUpdate",
+        "type": "object"
+      },
+      "CategoryPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "before_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row to put it right before; null puts it last.",
+            "title": "Before Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group to put the Category into, null for none. `before_id` is one of that group's.",
+            "title": "Group Id"
+          }
+        },
+        "required": [
+          "before_id",
+          "group_id"
+        ],
+        "title": "CategoryPlace",
         "type": "object"
       },
       "CategoryResponse": {
@@ -802,6 +995,18 @@
             ],
             "title": "Description"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -820,6 +1025,7 @@
           "id",
           "name",
           "description",
+          "group_id",
           "is_active",
           "created_at"
         ],
@@ -828,7 +1034,7 @@
       },
       "CategoryUpdate": {
         "additionalProperties": false,
-        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` is optional, so an explicit `null` clears it; `name` and\n`is_active` always hold a value, so `null` there changes nothing, as on\nthe other update endpoints. `is_active: false` archives the Category,\n`true` brings it back.",
+        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` and `group_id` are optional, so an explicit `null` clears\nthem; `name` and `is_active` always hold a value, so `null` there changes\nnothing, as on the other update endpoints. `is_active: false` archives\nthe Category, `true` brings it back.",
         "properties": {
           "description": {
             "anyOf": [
@@ -843,6 +1049,19 @@
               }
             ],
             "title": "Description"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group to put the Category into; null takes it out of the one it is in.",
+            "title": "Group Id"
           },
           "is_active": {
             "anyOf": [
@@ -1117,6 +1336,8 @@
           "batch_not_found",
           "draft_already_open",
           "batch_already_confirmed",
+          "missing_payment_not_found",
+          "same_payment_not_found",
           "transaction_not_found",
           "transaction_category_not_found",
           "transaction_type_not_categorisable",
@@ -1125,6 +1346,10 @@
           "category_name_already_taken",
           "category_name_taken_by_archived",
           "category_archived",
+          "place_not_found",
+          "category_group_not_found",
+          "category_group_name_already_taken",
+          "category_group_reference_not_found",
           "reimbursement_not_found",
           "reimbursed_purchase_not_found",
           "reimbursement_transfer_not_found",
@@ -1236,6 +1461,26 @@
         "title": "InstitutionResponse",
         "type": "object"
       },
+      "LeftToFileResponse": {
+        "description": "How many of an account's transactions still need a category. Not a\nfield of the account, so that filing one reads only the numbers again.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "count"
+        ],
+        "title": "LeftToFileResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1255,6 +1500,55 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "MissingPaymentAnswer": {
+        "description": "What the owner says of a pending payment that a statement covering its\nday does not have (GLOSSARY: Missing Payment).",
+        "enum": [
+          "still_pending",
+          "cancelled",
+          "same_payment"
+        ],
+        "title": "MissingPaymentAnswer",
+        "type": "string"
+      },
+      "MissingPaymentResponse": {
+        "description": "A pending payment the statement covers and does not have, and what the\nowner says became of it.",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/MissingPaymentAnswer"
+          },
+          "candidates": {
+            "description": "The Transactions it may be, the likeliest first.",
+            "items": {
+              "$ref": "#/components/schemas/TransactionResponse"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "same_as_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same As Id"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionResponse"
+          }
+        },
+        "required": [
+          "transaction",
+          "answer",
+          "same_as_id",
+          "candidates"
+        ],
+        "title": "MissingPaymentResponse",
         "type": "object"
       },
       "OutsideNameUpdate": {
@@ -1278,6 +1572,30 @@
           "is_outside"
         ],
         "title": "OutsideNameUpdate",
+        "type": "object"
+      },
+      "Place": {
+        "additionalProperties": false,
+        "description": "Where to put a row of a list. Named by its neighbour and not by a\nnumber, so that it means the same after a change made elsewhere.",
+        "properties": {
+          "before_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row to put it right before; null puts it last.",
+            "title": "Before Id"
+          }
+        },
+        "required": [
+          "before_id"
+        ],
+        "title": "Place",
         "type": "object"
       },
       "ProductResponse": {
@@ -1331,10 +1649,17 @@
             "type": "string"
           },
           "date": {
-            "description": "The day the purchase counts on in its Category. Today when left out.",
-            "format": "date",
-            "title": "Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the purchase counts on in its Category. Left out, the day the earliest of the transfers was made.",
+            "title": "Date"
           },
           "description": {
             "anyOf": [
@@ -1617,6 +1942,15 @@
             ],
             "title": "Note"
           },
+          "purchases": {
+            "default": [],
+            "description": "The first purchases, created together with the Reimbursement: if one is refused, there is no Reimbursement either.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseCreate"
+            },
+            "title": "Purchases",
+            "type": "array"
+          },
           "transfer_ids": {
             "description": "Your outgoing external transfers that paid someone back.",
             "items": {
@@ -1871,6 +2205,17 @@
             ],
             "title": "Merchant"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "reimbursement_id": {
             "anyOf": [
               {
@@ -1922,6 +2267,7 @@
           "status",
           "reported_balance",
           "transaction_type",
+          "note",
           "created_at"
         ],
         "title": "TransactionResponse",
@@ -1952,7 +2298,7 @@
       },
       "TransactionUpdate": {
         "additionalProperties": false,
-        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`\nis optional, so an explicit `null` clears the Category; `merchant`,\n`amount` and `fee` always hold a value, so `null` there changes nothing,\nas on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
+        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`\nand `note` are optional, so an explicit `null` clears them; `merchant`,\n`amount` and `fee` always hold a value, so `null` there changes nothing,\nas on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
         "properties": {
           "amount": {
             "anyOf": [
@@ -2007,6 +2353,19 @@
               }
             ],
             "title": "Merchant"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.",
+            "title": "Note"
           }
         },
         "title": "TransactionUpdate",
@@ -2195,6 +2554,18 @@
               }
             ],
             "title": "Row Number"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
           }
         },
         "required": [
@@ -2429,7 +2800,7 @@
   "paths": {
     "/api/v1/accounts": {
       "get": {
-        "description": "Every account, closed ones included (`is_active: false`), by name\nregardless of case, then oldest first.",
+        "description": "Every account, closed ones included (`is_active: false`), in your\norder. Those with no place yet follow: the main ones before the savings,\neach by name.",
         "operationId": "get_accounts_api_v1_accounts_get",
         "responses": {
           "200": {
@@ -2700,6 +3071,47 @@
         ]
       }
     },
+    "/api/v1/accounts/left-to-file": {
+      "get": {
+        "description": "How many transactions of every account are left to file, in the order\nof the accounts, closed ones and zeros included. As many as\n`GET /transactions?status=uncategorized` lists for the account.",
+        "operationId": "get_left_to_file_api_v1_accounts_left_to_file_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LeftToFileResponse"
+                  },
+                  "title": "Response Get Left To File Api V1 Accounts Left To File Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Left To File",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/{account_id}": {
       "delete": {
         "description": "Undo an account created by mistake, its Opening Balance included.\nRefused once a statement was uploaded to it: close it instead.",
@@ -2866,6 +3278,58 @@
         ]
       }
     },
+    "/api/v1/accounts/{account_id}/place": {
+      "put": {
+        "description": "Put an account in its place in your list, closed ones included.",
+        "operationId": "place_account_api_v1_accounts__account_id__place_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Place"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Place Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/{account_id}/reconciliations": {
       "get": {
         "description": "How long this account has been agreeing with the bank, newest first.",
@@ -2921,7 +3385,7 @@
     },
     "/api/v1/accounts/{account_id}/transactions": {
       "get": {
-        "description": "The account's confirmed history, the newest first: what its balance is\ncounted from, and the reverted transactions, which count in no figure. A\ndraft's rows are not here until it is confirmed.",
+        "description": "The account's confirmed history, the last payment made first, whenever\nthe bank booked it: what its balance is counted from, and the reverted\ntransactions, which count in no figure. A draft's rows are not here until\nit is confirmed.",
         "operationId": "get_account_transactions_api_v1_accounts__account_id__transactions_get",
         "parameters": [
           {
@@ -3184,6 +3648,7 @@
     },
     "/api/v1/categories": {
       "get": {
+        "description": "Your categories. Those of one group are in your order, and those with\nno place yet last, by name.",
         "operationId": "get_categories_api_v1_categories_get",
         "parameters": [
           {
@@ -3382,6 +3847,293 @@
         "summary": "Update Category",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/v1/categories/{category_id}/place": {
+      "put": {
+        "description": "Put a category in its place in a group, its own or another, or among\nthose in none.",
+        "operationId": "place_category_api_v1_categories__category_id__place_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Category Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Place Category",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
+    "/api/v1/category-groups": {
+      "get": {
+        "description": "Your groups in your order, those with no place yet last, by name.\nWhich one a category is in, the category says.",
+        "operationId": "get_category_groups_api_v1_category_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryGroupResponse"
+                  },
+                  "title": "Response Get Category Groups Api V1 Category Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Category Groups",
+        "tags": [
+          "category groups"
+        ]
+      },
+      "post": {
+        "operationId": "create_category_group_api_v1_category_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryGroupCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Category Group",
+        "tags": [
+          "category groups"
+        ]
+      }
+    },
+    "/api/v1/category-groups/{group_id}": {
+      "delete": {
+        "description": "Delete a group. Its categories stay, without a group, and so does\neverything filed under them.",
+        "operationId": "delete_category_group_api_v1_category_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Category Group",
+        "tags": [
+          "category groups"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_category_group_api_v1_category_groups__group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryGroupUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rename Category Group",
+        "tags": [
+          "category groups"
+        ]
+      }
+    },
+    "/api/v1/category-groups/{group_id}/place": {
+      "put": {
+        "description": "Put a group in its place among the others.",
+        "operationId": "place_category_group_api_v1_category_groups__group_id__place_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Place"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Place Category Group",
+        "tags": [
+          "category groups"
         ]
       }
     },
@@ -3918,10 +4670,11 @@
     },
     "/api/v1/transactions": {
       "get": {
+        "description": "Your transactions, the last payment made first, whenever the bank\nbooked it.",
         "operationId": "get_transactions_api_v1_transactions_get",
         "parameters": [
           {
-            "description": "uncategorized for what still needs filing: a fileable type, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
+            "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement, and not made before its Account's Filing Start. Left out, everything.",
             "in": "query",
             "name": "status",
             "required": false,
@@ -3935,7 +4688,7 @@
                   "type": "null"
                 }
               ],
-              "description": "uncategorized for what still needs filing: a fileable type, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
+              "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement, and not made before its Account's Filing Start. Left out, everything.",
               "title": "Status"
             }
           },
@@ -4282,6 +5035,174 @@
           }
         ],
         "summary": "Confirm Batch",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/known-transactions": {
+      "get": {
+        "description": "The Transactions this batch's file repeats, the newest first. The\naccount held them already, so the batch does not add them.",
+        "operationId": "get_known_transactions_api_v1_uploads__batch_id__known_transactions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchTransactionResponse"
+                  },
+                  "title": "Response Get Known Transactions Api V1 Uploads  Batch Id  Known Transactions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Known Transactions",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/missing-payments": {
+      "get": {
+        "description": "The pending payments this draft's file should have and does not, the\nnewest first. Empty once the batch is confirmed.",
+        "operationId": "get_missing_payments_api_v1_uploads__batch_id__missing_payments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MissingPaymentResponse"
+                  },
+                  "title": "Response Get Missing Payments Api V1 Uploads  Batch Id  Missing Payments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Missing Payments",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/missing-payments/{transaction_id}": {
+      "put": {
+        "description": "Say what became of one. The draft's balance counts the answer at once;\nthe account changes when the batch is confirmed.",
+        "operationId": "answer_missing_payment_api_v1_uploads__batch_id__missing_payments__transaction_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerMissingPayment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Missing Payment",
         "tags": [
           "uploads"
         ]

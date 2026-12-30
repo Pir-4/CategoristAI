@@ -7,13 +7,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core import Currency
 from app.schemas.partial_update import PartialUpdate
+from app.schemas.text import Storable
 from app.schemas.transactions import TransactionResponse
 
 # Bounded by the columns: note and description String(200), merchant
 # String(150) as on a Transaction.
-ReimbursementNote = Annotated[str, Field(min_length=1, max_length=200)]
-PurchaseMerchant = Annotated[str, Field(min_length=1, max_length=150)]
-PurchaseDescription = Annotated[str, Field(min_length=1, max_length=200)]
+ReimbursementNote = Annotated[
+    str, Storable, Field(min_length=1, max_length=200)
+]
+PurchaseMerchant = Annotated[str, Storable, Field(min_length=1, max_length=150)]
+PurchaseDescription = Annotated[
+    str, Storable, Field(min_length=1, max_length=200)
+]
 PurchaseAmount = Annotated[
     Decimal,
     Field(
@@ -28,16 +33,6 @@ PurchaseAmount = Annotated[
 ]
 
 
-class ReimbursementCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    transfer_ids: list[UUID] = Field(
-        min_length=1,
-        description="Your outgoing external transfers that paid someone back.",
-    )
-    note: ReimbursementNote | None = None
-
-
 class ReimbursementTransferAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -50,15 +45,32 @@ class PurchaseCreate(BaseModel):
     amount: PurchaseAmount
     category_id: UUID = Field(description="One of your active Categories.")
     # Module-qualified: a field named `date` would shadow the type.
-    date: dt.date = Field(
-        default_factory=dt.date.today,
+    date: dt.date | None = Field(
+        default=None,
         description=(
-            "The day the purchase counts on in its Category. Today when "
-            "left out."
+            "The day the purchase counts on in its Category. Left out, the "
+            "day the earliest of the transfers was made."
         ),
     )
     merchant: PurchaseMerchant | None = None
     description: PurchaseDescription | None = None
+
+
+class ReimbursementCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transfer_ids: list[UUID] = Field(
+        min_length=1,
+        description="Your outgoing external transfers that paid someone back.",
+    )
+    note: ReimbursementNote | None = None
+    purchases: list[PurchaseCreate] = Field(
+        default=[],
+        description=(
+            "The first purchases, created together with the Reimbursement: "
+            "if one is refused, there is no Reimbursement either."
+        ),
+    )
 
 
 class PurchaseUpdate(PartialUpdate):

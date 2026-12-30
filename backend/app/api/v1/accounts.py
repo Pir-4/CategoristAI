@@ -15,12 +15,19 @@ from app.schemas import (
     AliasPreviewRequest,
     AliasPreviewResponse,
     BalanceResponse,
+    LeftToFileResponse,
     OutsideNameUpdate,
+    Place,
     ReconciliationResponse,
     TransactionResponse,
     TransferNameResponse,
 )
-from app.services import account_service, alias_service, balance_service
+from app.services import (
+    account_service,
+    alias_service,
+    balance_service,
+    filing_service,
+)
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
@@ -41,8 +48,9 @@ async def get_accounts(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[AccountResponse]:
-    """Every account, closed ones included (`is_active: false`), by name
-    regardless of case, then oldest first."""
+    """Every account, closed ones included (`is_active: false`), in your
+    order. Those with no place yet follow: the main ones before the savings,
+    each by name."""
     views = await account_service.list_accounts(session, user)
     return [AccountResponse.of(view) for view in views]
 
@@ -56,6 +64,21 @@ async def get_balances(
     accounts, closed ones included. Each in its own currency, never added up."""
     balances = await balance_service.list_balances(session, user)
     return [BalanceResponse.of(balance) for balance in balances]
+
+
+@router.get("/left-to-file")
+async def get_left_to_file(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LeftToFileResponse]:
+    """How many transactions of every account are left to file, in the order
+    of the accounts, closed ones and zeros included. As many as
+    `GET /transactions?status=uncategorized` lists for the account."""
+    counts = await filing_service.count_left_to_file(session, user)
+    return [
+        LeftToFileResponse(account_id=account_id, count=count)
+        for account_id, count in counts.items()
+    ]
 
 
 @router.post("/aliases/preview")
@@ -113,9 +136,10 @@ async def get_account_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[TransactionResponse]:
-    """The account's confirmed history, the newest first: what its balance is
-    counted from, and the reverted transactions, which count in no figure. A
-    draft's rows are not here until it is confirmed."""
+    """The account's confirmed history, the last payment made first, whenever
+    the bank booked it: what its balance is counted from, and the reverted
+    transactions, which count in no figure. A draft's rows are not here until
+    it is confirmed."""
     structlog.contextvars.bind_contextvars(account_id=str(account_id))
     history = await balance_service.account_history(session, user, account_id)
     return [TransactionResponse.model_validate(each) for each in history]
@@ -181,3 +205,16 @@ async def get_reconciliations(
         session, user, account_id
     )
     return [ReconciliationResponse.model_validate(r) for r in records]
+
+
+@router.put("/{account_id}/place", status_code=status.HTTP_204_NO_CONTENT)
+async def place_account(
+    account_id: UUID,
+    data: Place,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Put an account in its place in your list, closed ones included."""
+    structlog.contextvars.bind_contextvars(account_id=str(account_id))
+    await account_service.place_account(session, user, account_id, data)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -17,8 +17,9 @@ from app.core.exceptions import (
     UnknownAccountProductError,
 )
 from app.models import Account, Transaction, UploadBatch, User
-from app.schemas import AccountCreate, AccountUpdate, AliasAgreement
+from app.schemas import AccountCreate, AccountUpdate, AliasAgreement, Place
 from app.services import alias_service
+from app.services.arrangement import place
 from app.services.institution_parser import products_for
 from app.services.ownership import (
     lock_accounts,
@@ -139,6 +140,7 @@ async def create_account(
         aliases=data.aliases,
         currency=data.currency,
         product=data.product,
+        filing_start=data.filing_start,
     )
     session.add(new_account)
 
@@ -189,9 +191,11 @@ async def update_account(
     """
     started = time.perf_counter()
     # The agreement goes with the Aliases and is no change to the Account.
-    payload = data.model_dump(
-        exclude_none=True, exclude=set(AliasAgreement.model_fields)
-    )
+    payload = {
+        key: value
+        for key, value in data.changes().items()
+        if key not in AliasAgreement.model_fields
+    }
     changed_fields = sorted(payload)
     logger.info("account.update.started", fields=changed_fields)
 
@@ -241,6 +245,20 @@ async def update_account(
         duration_ms=elapsed_ms(started),
     )
     return view
+
+
+async def place_account(
+    session: AsyncSession, user: User, account_id: UUID, data: Place
+) -> None:
+    """Put an Account where the owner wants it in the list."""
+    started = time.perf_counter()
+    logger.info("account.place.started")
+    # All of them, as every one may get a new number.
+    await lock_accounts(session, user)
+    account = await owned_account(session, user, account_id)
+    place(await owned_accounts(session, user), account, data.before_id)
+    await session.commit()
+    logger.info("account.placed", duration_ms=elapsed_ms(started))
 
 
 async def delete_account(

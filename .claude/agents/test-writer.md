@@ -49,7 +49,10 @@ is much cheaper than reviewing finished tests.
     bulk of the cases. Statement-level rules go through `read_statement`.
   - **integration** (`backend/tests/integration/`) — the real app over ASGI and the
     real Postgres; wiring only.
-  - **e2e** stays empty until Phase 5; LLM evals are a separate kind with their
+  - **screens** (`frontend/src/**/*.test.tsx`) — what the page itself decides,
+    through the whole app on a fake network; never a rule the backend decides.
+    How, in `frontend/AGENTS.md`.
+  - **e2e** stays empty until Phase 4; LLM evals are a separate kind with their
     own home, never a test in `backend/tests/`.
 - A statement-level rule gets a golden scenario: a **new directory** under
   `backend/tests/test_data/golden/` with a hand-written CSV and `expected.toml` whose

@@ -7,9 +7,11 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 
 | Need | Interface | Notes |
 |---|---|---|
-| a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions / owned_categories` | raises the typed not-found; somebody else's id reads as missing |
+| a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions / owned_categories / owned_category_group(s)` | raises the typed not-found; somebody else's id reads as missing |
 | what an Account is worth, and where it disagrees with the bank | `balance_calculator.read_chain(transactions, as_of)` | pure; sorts into Balance Chain order itself |
 | the confirmed Balance of every Account | `balance_service.list_balances` | a fixed number of queries; `has_history` tells "nothing confirmed yet" from zero |
+| the order Transactions are read in | `balance_calculator.newest_purchase_first` | pure; by Purchase Day, ties as the Balance Chain backwards; an Account's history and the transaction list share it |
+| what is left to file | `filing_service.left_to_file / count_left_to_file` | the one rule, behind the list (`transaction_service.get_transactions(uncategorised=True)`) and the number beside each Account |
 | one Account's confirmed Transactions, the newest first | `balance_service.account_history` | the rows its Balance counts, and the reverted ones; no Draft's |
 | a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers by the rule below |
 | whether a transfer is internal | `internal_transfers.other_end_names / transfer_type` | pure; the one rule (ADR-0004), for a file being read and for saved transfers alike |
@@ -21,13 +23,17 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | whether a Reimbursement is settled, and whether a change may leave it so | `settlement.settle(transfer_amounts, purchase_amounts)` | pure; every write that moves the totals asks it about the *proposed* amounts before writing |
 | a Transaction's Status | `settlement.status_of(has_category=, settled=)` | the one rule: a Category, or a settled Reimbursement |
 | a Category something new may be filed under | `category_service.usable_category` | mine and not archived; Transactions and Reimbursed Purchases alike |
+| the headings over Categories | `category_group_service.*`; which one a Category is in is written by `category_service` | a write that refers to a group reads it with `owned_category_group(..., for_key_share=True)`, so it cannot be deleted under it |
+| the order the owner put Accounts, Category Groups or Categories in | `arrangement.place(rows, moved, before_id)` behind `place_account / place_group / place_category` | pure; numbers the whole list; a null `position` is one nobody placed yet, listed after the placed ones by the default order: main Accounts before savings (`institution_parser.product_rank`), the rest by name |
 | Reimbursements and their purchases | `reimbursement_service.*`; `check_transfer_edit` for `PATCH /transactions` on a grouped transfer; `settled_ids` for a query over Transactions | ADR-0005 |
-| idempotent re-upload | `transaction_identity.number_occurrences / split_duplicates` | built from `TRANSACTION_IDENTITY` |
+| idempotent re-upload | `transaction_identity.number_occurrences / split_duplicates` | built from `TRANSACTION_IDENTITY`; a pending payment is recognised under another name too, as the bank may rename it when it books it |
 | what a later statement says of a pending payment | `bank_updates.is_news / with_updates / apply_updates` | kept beside the Draft as `BankUpdate`; read on copies, written to the Transaction when the Batch is confirmed |
+| a pending payment a later statement should have and does not | `missing_payments.ask_about_missing / with_answers / apply_answers` | asked beside the Draft as `MissingPayment`, gone with it; any new figure read from a Draft goes through `with_answers` too |
 | every Account with the Draft it has open | `account_service.list_accounts`; `upload_service.open_drafts(session, account_ids)` | one query for all of them |
 | the Draft lifecycle | `upload_service.create_draft / read_batch / confirm_draft / discard_draft` | ADR-0002 |
 | what became of every row of a file | `read_batch(...).report`, an `UploadReport` | stored with the Batch at the upload, lists capped once; None for older Batches |
 | the rows one upload added or updated | `upload_service.read_batch_transactions` | the newest first: the Balance Chain backwards |
+| the Transactions an upload's file repeats | `upload_service.read_known_transactions` | by the ids its report keeps; read as they are now, in the same order |
 
 Reuse these before writing a query or a calculation of your own: a second
 copy of an ownership check or of the chain order is the bug this layout

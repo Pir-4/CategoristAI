@@ -1,75 +1,32 @@
 // The session module through its public interface and the API client it
-// hands out. Only `fetch` is replaced: it is the network. Each test builds a
-// small fake backend that issues and checks access tokens the way the real
-// one does, and then reads which requests reached it.
+// hands out. Only `fetch` is replaced: it is the network. Each test tells the
+// fake backend to issue and check access tokens the way the real one does, and
+// then reads which requests reached it.
 
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
+import { type Call, fakeBackend, type Routes, refusal, tokens } from "../testing/backend";
 import type { Schemas } from "./client";
 import { createSession } from "./session";
 
 const ORIGIN = "https://app.test";
 
-type Route = (request: Request) => Response | Promise<Response>;
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function refusal(status: number, code: Schemas["ErrorCode"]): Response {
-  return json(status, { code, message: code, request_id: "req", details: null });
-}
-
-/** "METHOD /path", the path without the API prefix: how the fake backend routes. */
-function keyOf(request: Request): string {
-  return `${request.method} ${new URL(request.url).pathname.replace("/api/v1", "")}`;
-}
-
-/** The body of a login, registration or refresh that issued this access token. */
-function tokens(accessToken: string): Response {
-  return json(200, { token_type: "bearer", access_token: accessToken });
-}
-
-/** A backend on the fake network: routes by "METHOD /path", records every request. */
-function fakeBackend(routes: Record<string, Route>) {
-  const sent: Request[] = [];
-  async function fetch(request: Request): Promise<Response> {
-    sent.push(request.clone());
-    const route = routes[keyOf(request)];
-    if (route === undefined) {
-      throw new Error(`the fake backend has no route for ${keyOf(request)}`);
-    }
-    return route(request);
-  }
-  const to = (key: string) => sent.filter((request) => keyOf(request) === key);
-  return {
-    fetch,
-    /** How many requests reached `METHOD /path`. */
-    count: (key: string) => to(key).length,
-    /** The bearer token the last request to `METHOD /path` carried, if any. */
-    lastBearer: (key: string) => to(key).at(-1)?.headers.get("Authorization") ?? null,
-  };
-}
-
 /** A network that cannot reach the backend: fetch rejects, as the browser's does. */
-const unreachable: Route = () => {
+const unreachable = () => {
   throw new TypeError("Failed to fetch");
 };
 
 /** A response that settles only when the test says so. */
-function held(response: () => Response) {
+function held<R>(answer: () => R) {
   let release: () => void = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   return {
-    route: (async () => {
+    route: async () => {
       await released;
-      return response();
-    }) as Route,
+      return answer();
+    },
     release: () => release(),
   };
 }
@@ -78,19 +35,18 @@ function held(response: () => Response) {
  * /users/me as the backend answers it: data for the token named, an expired
  * token refused for any other, and no header at all refused as such.
  */
-function me(validToken: string): Route {
-  return (request) => {
-    const header = request.headers.get("Authorization");
-    if (header === null) {
+function me(validToken: string) {
+  return ({ bearer }: Call<"GET /users/me">) => {
+    if (bearer === null) {
       return refusal(401, "http_error");
     }
-    return header === `Bearer ${validToken}`
-      ? json(200, { id: "u1", login: "auto_test_x", created_at: "2026-12-26T00:00:00Z" })
+    return bearer === validToken
+      ? { id: "u1", login: "auto_test_x", created_at: "2026-12-26T00:00:00Z" }
       : refusal(401, "token_expired");
   };
 }
 
-function start(routes: Record<string, Route>) {
+function start(routes: Routes) {
   const backend = fakeBackend(routes);
   const queryClient = new QueryClient();
   const session = createSession({ fetch: backend.fetch, baseUrl: ORIGIN, queryClient });
@@ -114,7 +70,7 @@ describe("restore", () => {
     // Then the User is signed in, and requests carry the restored token.
     expect(session.getStatus()).toBe("signedIn");
     await session.api.GET("/api/v1/users/me");
-    expect(backend.lastBearer("GET /users/me")).toBe("Bearer restored");
+    expect(backend.sent("GET /users/me").at(-1)?.bearer).toBe("restored");
   });
 
   it.each([
@@ -122,7 +78,7 @@ describe("restore", () => {
     // The loader must end even when the backend is down: Log in, not a spinner.
     ["fails", () => refusal(502, "internal_error")],
     ["cannot be reached", unreachable],
-  ] as [string, Route][])("signs the User out when the backend %s", async (_case, refresh) => {
+  ] as const)("signs the User out when the backend %s", async (_case, refresh) => {
     // Given a browser whose cookie does not restore a session.
     const { session } = start({ "POST /auth/refresh": refresh });
 
@@ -135,7 +91,7 @@ describe("restore", () => {
 });
 
 /** A signed-in session whose access token the backend has since let expire. */
-async function signedInWithAnExpiredToken(routes: Record<string, Route>) {
+async function signedInWithAnExpiredToken(routes: Routes) {
   const started = start({
     "POST /auth/login": () => tokens("expired"),
     ...routes,
@@ -157,9 +113,9 @@ describe("renewal", () => {
 
     // Then it gets the data: refreshed once, retried once with the new token.
     expect(data?.login).toBe("auto_test_x");
-    expect(backend.count("POST /auth/refresh")).toBe(1);
-    expect(backend.count("GET /users/me")).toBe(2);
-    expect(backend.lastBearer("GET /users/me")).toBe("Bearer fresh");
+    expect(backend.sent("POST /auth/refresh")).toHaveLength(1);
+    expect(backend.sent("GET /users/me")).toHaveLength(2);
+    expect(backend.sent("GET /users/me").at(-1)?.bearer).toBe("fresh");
   });
 
   it("sends an uploaded file again whole when its token had expired", async () => {
@@ -167,11 +123,11 @@ describe("renewal", () => {
     const names: string[] = [];
     const { session } = await signedInWithAnExpiredToken({
       "POST /auth/refresh": () => tokens("fresh"),
-      "POST /uploads": async (request) => {
+      "POST /uploads": async ({ request, bearer }) => {
         const file = (await request.formData()).get("upload_file") as File;
         names.push(`${file.name}: ${await file.text()}`);
-        return request.headers.get("Authorization") === "Bearer fresh"
-          ? json(200, { batch_id: "b1" })
+        return bearer === "fresh"
+          ? Response.json({ batch_id: "b1" } satisfies Partial<Schemas["UploadResult"]>)
           : refusal(401, "token_expired");
       },
     });
@@ -209,7 +165,7 @@ describe("renewal", () => {
     ]);
 
     // Then one refresh served both, and both got their data.
-    expect(backend.count("POST /auth/refresh")).toBe(1);
+    expect(backend.sent("POST /auth/refresh")).toHaveLength(1);
     expect(first.data?.login).toBe("auto_test_x");
     expect(second.data?.login).toBe("auto_test_x");
   });
@@ -226,8 +182,8 @@ describe("renewal", () => {
 
     // Then the caller gets the refusal, not a loop.
     expect(response.status).toBe(401);
-    expect(backend.count("POST /auth/refresh")).toBe(1);
-    expect(backend.count("GET /users/me")).toBe(2);
+    expect(backend.sent("POST /auth/refresh")).toHaveLength(1);
+    expect(backend.sent("GET /users/me")).toHaveLength(2);
   });
 
   it("does not refresh on a 401 that is not an expired token", async () => {
@@ -242,7 +198,7 @@ describe("renewal", () => {
 
     // Then the refusal is final: no refresh.
     expect(response.status).toBe(401);
-    expect(backend.count("POST /auth/refresh")).toBe(0);
+    expect(backend.sent("POST /auth/refresh")).toHaveLength(0);
   });
 });
 
@@ -263,7 +219,7 @@ describe("a refresh that fails without refusing", () => {
     expect(response.status).toBe(401);
     expect(session.getStatus()).toBe("signedIn");
     expect(queryClient.getQueryData(["users", "me"])).toEqual({ login: "auto_test_x" });
-    expect(backend.count("POST /auth/refresh")).toBe(1);
+    expect(backend.sent("POST /auth/refresh")).toHaveLength(1);
   });
 });
 
@@ -285,35 +241,32 @@ describe("the end of a session", () => {
     expect(response.status).toBe(401);
     expect(seen).toEqual(["signedOut"]);
     await session.api.GET("/api/v1/users/me");
-    expect(backend.lastBearer("GET /users/me")).toBeNull();
+    expect(backend.sent("GET /users/me").at(-1)?.bearer).toBeNull();
   });
 
   it.each([
     ["answers with an error", () => refusal(500, "internal_error")],
     ["cannot be reached", unreachable],
-  ] as [string, Route][])(
-    "logs out locally even when the logout endpoint %s",
-    async (_case, logout) => {
-      // Given a signed-in User with data in the query cache.
-      const { backend, queryClient, session } = await signedInWithAnExpiredToken({
-        "POST /auth/logout": logout,
-        "GET /users/me": me("expired"),
-      });
-      queryClient.setQueryData(["users", "me"], { login: "auto_test_x" });
+  ] as const)("logs out locally even when the logout endpoint %s", async (_case, logout) => {
+    // Given a signed-in User with data in the query cache.
+    const { backend, queryClient, session } = await signedInWithAnExpiredToken({
+      "POST /auth/logout": logout,
+      "GET /users/me": me("expired"),
+    });
+    queryClient.setQueryData(["users", "me"], { login: "auto_test_x" });
 
-      // When they log out and the backend fails them. An unreachable backend is
-      // reported: its cookie survives, which the app may want to say.
-      await session.logOut().catch(() => undefined);
+    // When they log out and the backend fails them. An unreachable backend is
+    // reported: its cookie survives, which the app may want to say.
+    await session.logOut().catch(() => undefined);
 
-      // Then the endpoint was asked, and nothing of the session is left behind:
-      // not the status, not the token, not the data they saw.
-      expect(backend.count("POST /auth/logout")).toBe(1);
-      expect(session.getStatus()).toBe("loggedOut");
-      expect(queryClient.getQueryCache().getAll()).toEqual([]);
-      await session.api.GET("/api/v1/users/me");
-      expect(backend.lastBearer("GET /users/me")).toBeNull();
-    },
-  );
+    // Then the endpoint was asked, and nothing of the session is left behind:
+    // not the status, not the token, not the data they saw.
+    expect(backend.sent("POST /auth/logout")).toHaveLength(1);
+    expect(session.getStatus()).toBe("loggedOut");
+    expect(queryClient.getQueryCache().getAll()).toEqual([]);
+    await session.api.GET("/api/v1/users/me");
+    expect(backend.sent("GET /users/me").at(-1)?.bearer).toBeNull();
+  });
 
   it("logs out only after a refresh in flight has answered", async () => {
     // The refresh's answer sets a new cookie. A logout sent before it would
@@ -329,13 +282,13 @@ describe("the end of a session", () => {
       "POST /auth/refresh": refresh.route,
       "POST /auth/logout": () => {
         logoutWaited = refreshAnswered;
-        return new Response(null, { status: 204 });
+        return undefined;
       },
       "GET /users/me": me("fresh"),
     });
     // Given a renewal in flight.
     const request = session.api.GET("/api/v1/users/me");
-    await vi.waitFor(() => expect(backend.count("POST /auth/refresh")).toBe(1));
+    await vi.waitFor(() => expect(backend.sent("POST /auth/refresh")).toHaveLength(1));
 
     // When the User logs out, and the refresh answers only afterwards.
     const loggingOut = session.logOut();
@@ -352,11 +305,11 @@ describe("the end of a session", () => {
     const answer = held(() => refusal(401, "token_expired"));
     const { backend, session } = await signedInWithAnExpiredToken({
       "GET /users/me": answer.route,
-      "POST /auth/logout": () => new Response(null, { status: 204 }),
+      "POST /auth/logout": () => undefined,
       "POST /auth/refresh": () => tokens("fresh"),
     });
     const request = session.api.GET("/api/v1/users/me");
-    await vi.waitFor(() => expect(backend.count("GET /users/me")).toBe(1));
+    await vi.waitFor(() => expect(backend.sent("GET /users/me")).toHaveLength(1));
 
     // When the User logs out, and only then does the request fail as expired.
     await session.logOut();
@@ -365,7 +318,7 @@ describe("the end of a session", () => {
 
     // Then that late expiry does not refresh the ended session back to life.
     expect(response.status).toBe(401);
-    expect(backend.count("POST /auth/refresh")).toBe(0);
+    expect(backend.sent("POST /auth/refresh")).toHaveLength(0);
     expect(session.getStatus()).toBe("loggedOut");
   });
 });
@@ -384,6 +337,6 @@ describe("sign up", () => {
     // Then they are signed in, and requests carry the new token.
     expect(session.getStatus()).toBe("signedIn");
     await session.api.GET("/api/v1/users/me");
-    expect(backend.lastBearer("GET /users/me")).toBe("Bearer registered");
+    expect(backend.sent("GET /users/me").at(-1)?.bearer).toBe("registered");
   });
 });

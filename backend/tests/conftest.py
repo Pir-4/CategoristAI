@@ -107,6 +107,7 @@ def account_factory(auth_client: AsyncClient):
         institution: str = str(SEED_INSTITUTION),
         opening_balance: str | None = None,
         opening_balance_date: str | None = None,
+        filing_start: str | None = None,
         expect_status: int = 200,
     ) -> dict:
         payload = {
@@ -120,6 +121,8 @@ def account_factory(auth_client: AsyncClient):
             payload["opening_balance"] = opening_balance
         if opening_balance_date is not None:
             payload["opening_balance_date"] = opening_balance_date
+        if filing_start is not None:
+            payload["filing_start"] = filing_start
 
         response = await auth_client.post("/accounts", json=payload)
         assert response.status_code == expect_status, response.text
@@ -164,6 +167,7 @@ def transaction_factory(session: AsyncSession):
         merchant: str | None = None,
         amount: Decimal = SEED_AMOUNT,
         start_date: datetime = SEED_START_DATE,
+        completed_date: datetime | None = None,
         occurrence: int = 0,
         bank_state=SEED_BANK_STATE,
         reported_balance: Decimal | None = None,
@@ -172,6 +176,7 @@ def transaction_factory(session: AsyncSession):
         batch_status: BatchStatus | None = None,
     ) -> Transaction:
         """`currency` applies only to the account created here.
+        `completed_date` left out is the moment of `start_date`.
         `batch_status` puts the row in an Upload Batch of that status; left
         out, the row belongs to no batch, which counts as confirmed (the
         Opening Balance is entered that way)."""
@@ -198,7 +203,7 @@ def transaction_factory(session: AsyncSession):
             account_id=account_id,
             batch_id=batch_id,
             start_date=start_date,
-            completed_date=start_date,
+            completed_date=completed_date or start_date,
             amount=amount,
             fee=SEED_FEE,
             merchant=merchant or auto_test_name(6),

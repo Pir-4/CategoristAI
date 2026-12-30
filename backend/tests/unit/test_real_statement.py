@@ -26,6 +26,7 @@ the calculator, without a database.
 
 import logging
 from collections.abc import Iterator
+from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
 
@@ -33,6 +34,7 @@ import pytest
 
 from app.core import BankState, Currency, Institution, setup_logging
 from app.models import Account, Transaction
+from app.services.account_service import build_opening_transaction
 from app.services.balance_calculator import read_chain
 from app.services.csv_service import split_csv
 from app.services.institution_parser.revolut import RevolutAccountFormat
@@ -69,7 +71,8 @@ def silenced_logs() -> Iterator[None]:
 
 
 def _personal_chain(index: int) -> list[Transaction]:
-    """The statement's personal rows in chain order, read through
+    """The statement's personal rows in chain order, after the Opening Balance
+    when the export starts later than the account does. Read through
     `read_statement` - the function an upload reads a file through, so the
     order checked here is the order the app computes the balance in.
 
@@ -114,7 +117,35 @@ def _personal_chain(index: int) -> list[Transaction]:
                 for issue in statement.failed[:10]
             )
         )
-    return list(read_chain(statement.transactions).chain)
+    chain = list(read_chain(statement.transactions).chain)
+    opening = _opening_balance(account, chain)
+    return chain if opening is None else [opening, *chain]
+
+
+def _opening_balance(
+    account: Account, chain: list[Transaction]
+) -> Transaction | None:
+    """What the account held before the first row, for an export that starts
+    in the middle of its history: the figure its owner would state when
+    adding it. None for an export that starts from nothing.
+
+    Read off the first figure the bank printed, so that one row proves
+    nothing here; every later one still has to agree with the bank's.
+    """
+    held = Decimal("0")
+    for transaction in chain:
+        if transaction.bank_state is not BankState.SETTLED:
+            continue
+        held -= transaction.amount - transaction.fee
+        if transaction.reported_balance is not None:
+            held += transaction.reported_balance
+            break
+    if held == 0:
+        return None
+    first_day = chain[0].completed_date.date()
+    return build_opening_transaction(
+        account.id, held, datetime.combine(first_day, time.min)
+    )
 
 
 @pytest.mark.parametrize(

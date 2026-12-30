@@ -24,8 +24,9 @@ UNKNOWN_ID = "00000000-0000-0000-0000-000000000000"
 
 RENAMED = "auto_test_renamed"
 
-# Every field of AccountUpdate, explicitly null. The service drops None
-# values, so this must read as "change nothing" - exactly like `{}`.
+# Every field of AccountUpdate whose column cannot hold a null, sent as null.
+# It must read as "change nothing" - exactly like `{}`. `filing_start` is left
+# out: a null there clears it.
 ALL_FIELDS_NULL = {
     "name": None,
     "aliases": None,
@@ -143,7 +144,7 @@ async def test_an_empty_account_patch_returns_the_account_unchanged(
 ):
     """Nothing to apply is a 200, not a write of NULLs.
 
-    Dropping `exclude_none` would push `name=None` into a NOT NULL column, so
+    Naming `name` in `clearable` would push None into a NOT NULL column, so
     the whole response body is compared, not just the status.
     """
     # Given an account.
@@ -155,6 +156,35 @@ async def test_an_empty_account_patch_returns_the_account_unchanged(
     # Then the account comes back exactly as it was.
     assert response.status_code == 200, f"{label}: {response.text}"
     assert response.json() == account
+
+
+async def test_the_filing_start_is_kept_until_it_is_cleared(
+    auth_client: AsyncClient, account_factory
+):
+    """The day the owner files from is theirs to set and to take away: only
+    an explicit null clears it. An edit of something else that lost it would
+    bring years of old history back as work to do."""
+
+    async def stored() -> str | None:
+        listed = await auth_client.get("/accounts")
+        assert listed.status_code == 200, listed.text
+        [each] = listed.json()
+        return each["filing_start"]
+
+    # Given an account created with a Filing Start.
+    account = await account_factory(filing_start="2027-01-01")
+    assert await stored() == "2027-01-01"
+
+    # When something else is edited, then the day stays.
+    url = f"/accounts/{account['id']}"
+    renamed = await auth_client.patch(url, json={"name": RENAMED})
+    assert renamed.status_code == 200, renamed.text
+    assert await stored() == "2027-01-01"
+
+    # When it is sent as null, then it is gone.
+    cleared = await auth_client.patch(url, json={"filing_start": None})
+    assert cleared.status_code == 200, cleared.text
+    assert await stored() is None
 
 
 async def test_listing_accounts_returns_only_the_callers_own(

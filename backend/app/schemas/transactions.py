@@ -1,8 +1,15 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 
 from app.core import (
     BankState,
@@ -10,6 +17,19 @@ from app.core import (
     TransactionType,
 )
 from app.schemas.partial_update import PartialUpdate
+from app.schemas.text import Storable
+
+# Bounded by the column, String(200), once the spaces around it are gone.
+# Blank text says nothing, so it is no Note: the same as an explicit null.
+TransactionNote = Annotated[
+    Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=200),
+        Storable,
+    ]
+    | None,
+    AfterValidator(lambda note: note or None),
+]
 
 
 class TransactionResponse(BaseModel):
@@ -31,6 +51,7 @@ class TransactionResponse(BaseModel):
     status: TransactionStatus
     reported_balance: Decimal | None
     transaction_type: TransactionType
+    note: str | None
     created_at: datetime
 
 
@@ -39,7 +60,7 @@ class TransactionUpdate(PartialUpdate):
 
     A partial update: a field left out stays as it is. `null` means
     different things per field, by what the column can hold: `category_id`
-    is optional, so an explicit `null` clears the Category; `merchant`,
+    and `note` are optional, so an explicit `null` clears them; `merchant`,
     `amount` and `fee` always hold a value, so `null` there changes nothing,
     as on the other update endpoints.
 
@@ -69,8 +90,15 @@ class TransactionUpdate(PartialUpdate):
             "the Category stays as it is."
         ),
     )
-    merchant: str | None = None
+    merchant: Annotated[str, Storable] | None = None
     amount: Decimal | None = None
     fee: Decimal | None = None
+    note: TransactionNote = Field(
+        default=None,
+        description=(
+            "Your own words on the Transaction, whatever its type. null or "
+            "blank text clears it. Left out, it stays as it is."
+        ),
+    )
 
-    clearable = frozenset({"category_id"})
+    clearable = frozenset({"category_id", "note"})

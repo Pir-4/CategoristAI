@@ -88,8 +88,22 @@ by hand.
 What the money actually did, according to the bank: settled, pending, or reverted. A
 reverted Transaction never moved money and is excluded from every Balance. Pending is the
 only state that changes: once the Upload Batch of a later statement that settles or reverts
-the payment is confirmed, the same Transaction takes the new state.
+the payment is confirmed, the same Transaction takes the new state, and the name the bank
+has for it by then. The user may say that a Missing Payment was cancelled; should the bank
+book it after all, the bank is right.
 _Avoid_: status (for this meaning)
+
+**Missing Payment**:
+A pending Transaction that a later statement covers the day of and does not have. The Draft
+asks the user what became of it: it is another Transaction, the bank cancelled it, or it is
+still pending. The answer is carried out when the Draft is confirmed.
+_Avoid_: lost payment, duplicate
+
+**Purchase Day**:
+The day the user made the payment, which is the day their banking app shows. The bank
+books a card payment up to a few days later, sometimes in the next month. What the money
+went on is always told by the Purchase Day; a Balance is counted by the day of booking.
+_Avoid_: transaction date, start date, completed date
 
 **Status**:
 Where a Transaction stands in our own pipeline — uncategorised, categorised, reviewed.
@@ -117,15 +131,37 @@ _Avoid_: conversion (that word is reserved for restating amounts in another curr
 
 **Category**:
 A label the user defines to say what a Transaction's money went on, such as groceries or
-rent. Categories are flat, with no parents or sub-categories, and a Transaction carries
-at most one of them. Only money that crosses the edge of the tracked Accounts is
+rent. A Category has no sub-categories, may belong to one Category Group, and a Transaction
+carries at most one Category. Only money that crosses the edge of the tracked Accounts is
 categorised: spending, income and external transfers, in either direction. Internal
 Transfers, Opening Balances and interest never are. A Category's total is the signed
 sum of what it holds, so a refund or a friend paying back their half reduces the
 spending it sits beside. A Category is never deleted, only archived: it stops being
 offered, and everything already filed under it stays there. A name is unique per user
 regardless of case and surrounding spaces, archived Categories included.
-_Avoid_: group, tag, bucket
+_Avoid_: group (that word means a Category Group), tag, bucket
+
+**Filing Start**:
+The day, set on each Account, from which the user files its Transactions under Categories.
+One whose Purchase Day is earlier is not asked about and not counted as left to file; it
+stays in the history and can still be filed by hand. Moving the day changes no
+Transaction. An Account without one is filed from the beginning.
+_Avoid_: cut-off, opening date
+
+**Category Group**:
+A heading the user puts several Categories under, such as "Essential" over groceries and
+transport. There is one level of them: a group holds Categories, never other groups. A
+Category is in one group or in none, and groups of income Categories are no different
+from the rest. A Transaction is filed under a Category, never under a group. Deleting a
+group leaves its Categories, and everything filed under them, without a group. The user
+puts the groups, and the Categories within each, in an order of their own.
+_Avoid_: parent category, category type
+
+**Note**:
+The user's own words on a Transaction, saying what the bank cannot know: that this visit
+to a supermarket was lunch in town and not the weekly shop. It changes no figure and is
+never taken from a statement.
+_Avoid_: description (that is the bank's text), comment, tag
 
 **Reimbursement**:
 One or more outgoing external transfers by which the user pays someone back, in one sum,
@@ -134,7 +170,8 @@ transfers are settled as a whole, not one by one: a transfer that fell short and
 one that made up the difference belong to the same Reimbursement. It is settled when its
 purchases add up to its transfers; until then the difference is uncategorised money.
 Purchases may never add up to more than the transfers.
-_Avoid_: split, compensation
+On the page the action, and only the action, is called "Split".
+_Avoid_: split (for the thing), compensation
 
 **Reimbursed Purchase**:
 One purchase inside a Reimbursement: what was bought, for how much, on what day, in which

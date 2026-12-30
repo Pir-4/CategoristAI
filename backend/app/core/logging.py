@@ -147,7 +147,16 @@ def setup_logging() -> None:
         ]
     else:
         # ConsoleRenderer formats exceptions itself - no dict_tracebacks here.
-        renderers = [structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty())]
+        # show_locals=False for the same reason as above: by default every
+        # frame prints the request it was handling, passwords included.
+        renderers = [
+            structlog.dev.ConsoleRenderer(
+                colors=sys.stdout.isatty(),
+                exception_formatter=structlog.dev.RichTracebackFormatter(
+                    show_locals=False
+                ),
+            )
+        ]
 
     formatter = structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=[structlog.stdlib.ExtraAdder(), *shared],

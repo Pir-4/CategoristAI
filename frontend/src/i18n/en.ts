@@ -14,6 +14,8 @@ export const en = {
   language: "Language",
   cancel: "Cancel",
   tryAgain: "Try again",
+  /** Beside a figure that is no amount, or could be two. */
+  amountUnread: "Write the amount in digits, for example 1234.56",
 
   pages: {
     previous: "Previous page",
@@ -22,6 +24,7 @@ export const en = {
 
   shell: {
     accounts: "Accounts",
+    categories: "Categories",
     toggleNavigation: "Toggle navigation",
     signedInAs: (login: string) => `Signed in as ${login}`,
     logOut: "Log out",
@@ -87,10 +90,28 @@ export const en = {
     missingWhy: "It was deleted, or the link is wrong.",
     pendingWhy: (pending: string, booked: string) =>
       `This already counts pending payments: ${pending}. The bank has not booked them yet. Without them it would be ${booked}.`,
+    rename: "Rename",
+    edit: "Edit",
+    editAliases: "Edit aliases",
+    noAliases: "None yet.",
     draftApart: "A statement is waiting to be confirmed. Its transactions are not here yet.",
     transactions: "Transactions",
     loadFailed: "Could not load the transactions",
     none: "No confirmed transactions yet.",
+    reconciliationLoadFailed: "Could not load the last check against the bank",
+    agreed: (day: string) => `Checked against your banking app on ${day}: the figures agreed.`,
+    disagreed: (day: string, reported: string, computed: string, difference: string) =>
+      `Checked against your banking app on ${day}: it showed ${reported}, and here it was ${computed}. Difference: ${difference}.`,
+  },
+
+  /** The Transactions that still need a Category: their number, and the switch that shows them. */
+  leftToFile: {
+    title: "Without a category",
+    count: (count: string) => `Without a category: ${count}`,
+    all: "All",
+    shown: "Which transactions to show",
+    nothing: "Nothing left to file: every transaction that needs a category has one.",
+    countFailed: "Could not count the transactions without a category",
   },
 
   accountForm: {
@@ -106,6 +127,11 @@ export const en = {
     productHint: "What the bank calls this kind of account.",
     productMissing: "Pick a product",
     currencyMissing: "Pick a currency",
+    filingStart: "File transactions from",
+    filingStartHint:
+      "Transactions you made before this day stay in the history, but do not count as left without a category. Leave it empty to file from the very beginning. You can change it at any time.",
+    filingStartIncomplete: "Enter the whole date, or clear it",
+    filingStartClear: "Clear the date",
     aliases: "Aliases",
     aliasesHint:
       "How statements of your other accounts name this one. A transfer that mentions an alias counts as between your accounts, not as spending. Press Enter after each. Optional.",
@@ -145,7 +171,7 @@ export const en = {
     categorised: (count: string) =>
       `Have a category now: ${count}. A transfer between your accounts never has one.`,
     inReimbursement: (count: string) =>
-      `Belong to a reimbursement: ${count}. While they do, these aliases cannot be saved. Reimbursements have no page in the app yet, so for now leave these aliases out.`,
+      `Split into purchases: ${count}. While they are, these aliases cannot be saved. Open each on its account’s page and undo its split first, or leave these aliases out.`,
     transfer: "Transfer",
     amount: "Amount",
     listedOf: (listed: string, total: string) => `The latest ${listed} of ${total} are listed.`,
@@ -156,7 +182,7 @@ export const en = {
       "The categories of these transfers changed while the list was open. Check it again, then tick this.",
     failed: "Could not check which transfers change",
     failedWhy:
-      "You can still save, only without seeing them first. If any of them has a category or belongs to a reimbursement, nothing will be saved.",
+      "You can still save, only without seeing them first. If any of them has a category or is split into purchases, nothing will be saved.",
   },
 
   /** The names external transfers carry, to pick aliases from. */
@@ -200,6 +226,87 @@ export const en = {
     deleteFailed: "Could not delete the account",
     closeFailed: "Could not close the account",
     closeInstead: "Close account instead",
+    confirm: "Delete",
+  },
+
+  arranging: {
+    up: "Move up",
+    down: "Move down",
+    failed: "Could not change the order",
+  },
+
+  categories: {
+    title: "Categories",
+    add: "Add category",
+    edit: "Edit category",
+    showArchived: "Show archived",
+    loadFailed: "Could not load your categories",
+    bringBackFailed: "Could not bring the category back",
+    none: "No categories yet",
+    noneHint:
+      "A category says what money went on: groceries, rent, travel. You file transactions under your own categories to see where the money goes. Create the first one.",
+    allArchived: "All your categories are archived",
+    allArchivedHint: "Turn on “Show archived” to see them or bring one back.",
+    name: "Name",
+    description: "Description",
+    actions: "Actions",
+    actionsFor: (name: string) => `Actions for ${name}`,
+    archived: "Archived",
+    editAction: "Edit",
+    moveAction: "Move to a group",
+    moveFailed: "Could not move the category",
+    archiveAction: "Archive",
+    bringBackAction: "Bring back",
+    addGroup: "Add group",
+    renameGroup: "Rename group",
+    actionsForGroup: (name: string) => `Actions for the group ${name}`,
+    renameGroupAction: "Rename",
+    deleteGroupAction: "Delete",
+    /** The heading over the categories that are in no group, here and in the picker. */
+    noGroup: "Without a group",
+    emptyGroup: "No categories here yet. Drag one here, or move it from its menu.",
+    archivedGroup: "All categories of this group are archived.",
+  },
+
+  categoryForm: {
+    saveFailed: "Could not save the category",
+    save: "Save",
+    nameHint: "Your own word for it. Renaming keeps everything filed there.",
+    nameMissing: "Enter a name",
+    descriptionHint: "What belongs here, to tell two close categories apart. Optional.",
+    group: "Group",
+    groupHint: "The heading it is listed under. Optional.",
+    bringBackWhy:
+      "You can bring the archived one back as it was, with everything filed there, instead of choosing another name. What you typed here will not be saved.",
+    bringBack: (name: string) => `Bring back “${name}”`,
+  },
+
+  moveCategory: {
+    title: "Move to a group",
+    which: (name: string) => `Where to list “${name}”`,
+    noGroups: "You have no groups yet. Add one, then move the category there.",
+    confirm: "Move",
+  },
+
+  archiveCategory: {
+    title: "Archive category?",
+    what: (name: string) =>
+      `“${name}” will no longer be offered for new transactions. Everything already filed there stays, and you can bring the category back at any time.`,
+    failed: "Could not archive the category",
+    confirm: "Archive",
+  },
+
+  groupForm: {
+    saveFailed: "Could not save the group",
+    save: "Save",
+    nameHint: "A heading for several categories, such as “Essential” over groceries and rent.",
+  },
+
+  deleteGroup: {
+    title: "Delete group?",
+    what: (name: string) =>
+      `Only the heading “${name}” will be deleted. Its categories stay, without a group, and so does everything filed under them.`,
+    failed: "Could not delete the group",
     confirm: "Delete",
   },
 
@@ -247,7 +354,9 @@ export const en = {
     appFigure: "Balance in the banking app",
     appFigureMissing: "Enter the figure your app shows",
     differenceWhy:
-      "Calculated minus what the app shows. You can confirm anyway: the difference will be recorded.",
+      "Calculated minus what the app shows. The balance here does not change by it: the difference is only recorded, and you can confirm anyway.",
+    differenceIs: (merchant: string) =>
+      `This is exactly the pending payment “${merchant}”, which this statement does not have. Say above what became of it, and the figures will agree.`,
     confirmFigure: "Confirm with this figure",
     back: "Back",
     confirmFailed: "Could not confirm the statement",
@@ -255,11 +364,36 @@ export const en = {
     confirmedBalance: (account: string, figure: string) => `“${account}” now holds ${figure}.`,
     differenceRecorded: (difference: string) =>
       `The difference with your banking app is recorded: ${difference}.`,
+    countingLeft: "Counting the transactions without a category…",
+    leftToFile: (account: string, count: string) =>
+      `Transactions without a category in “${account}”: ${count}`,
+    leftToFileWhy:
+      "This counts the whole account, not only this statement. If you leave it for later, the number stays beside the account.",
+    fileNow: "File now",
+    fileLater: "Later",
     discard: "Discard draft",
     discardTitle: "Discard draft?",
     discardWarning: (account: string) =>
       `This statement and its transactions will be removed from “${account}”. Everything confirmed earlier stays. This cannot be undone.`,
     discardFailed: "Could not discard the draft",
+  },
+
+  missingPayments: {
+    title: "Pending payments this statement does not have",
+    why: "The statement covers their days but does not list them, and they still count in the balance. What became of each? Nothing changes in the account until you confirm the statement.",
+    loadFailed: "Could not load the pending payments",
+    which: (merchant: string, amount: string, day: string) => `“${merchant}”, ${amount}, ${day}`,
+    same: "It is another transaction",
+    sameWhy:
+      "The bank changed its amount or time. One transaction will be left, with your category and note.",
+    noCandidates: "There is no transaction like it near that day.",
+    choose: "Which one",
+    choosePlaceholder: "Choose a transaction",
+    cancelled: "The bank cancelled it",
+    cancelledWhy: "It stays in the history but no longer counts in the balance.",
+    stillPending: "Still pending",
+    stillPendingWhy: "It goes on counting in the balance.",
+    notSaved: "Could not save the answer",
   },
 
   rowReport: {
@@ -297,8 +431,96 @@ export const en = {
     description: "Description",
     type: "Type",
     amount: "Amount",
+    category: "Category",
     fee: (amount: string) => `fee ${amount}`,
     wasPending: "Was pending",
+    nameBefore: (merchant: string) => `was “${merchant}”`,
+  },
+
+  transactionCategory: {
+    /** In place of the invitation to choose, on a row that need not be filed. */
+    notAsked: "—",
+    /** For a screen reader: which row the picker is in. */
+    of: (merchant: string | null) => (merchant === null ? "Category" : `Category of ${merchant}`),
+    notSaved: (merchant: string | null) =>
+      `Category not saved${merchant === null ? "" : ` for “${merchant}”`}`,
+  },
+
+  categoryPicker: {
+    choose: "Choose a category",
+    clear: "No category",
+    create: (name: string) => `Create “${name}”`,
+    none: "No categories yet. Type a name to create the first one.",
+    archivedHint: "Bring it back on the Categories page, or use another name.",
+  },
+
+  /** The User's own words on a Transaction (GLOSSARY: Note). */
+  transactionNote: {
+    label: "Note",
+    add: "Add a note",
+    edit: "Edit note",
+    save: "Save",
+  },
+
+  /** A Reimbursement (GLOSSARY): on the screen it is a transfer that was split. */
+  split: {
+    split: "Split",
+    splitOf: (merchant: string | null) => (merchant === null ? "Split" : `Split ${merchant}`),
+    purchases: "Purchases",
+    purchasesOf: (merchant: string | null) =>
+      merchant === null ? "Purchases" : `Purchases of ${merchant}`,
+    done: "Split",
+    left: (left: string) => `Split, ${left} left to account for`,
+    /** One from before the Filing Start, or what is left could not be read. */
+    inPart: "Split in part",
+    title: "Split a transfer",
+    why: "List what this transfer paid for. Each purchase counts in its own category.",
+    loadFailed: "Could not load the purchases",
+    gone: "This split is no longer there. Reload the page.",
+    leftOf: (left: string, total: string) => `Left to account for: ${left} of ${total}`,
+    nothingLeft: (total: string) => `All ${total} is accounted for.`,
+    amount: "Amount",
+    amountMissing: "Enter the amount",
+    category: "Category",
+    categoryMissing: "Choose a category",
+    day: "Day",
+    dayIncomplete: "Enter the whole date, or clear it",
+    dayHint: (several: boolean) =>
+      `The day of the ${several ? "earliest transfer" : "transfer"}, unless you change it.`,
+    merchant: "Shop (optional)",
+    description: "What was bought (optional)",
+    add: "Add purchase",
+    save: "Save",
+    saveFailed: "Could not save the purchase",
+    edit: "Edit",
+    editOf: (purchase: string) => `Edit ${purchase}`,
+    delete: "Delete",
+    deleteOf: (purchase: string) => `Delete ${purchase}`,
+    deleteFailed: "Could not delete the purchase",
+    finish: "Done",
+    undo: "Undo split",
+    undoWhat: (several: boolean) =>
+      `All the purchases listed here will be deleted. This cannot be undone. ${several ? "All the transfers listed here will be ordinary ones again, without a category." : "The transfer will be an ordinary one again, without a category."}`,
+    undoLastWhat:
+      "This is the only purchase of the split. If you delete it, the split is undone too: all its transfers will be ordinary ones again, without a category.",
+    undoConfirm: "Delete purchases and undo",
+    empty:
+      "This split has no purchases left. Until you add one or undo the split, its transfers cannot be given a category.",
+    undoFailed: "Could not undo the split",
+    filed: (category: string | undefined) =>
+      `This transfer is filed ${category === undefined ? "under a category" : `under “${category}”`}. Once it is split, its purchases have categories and the transfer itself has none. Clear its category first.`,
+    clear: "Clear the category",
+    clearFailed: "Could not clear the category",
+    addTransfer: "Add another transfer",
+    addTransferHint: "One you sent to pay for the same purchases, from any of your accounts.",
+    addTransferFailed: "Could not add the transfer",
+    transfersLoadFailed: "Could not load your transfers",
+    noTransfers:
+      "There is no other transfer to add. It has to be sent to someone else in the same currency, and still be without a category.",
+    noTransferFound: "No such transfer",
+    takeOut: "Take out",
+    takeOutOf: (transfer: string) => `Take out ${transfer}`,
+    takeOutFailed: "Could not take out the transfer",
   },
 
   transactionTypes: {

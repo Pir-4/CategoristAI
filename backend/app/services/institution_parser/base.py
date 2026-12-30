@@ -137,6 +137,8 @@ class InstitutionSpec:
 
     currencies: tuple[Currency, ...]
     products: tuple[Product, ...]
+    """The main one first, savings after it: Accounts are listed so until the
+    owner arranges them (`product_rank`)."""
     formats: tuple[type[StatementFormat], ...]
 
 

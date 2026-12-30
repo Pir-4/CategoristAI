@@ -62,7 +62,9 @@ const VALIDATION_FAILED: Schemas["ErrorCode"] = "request_validation_failed";
 /**
  * A 422's errors, keyed by the request body field each one names, for a
  * form to show beside its fields. The length rules live in the Pydantic
- * schemas only; this is how a form learns them. Nothing for any other error.
+ * schemas only; this is how a form learns them. A field of a thing in a list,
+ * as the first purchase of a split is sent, goes by its own name. Nothing for
+ * any other error.
  */
 export function fieldErrors(error: unknown): Record<string, FieldError> {
   if (!(error instanceof ApiError) || error.envelope?.code !== VALIDATION_FAILED) {
@@ -74,7 +76,8 @@ export function fieldErrors(error: unknown): Record<string, FieldError> {
   }
   const byField: Record<string, FieldError> = {};
   for (const item of errors as (Partial<FieldError> & { loc?: unknown })[]) {
-    const [where, field] = Array.isArray(item.loc) ? item.loc : [];
+    const [where, outer, index, inner] = Array.isArray(item.loc) ? item.loc : [];
+    const field = typeof index === "number" && typeof inner === "string" ? inner : outer;
     if (where === "body" && typeof field === "string" && typeof item.msg === "string") {
       byField[field] ??= { type: item.type ?? "", msg: item.msg, ctx: item.ctx ?? {} };
     }

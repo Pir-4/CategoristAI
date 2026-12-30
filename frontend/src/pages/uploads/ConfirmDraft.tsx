@@ -1,37 +1,44 @@
-import { Alert, Button, Group, NumberInput, Stack, Text, Title } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { Alert, Button, Group, Stack, Text, Title } from "@mantine/core";
 import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router";
-import type { Schemas } from "../../api";
-import { ErrorText, Message, useFormat, useMessages } from "../../i18n";
+import { ErrorText, useFormat, useMessages } from "../../i18n";
+import { AmountInput } from "../AmountInput";
 import type { Account } from "../accounts/queries";
 import { placeError } from "../formErrors";
 import { Figure } from "./Figure";
-import { isAmount, subtract } from "./money";
-import { type Batch, useConfirmDraft } from "./queries";
+import { readAmount, subtract } from "./money";
+import {
+  type Batch,
+  type MissingPayment,
+  type Reconciliation,
+  useConfirmDraft,
+  useMissingPayments,
+} from "./queries";
 
 interface ConfirmDraftProps {
   batch: Batch;
   account: Account;
+  onConfirmed: (record: Reconciliation) => void;
 }
 
 /**
  * Asks whether the banking app shows the Available Balance, and confirms the
  * Draft with the answer. The figure sent is always the one the User compared:
- * if the Draft has changed since, the difference is recorded, and the notice
- * afterwards tells it.
+ * if the Draft has changed since, the difference is recorded, and what follows
+ * (`StatementSaved`) tells it.
  */
-export function ConfirmDraft({ batch, account }: ConfirmDraftProps) {
+export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps) {
   const { draft: text } = useMessages();
   const format = useFormat();
-  const navigate = useNavigate();
   const confirm = useConfirmDraft();
   const [differs, setDiffers] = useState(false);
   // Text, as typed: money never passes through a float.
   const [figure, setFigure] = useState("");
   const [missing, setMissing] = useState(false);
+  const amount = readAmount(figure);
 
   const { booked, available } = batch.balance;
+  const unanswered = useMissingPayments(batch.batch_id).data ?? [];
+  const culprit = amount && explains(unanswered, subtract(available, amount));
   const pending = subtract(available, booked);
   const { byField, alert } = confirm.error
     ? placeError(confirm.error, differs ? ["available_balance"] : [])
@@ -45,25 +52,16 @@ export function ConfirmDraft({ batch, account }: ConfirmDraftProps) {
   function send(availableBalance: string) {
     confirm.mutate(
       { id: batch.batch_id, available_balance: availableBalance },
-      {
-        onSuccess: (record) => {
-          notifications.show({
-            color: "green",
-            title: <Message of={(m) => m.draft.confirmedNotice} />,
-            message: <Outcome record={record} account={account} />,
-          });
-          navigate("/accounts");
-        },
-      },
+      { onSuccess: onConfirmed },
     );
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (isAmount(figure)) {
-      send(figure);
-    } else {
+    if (amount === null) {
       setMissing(true);
+    } else {
+      send(amount);
     }
   }
 
@@ -91,31 +89,33 @@ export function ConfirmDraft({ batch, account }: ConfirmDraftProps) {
       {differs ? (
         <form noValidate onSubmit={submit}>
           <Stack gap="sm">
-            <NumberInput
+            <AmountInput
               label={text.appFigure}
               withAsterisk
               autoFocus
-              hideControls
-              withKeyboardEvents={false}
-              decimalScale={2}
               maw={320}
               value={figure}
-              onValueChange={({ value }) => {
+              onChange={(value) => {
                 setFigure(value);
                 forgetAnswer();
               }}
               error={missing ? text.appFigureMissing : byField.available_balance}
             />
-            {isAmount(figure) && (
+            {amount !== null && (
               <div>
                 <Figure
                   label={text.difference}
-                  value={format.difference(subtract(available, figure), account.currency)}
-                  color={subtract(available, figure) === "0.00" ? "green" : "red"}
+                  value={format.difference(subtract(available, amount), account.currency)}
+                  color={subtract(available, amount) === "0.00" ? "green" : "red"}
                 />
                 <Text size="sm" c="dimmed">
                   {text.differenceWhy}
                 </Text>
+                {culprit && (
+                  <Text size="sm" mt="xs">
+                    {text.differenceIs(culprit.merchant ?? "")}
+                  </Text>
+                )}
               </div>
             )}
             <Group>
@@ -156,24 +156,10 @@ export function ConfirmDraft({ batch, account }: ConfirmDraftProps) {
   );
 }
 
-interface OutcomeProps {
-  record: Schemas["ReconciliationResponse"];
-  account: Account;
-}
-
-/** What the Reconciliation recorded, for the notice that outlives the page. */
-function Outcome({ record, account }: OutcomeProps) {
-  const { draft: text } = useMessages();
-  const format = useFormat();
-  const difference = record.available_difference;
-  return (
-    <Text span inherit style={{ overflowWrap: "anywhere" }}>
-      {text.confirmedBalance(
-        account.name,
-        format.money(record.computed_available, account.currency),
-      )}
-      {Number(difference) !== 0 &&
-        ` ${text.differenceRecorded(format.difference(difference, account.currency))}`}
-    </Text>
-  );
+/** The payment still counted as pending that is the whole of a difference. */
+function explains(missing: MissingPayment[], difference: string) {
+  return missing.find(
+    ({ answer, transaction }) =>
+      answer === "still_pending" && subtract(transaction.amount, transaction.fee) === difference,
+  )?.transaction;
 }

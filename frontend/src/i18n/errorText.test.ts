@@ -21,8 +21,8 @@ describe("errorText", () => {
     ["a refusal, by its code", refusal("login_already_taken", "Taken"), "Этот логин уже занят"],
     [
       "a refusal without a translation, in the backend's words",
-      refusal("category_archived", "Archived"),
-      "Archived",
+      refusal("permission_denied", "Not allowed"),
+      "Not allowed",
     ],
     [
       "a refusal, with what it names",

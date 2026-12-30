@@ -420,6 +420,24 @@ class BatchAlreadyConfirmedError(AppError):
     message = "This upload batch has already been confirmed"
 
 
+class MissingPaymentNotFoundError(AppError):
+    """The Draft asks nothing about this Transaction: its file has it, or
+    does not cover it, or it is not this user's."""
+
+    code = ErrorCode.MISSING_PAYMENT_NOT_FOUND
+    http_status = 404
+    message = "The statement does not ask about this payment"
+
+
+class SamePaymentNotFoundError(AppError):
+    """The Transaction a missing payment is said to be is not one of those
+    offered. 422, as a reference in the body that cannot be used."""
+
+    code = ErrorCode.SAME_PAYMENT_NOT_FOUND
+    http_status = 422
+    message = "This transaction cannot be the same payment"
+
+
 # --------------------------------------------------------------------------
 # Transactions
 # --------------------------------------------------------------------------
@@ -523,10 +541,7 @@ class CategoryNameTakenByArchivedError(CategoryNameAlreadyTakenError):
     """
 
     code = ErrorCode.CATEGORY_NAME_TAKEN_BY_ARCHIVED
-    message = (
-        "You already have an archived category with this name: "
-        "unarchive it instead"
-    )
+    message = "You already have an archived category with this name"
 
 
 class CategoryArchivedError(AppError):
@@ -549,6 +564,43 @@ class CategoryArchivedError(AppError):
 # --------------------------------------------------------------------------
 # Reimbursements
 # --------------------------------------------------------------------------
+
+
+class PlaceNotFoundError(AppError):
+    """A row is to be put before one that is not in that list: deleted or
+    moved away since the client read it, somebody else's, or the row itself.
+    422, as a reference in the body that cannot be used."""
+
+    code = ErrorCode.PLACE_NOT_FOUND
+    http_status = 422
+    message = "The list has changed since you opened it. Try again"
+
+
+class CategoryGroupNotFoundError(AppError):
+    """No such Category Group for this user. See AccountNotFound."""
+
+    code = ErrorCode.CATEGORY_GROUP_NOT_FOUND
+    http_status = 404
+    message = "Category group not found"
+
+
+class CategoryGroupNameAlreadyTakenError(AppError):
+    """Violates the (user_id, lower(name)) unique index on category_groups.
+    It ignores case, and the request schema strips surrounding whitespace."""
+
+    code = ErrorCode.CATEGORY_GROUP_NAME_ALREADY_TAKEN
+    http_status = 409
+    message = "You already have a category group with this name"
+
+
+class CategoryGroupReferenceNotFoundError(AppError):
+    """The body of a Category names a group that does not exist for this
+    user. 422 and a code of its own: the path named a resource that exists,
+    so a client can tell a wrong group from a missing Category."""
+
+    code = ErrorCode.CATEGORY_GROUP_REFERENCE_NOT_FOUND
+    http_status = 422
+    message = "The requested category group does not exist"
 
 
 class ReimbursementNotFoundError(AppError):
@@ -637,7 +689,7 @@ class ReimbursementCurrencyMismatchError(AppError):
 
     code = ErrorCode.REIMBURSEMENT_CURRENCY_MISMATCH
     http_status = 409
-    message = "This transfer is in another currency than the reimbursement"
+    message = "This transfer is in another currency than the others"
 
 
 class ReimbursementPurchasesExceedTransfersError(AppError):
@@ -658,7 +710,7 @@ class ReimbursementLastTransferError(AppError):
 
     code = ErrorCode.REIMBURSEMENT_LAST_TRANSFER
     http_status = 409
-    message = "A reimbursement keeps at least one transfer: dissolve it instead"
+    message = "This is the only transfer of the split: undo the split instead"
 
 
 # --------------------------------------------------------------------------

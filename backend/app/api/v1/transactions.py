@@ -19,9 +19,10 @@ async def get_transactions(
     status: Literal[TransactionStatus.UNCATEGORIZED] | None = Query(
         default=None,
         description=(
-            "uncategorized for what still needs filing: a fileable type, not "
-            "reverted, no Category, not in a settled Reimbursement. Left "
-            "out, everything."
+            "uncategorized for what still needs filing: a fileable type, "
+            "confirmed, not reverted, no Category, not in a settled "
+            "Reimbursement, and not made before its Account's Filing Start. "
+            "Left out, everything."
         ),
     ),
     account_id: UUID | None = Query(
@@ -34,6 +35,8 @@ async def get_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[TransactionResponse]:
+    """Your transactions, the last payment made first, whenever the bank
+    booked it."""
     if account_id is not None:
         structlog.contextvars.bind_contextvars(account_id=str(account_id))
     if category_id is not None:

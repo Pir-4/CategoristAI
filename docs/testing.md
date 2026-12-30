@@ -57,10 +57,11 @@ A good ratio to aim for: a handful of test *functions*, a few dozen *cases*.
 
 ---
 
-## 3. Three layers, plus evals apart
+## 3. Four layers, plus evals apart
 
-The suite has the "trophy" shape: most cases in the unit layer, the wiring in
-the integration layer, and one thin smoke test on top.
+The suite has the "trophy" shape: most cases in the unit layer, the wiring in the
+integration layer (the backend's) and the screens (the frontend's), and one thin smoke
+test on top.
 
 **Unit — the bulk of the cases.** Pure logic: no database, no network, no
 mocks. Most business logic can be tested this way if it is separated properly;
@@ -80,16 +81,33 @@ flow and the failure modes a user will actually hit
 (`backend/tests/integration/test_balance_flow.py`,
 `backend/tests/integration/test_golden_household.py`).
 
+**Screens — what the page itself decides.** The frontend's counterpart of the
+integration layer: the whole app, its real routes, session and query cache, on
+a fake network in jsdom. The test acts as a User and reads what the page says
+(`frontend/src/pages/uploads/confirmDraft.test.tsx`; how, in
+`frontend/AGENTS.md`).
+
+- **Test through a screen** what no other side can catch: what a choice sends,
+  what the page shows and where the focus or the User goes after it, what a
+  refusal puts back.
+- **Do not test through a screen** a rule the backend decides (its own test
+  does), a component alone (that ties the test to how a page is cut up), logic
+  that is a plain function (a unit test beside it), the wording of texts, or
+  Mantine itself.
+- **jsdom draws nothing**: layout, a phone's width and scrolling are checked by
+  eye in a headless browser. The fake network shares only its types with the
+  backend, so the two halves first meet there too.
+
 **E2E — reserved for Phase 4, empty until then.** A Docker Compose smoke test
 against the deployed stack on the Raspberry Pi. There is no `backend/tests/e2e/`
 directory yet; create it with that test and for nothing else. A test that
 drives the app in-process against the dev database is an integration test,
 whatever it covers.
 
-**LLM evaluations are a separate kind, not a fourth layer.** Phase 5's agent
+**LLM evaluations are a separate kind, not one more layer.** Phase 5's agent
 is judged by evals: scored runs over a labelled dataset, tolerant of
 non-determinism, run on demand rather than on every PR. They get their own
-rules and their own home when Phase 5 builds them. Keep them out of the three
+rules and their own home when Phase 5 builds them. Keep them out of the
 layers above: a test in `backend/tests/` is deterministic and fails on one regression.
 
 ### Do not reach for mocks
@@ -378,7 +396,9 @@ name the gap if you choose to accept it).
 
 ## 8. Where things live
 
-One directory per layer of §3, and data beside them:
+The backend's layers of §3 have a directory each, and data beside them. The frontend's
+tests, of a screen or of a plain function, sit beside the code they test
+(`frontend/AGENTS.md`):
 
 ```
 backend/
@@ -397,6 +417,11 @@ backend/
         integration/        the real app, the real database, rollback
     scripts/
         regenerate_golden.py    builds golden/household/ from private/ (make golden)
+frontend/
+    src/
+        testing/            the fake network, and the whole app over it
+        **/*.test.ts        plain functions and the session
+        **/*.test.tsx       screens, through the whole app
 ```
 
 `backend/tests/e2e/` does not exist until Phase 4 (§3).
