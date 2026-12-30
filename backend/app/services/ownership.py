@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import (
     AccountNotFoundError,
     BatchNotFoundError,
+    CategoryGroupNotFoundError,
     CategoryNotFoundError,
     ReimbursedPurchaseNotFoundError,
     ReimbursementNotFoundError,
@@ -29,6 +30,7 @@ from app.core.exceptions import (
 from app.models import (
     Account,
     Category,
+    CategoryGroup,
     ReimbursedPurchase,
     Reimbursement,
     Transaction,
@@ -240,6 +242,38 @@ async def owned_category(
     if category is None:
         raise CategoryNotFoundError(category_id=str(category_id))
     return category
+
+
+def owned_category_groups(user: User) -> Select[tuple[CategoryGroup]]:
+    """A query over every Category Group this user owns, unexecuted."""
+    return select(CategoryGroup).where(CategoryGroup.user_id == user.id)
+
+
+async def owned_category_group(
+    session: AsyncSession,
+    user: User,
+    group_id: UUID,
+    *,
+    keep: bool = False,
+) -> CategoryGroup:
+    """One of this user's Category Groups. Raises CategoryGroupNotFoundError.
+
+    `keep` lets nobody delete the group until the caller commits, for a
+    write that renames it or refers to it: found and then gone, it would
+    break that write instead of reading as missing.
+    """
+    query = owned_category_groups(user).where(CategoryGroup.id == group_id)
+    if keep:
+        # FOR KEY SHARE, the foreign key's own lock: only a delete waits.
+        query = query.with_for_update(read=True, key_share=True)
+    result = await session.execute(query)
+    group = result.scalar_one_or_none()
+    logger.debug(
+        "category_group.get", group_id=str(group_id), found=group is not None
+    )
+    if group is None:
+        raise CategoryGroupNotFoundError(group_id=str(group_id))
+    return group
 
 
 def owned_reimbursements(user: User) -> Select[tuple[Reimbursement]]:

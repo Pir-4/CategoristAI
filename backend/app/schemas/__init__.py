@@ -32,6 +32,11 @@ from app.schemas.categories import (
     CategoryResponse,
     CategoryUpdate,
 )
+from app.schemas.category_groups import (
+    CategoryGroupCreate,
+    CategoryGroupResponse,
+    CategoryGroupUpdate,
+)
 from app.schemas.errors import ErrorResponse
 from app.schemas.institutions import InstitutionResponse, ProductResponse
 from app.schemas.reimbursements import (
@@ -59,6 +64,9 @@ __all__ = [
     "CategoryCreate",
     "CategoryUpdate",
     "CategoryResponse",
+    "CategoryGroupCreate",
+    "CategoryGroupUpdate",
+    "CategoryGroupResponse",
     "AccountCreate",
     "AccountResponse",
     "AccountUpdate",

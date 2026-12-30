@@ -3,7 +3,8 @@ import type { Messages } from "./en";
 // The domain's words (GLOSSARY.md), the same on every screen: Account — счёт,
 // Alias — псевдоним, Product — продукт, Opening Balance — начальный баланс,
 // Draft — черновик, statement — выписка, Reimbursement — возмещение, Internal
-// Transfer — перевод между своими счетами, Category — категория, Note — заметка.
+// Transfer — перевод между своими счетами, Category — категория, Category
+// Group — группа, Note — заметка.
 // A bank's own names (“Current”, “GBP Savings”) stay as the bank writes them:
 // they are matched by letter.
 export const ru: Messages = {
@@ -214,6 +215,15 @@ export const ru: Messages = {
     editAction: "Изменить",
     archiveAction: "В архив",
     bringBackAction: "Вернуть",
+    addGroup: "Добавить группу",
+    renameGroup: "Переименовать группу",
+    actionsForGroup: (name) => `Действия с группой ${name}`,
+    renameGroupAction: "Переименовать",
+    deleteGroupAction: "Удалить",
+    noGroup: "Без группы",
+    emptyGroup:
+      "Здесь пока нет категорий. Выберите эту группу, когда добавляете или изменяете категорию.",
+    archivedGroup: "Все категории этой группы в архиве.",
   },
 
   categoryForm: {
@@ -222,6 +232,8 @@ export const ru: Messages = {
     nameHint: "Ваше собственное название. Если его изменить, все операции останутся в категории.",
     nameMissing: "Введите название",
     descriptionHint: "Что сюда относится, чтобы различать похожие категории. Необязательно.",
+    group: "Группа",
+    groupHint: "Заголовок, под которым она стоит в списке. Необязательно.",
     bringBackWhy:
       "Можно не придумывать другое название, а вернуть категорию из архива: такой, какой она была, со всеми её операциями. То, что вы ввели здесь, не сохранится.",
     bringBack: (name) => `Вернуть «${name}»`,
@@ -233,6 +245,21 @@ export const ru: Messages = {
       `Категорию «${name}» больше нельзя будет выбрать для новых операций. Всё, что в ней уже есть, останется, а саму категорию можно вернуть в любой момент.`,
     failed: "Не удалось убрать категорию в архив",
     confirm: "В архив",
+  },
+
+  groupForm: {
+    saveFailed: "Не удалось сохранить группу",
+    save: "Сохранить",
+    nameHint:
+      "Общий заголовок для нескольких категорий: например, «Обязательное» для продуктов и жилья.",
+  },
+
+  deleteGroup: {
+    title: "Удалить группу?",
+    what: (name) =>
+      `Удалится только заголовок «${name}». Категории этой группы и все операции в них останутся, просто будут без группы.`,
+    failed: "Не удалось удалить группу",
+    confirm: "Удалить",
   },
 
   upload: {
@@ -407,6 +434,9 @@ export const ru: Messages = {
       category_name_taken_by_archived: "Категория с таким названием лежит в архиве",
       category_archived:
         "Эта категория в архиве. Верните её на странице «Категории», чтобы относить к ней операции.",
+      category_group_not_found: "Группа не найдена",
+      category_group_name_already_taken: "У вас уже есть группа с таким названием",
+      category_group_reference_not_found: "Такой группы больше нет",
       transaction_category_not_found: "Такой категории нет",
       transaction_type_not_categorisable:
         "У операций этого вида не бывает категории: это переводы между своими счетами, начальный баланс и проценты.",

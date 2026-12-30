@@ -7,7 +7,7 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 
 | Need | Interface | Notes |
 |---|---|---|
-| a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions / owned_categories` | raises the typed not-found; somebody else's id reads as missing |
+| a row the caller owns | `ownership.owned_account / owned_batch / owned_transaction / owned_category / owned_accounts / owned_transactions / owned_categories / owned_category_group(s)` | raises the typed not-found; somebody else's id reads as missing |
 | what an Account is worth, and where it disagrees with the bank | `balance_calculator.read_chain(transactions, as_of)` | pure; sorts into Balance Chain order itself |
 | the confirmed Balance of every Account | `balance_service.list_balances` | a fixed number of queries; `has_history` tells "nothing confirmed yet" from zero |
 | one Account's confirmed Transactions, the newest first | `balance_service.account_history` | by Purchase Day, ties as the Balance Chain backwards; the rows its Balance counts, and the reverted ones; no Draft's |
@@ -21,6 +21,7 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | whether a Reimbursement is settled, and whether a change may leave it so | `settlement.settle(transfer_amounts, purchase_amounts)` | pure; every write that moves the totals asks it about the *proposed* amounts before writing |
 | a Transaction's Status | `settlement.status_of(has_category=, settled=)` | the one rule: a Category, or a settled Reimbursement |
 | a Category something new may be filed under | `category_service.usable_category` | mine and not archived; Transactions and Reimbursed Purchases alike |
+| the headings over Categories | `category_group_service.*`; which one a Category is in is written by `category_service` | a write that refers to a group reads it with `owned_category_group(..., keep=True)`, so it cannot be deleted under it |
 | Reimbursements and their purchases | `reimbursement_service.*`; `check_transfer_edit` for `PATCH /transactions` on a grouped transfer; `settled_ids` for a query over Transactions | ADR-0005 |
 | idempotent re-upload | `transaction_identity.number_occurrences / split_duplicates` | built from `TRANSACTION_IDENTITY` |
 | what a later statement says of a pending payment | `bank_updates.is_news / with_updates / apply_updates` | kept beside the Draft as `BankUpdate`; read on copies, written to the Transaction when the Batch is confirmed |

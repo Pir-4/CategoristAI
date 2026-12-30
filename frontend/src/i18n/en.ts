@@ -224,6 +224,15 @@ export const en = {
     editAction: "Edit",
     archiveAction: "Archive",
     bringBackAction: "Bring back",
+    addGroup: "Add group",
+    renameGroup: "Rename group",
+    actionsForGroup: (name: string) => `Actions for the group ${name}`,
+    renameGroupAction: "Rename",
+    deleteGroupAction: "Delete",
+    /** The heading over the categories that are in no group, here and in the picker. */
+    noGroup: "Without a group",
+    emptyGroup: "No categories here yet. Choose this group when you add or edit a category.",
+    archivedGroup: "All categories of this group are archived.",
   },
 
   categoryForm: {
@@ -232,6 +241,8 @@ export const en = {
     nameHint: "Your own word for it. Renaming keeps everything filed there.",
     nameMissing: "Enter a name",
     descriptionHint: "What belongs here, to tell two close categories apart. Optional.",
+    group: "Group",
+    groupHint: "The heading it is listed under. Optional.",
     bringBackWhy:
       "You can bring the archived one back as it was, with everything filed there, instead of choosing another name. What you typed here will not be saved.",
     bringBack: (name: string) => `Bring back “${name}”`,
@@ -243,6 +254,20 @@ export const en = {
       `“${name}” will no longer be offered for new transactions. Everything already filed there stays, and you can bring the category back at any time.`,
     failed: "Could not archive the category",
     confirm: "Archive",
+  },
+
+  groupForm: {
+    saveFailed: "Could not save the group",
+    save: "Save",
+    nameHint: "A heading for several categories, such as “Essential” over groceries and rent.",
+  },
+
+  deleteGroup: {
+    title: "Delete group?",
+    what: (name: string) =>
+      `Only the heading “${name}” will be deleted. Its categories stay, without a group, and so does everything filed under them.`,
+    failed: "Could not delete the group",
+    confirm: "Delete",
   },
 
   upload: {

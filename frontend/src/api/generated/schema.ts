@@ -325,6 +325,49 @@ export interface paths {
         patch: operations["update_category_api_v1_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/category-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Category Groups
+         * @description Your groups by name. Which one a category is in, the category says.
+         */
+        get: operations["get_category_groups_api_v1_category_groups_get"];
+        put?: never;
+        /** Create Category Group */
+        post: operations["create_category_group_api_v1_category_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/category-groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Category Group
+         * @description Delete a group. Its categories stay, without a group, and so does
+         *     everything filed under them.
+         */
+        delete: operations["delete_category_group_api_v1_category_groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Category Group */
+        patch: operations["rename_category_group_api_v1_category_groups__group_id__patch"];
+        trace?: never;
+    };
     "/api/v1/institutions": {
         parameters: {
             query?: never;
@@ -981,7 +1024,33 @@ export interface components {
         CategoryCreate: {
             /** Description */
             description?: string | null;
+            /** Group Id */
+            group_id?: string | null;
             /** Category name */
+            name: string;
+        };
+        /** CategoryGroupCreate */
+        CategoryGroupCreate: {
+            /** Category group name */
+            name: string;
+        };
+        /** CategoryGroupResponse */
+        CategoryGroupResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * CategoryGroupUpdate
+         * @description A new name. Required, unlike in the other updates: it is the only
+         *     thing a group has to change.
+         */
+        CategoryGroupUpdate: {
+            /** Category group name */
             name: string;
         };
         /** CategoryResponse */
@@ -993,6 +1062,8 @@ export interface components {
             created_at: string;
             /** Description */
             description: string | null;
+            /** Group Id */
+            group_id: string | null;
             /**
              * Id
              * Format: uuid
@@ -1008,14 +1079,19 @@ export interface components {
          * @description A partial update. A field left out stays as it is.
          *
          *     `null` means different things per field, by what the column can hold:
-         *     `description` is optional, so an explicit `null` clears it; `name` and
-         *     `is_active` always hold a value, so `null` there changes nothing, as on
-         *     the other update endpoints. `is_active: false` archives the Category,
-         *     `true` brings it back.
+         *     `description` and `group_id` are optional, so an explicit `null` clears
+         *     them; `name` and `is_active` always hold a value, so `null` there changes
+         *     nothing, as on the other update endpoints. `is_active: false` archives
+         *     the Category, `true` brings it back.
          */
         CategoryUpdate: {
             /** Description */
             description?: string | null;
+            /**
+             * Group Id
+             * @description The group to put the Category into; null takes it out of the one it is in.
+             */
+            group_id?: string | null;
             /**
              * Is Active
              * @description false archives the Category: it is no longer offered for picking, and everything already filed under it stays there. true unarchives it.
@@ -1133,7 +1209,7 @@ export interface components {
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.
@@ -2356,6 +2432,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_category_groups_api_v1_category_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryGroupResponse"][];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_category_group_api_v1_category_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryGroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryGroupResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_category_group_api_v1_category_groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rename_category_group_api_v1_category_groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryGroupResponse"];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

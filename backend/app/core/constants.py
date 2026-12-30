@@ -74,6 +74,11 @@ class ErrorCode(StrEnum):
     CATEGORY_NAME_TAKEN_BY_ARCHIVED = auto()
     CATEGORY_ARCHIVED = auto()
 
+    # --- category groups ---
+    CATEGORY_GROUP_NOT_FOUND = auto()
+    CATEGORY_GROUP_NAME_ALREADY_TAKEN = auto()
+    CATEGORY_GROUP_REFERENCE_NOT_FOUND = auto()
+
     # --- reimbursements ---
     REIMBURSEMENT_NOT_FOUND = auto()
     REIMBURSED_PURCHASE_NOT_FOUND = auto()

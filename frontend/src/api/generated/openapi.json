@@ -783,6 +783,18 @@
             ],
             "title": "Description"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "name": {
             "maxLength": 30,
             "minLength": 1,
@@ -794,6 +806,58 @@
           "name"
         ],
         "title": "CategoryCreate",
+        "type": "object"
+      },
+      "CategoryGroupCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Category group name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CategoryGroupCreate",
+        "type": "object"
+      },
+      "CategoryGroupResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CategoryGroupResponse",
+        "type": "object"
+      },
+      "CategoryGroupUpdate": {
+        "additionalProperties": false,
+        "description": "A new name. Required, unlike in the other updates: it is the only\nthing a group has to change.",
+        "properties": {
+          "name": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Category group name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CategoryGroupUpdate",
         "type": "object"
       },
       "CategoryResponse": {
@@ -814,6 +878,18 @@
             ],
             "title": "Description"
           },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -832,6 +908,7 @@
           "id",
           "name",
           "description",
+          "group_id",
           "is_active",
           "created_at"
         ],
@@ -840,7 +917,7 @@
       },
       "CategoryUpdate": {
         "additionalProperties": false,
-        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` is optional, so an explicit `null` clears it; `name` and\n`is_active` always hold a value, so `null` there changes nothing, as on\nthe other update endpoints. `is_active: false` archives the Category,\n`true` brings it back.",
+        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` and `group_id` are optional, so an explicit `null` clears\nthem; `name` and `is_active` always hold a value, so `null` there changes\nnothing, as on the other update endpoints. `is_active: false` archives\nthe Category, `true` brings it back.",
         "properties": {
           "description": {
             "anyOf": [
@@ -855,6 +932,19 @@
               }
             ],
             "title": "Description"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group to put the Category into; null takes it out of the one it is in.",
+            "title": "Group Id"
           },
           "is_active": {
             "anyOf": [
@@ -1137,6 +1227,9 @@
           "category_name_already_taken",
           "category_name_taken_by_archived",
           "category_archived",
+          "category_group_not_found",
+          "category_group_name_already_taken",
+          "category_group_reference_not_found",
           "reimbursement_not_found",
           "reimbursed_purchase_not_found",
           "reimbursement_transfer_not_found",
@@ -3419,6 +3512,189 @@
         "summary": "Update Category",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/v1/category-groups": {
+      "get": {
+        "description": "Your groups by name. Which one a category is in, the category says.",
+        "operationId": "get_category_groups_api_v1_category_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryGroupResponse"
+                  },
+                  "title": "Response Get Category Groups Api V1 Category Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Category Groups",
+        "tags": [
+          "category groups"
+        ]
+      },
+      "post": {
+        "operationId": "create_category_group_api_v1_category_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryGroupCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Category Group",
+        "tags": [
+          "category groups"
+        ]
+      }
+    },
+    "/api/v1/category-groups/{group_id}": {
+      "delete": {
+        "description": "Delete a group. Its categories stay, without a group, and so does\neverything filed under them.",
+        "operationId": "delete_category_group_api_v1_category_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Category Group",
+        "tags": [
+          "category groups"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_category_group_api_v1_category_groups__group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryGroupUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rename Category Group",
+        "tags": [
+          "category groups"
         ]
       }
     },

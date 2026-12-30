@@ -1,15 +1,19 @@
-import { Alert, Button, Group, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useState } from "react";
 import { ApiError } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { placeError } from "../formErrors";
-import { type Category, useCreateCategory, useUpdateCategory } from "./queries";
+import { type Category, type CategoryGroup, useCreateCategory, useUpdateCategory } from "./queries";
+
+// An option of its own: a cross that empties the field is out of a keyboard's reach.
+const NO_GROUP = "";
 
 interface CategoryFormProps {
   /** The Category being edited, or null to add one. */
   category: Category | null;
   categories: Category[];
+  groups: CategoryGroup[];
   onSaved: () => void;
   onCancel: () => void;
 }
@@ -23,11 +27,21 @@ function archivedHolder(error: Error): string | null {
   return typeof id === "string" ? id : null;
 }
 
-/** Adds a Category, or renames and describes one. */
-export function CategoryForm({ category, categories, onSaved, onCancel }: CategoryFormProps) {
+/** Adds a Category, or renames and describes one and puts it into a group. */
+export function CategoryForm({
+  category,
+  categories,
+  groups,
+  onSaved,
+  onCancel,
+}: CategoryFormProps) {
   const { cancel, categories: labels, categoryForm: text } = useMessages();
   const form = useForm({
-    initialValues: { name: category?.name ?? "", description: category?.description ?? "" },
+    initialValues: {
+      name: category?.name ?? "",
+      description: category?.description ?? "",
+      group_id: category?.group_id ?? NO_GROUP,
+    },
     // Only what is missing. Lengths are the backend's rules, and its messages
     // come back beside the fields.
     validate: {
@@ -45,6 +59,10 @@ export function CategoryForm({ category, categories, onSaved, onCancel }: Catego
   const holder =
     form.errors.name === undefined ? undefined : categories.find((each) => each.id === holderId);
 
+  // One deleted elsewhere meanwhile is none: in the field and in what is sent.
+  const chosen = form.values.group_id;
+  const groupId = groups.some((group) => group.id === chosen) ? chosen : NO_GROUP;
+
   function forgetRefusal() {
     setFormError(null);
     setHolderId(null);
@@ -57,15 +75,17 @@ export function CategoryForm({ category, categories, onSaved, onCancel }: Catego
       name: values.name,
       // Emptied, it is cleared: the backend takes no empty text.
       description: values.description.trim() || null,
+      group_id: groupId === NO_GROUP ? null : groupId,
     };
     // Per call, not on the hook: a panel already closed must not close the
     // next one when its answer arrives.
     const callbacks = {
       onSuccess: onSaved,
       onError: (error: Error) => {
-        const { byField, alert } = placeError(error, ["name", "description"], {
+        const { byField, alert } = placeError(error, ["name", "description", "group_id"], {
           category_name_already_taken: "name",
           category_name_taken_by_archived: "name",
+          category_group_reference_not_found: "group_id",
         });
         form.setErrors(byField);
         setFormError(alert);
@@ -122,6 +142,19 @@ export function CategoryForm({ category, categories, onSaved, onCancel }: Catego
           minRows={2}
           {...form.getInputProps("description")}
         />
+        {(groups.length > 0 || form.errors.group_id) && (
+          <Select
+            label={text.group}
+            description={text.groupHint}
+            data={[
+              { value: NO_GROUP, label: labels.noGroup },
+              ...groups.map((group) => ({ value: group.id, label: group.name })),
+            ]}
+            allowDeselect={false}
+            {...form.getInputProps("group_id")}
+            value={groupId}
+          />
+        )}
         <Group justify="flex-end">
           <Button variant="default" onClick={onCancel}>
             {cancel}
