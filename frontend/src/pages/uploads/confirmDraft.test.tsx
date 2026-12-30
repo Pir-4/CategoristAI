@@ -13,6 +13,7 @@ const ACCOUNT: Schemas["AccountResponse"] = {
   currency: "GBP",
   aliases: [],
   is_active: true,
+  filing_start: null,
   draft_batch_id: "b1",
 };
 

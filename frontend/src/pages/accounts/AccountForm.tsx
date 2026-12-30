@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   Group,
+  Input,
   NumberInput,
   Select,
   Stack,
@@ -11,7 +12,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { fieldErrors, type Schemas } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { placeError } from "../formErrors";
@@ -28,12 +29,14 @@ interface AccountValues {
   product: string | null;
   currency: Currency | null;
   aliases: string[];
+  /** Empty where the Account is filed from its beginning. */
+  filing_start: string;
   hasOpeningBalance: boolean;
   opening_balance: number | string;
   opening_balance_date: string;
 }
 
-const EDITABLE = ["name", "aliases"] as const;
+const EDITABLE = ["name", "aliases", "filing_start"] as const;
 const FIELDS = [
   ...EDITABLE,
   "institution",
@@ -76,6 +79,7 @@ export function AccountForm({
   onCancel,
 }: AccountFormProps) {
   const { cancel, accounts: labels, accountForm: text } = useMessages();
+  const filingStart = useRef<HTMLInputElement>(null);
   const form = useForm<AccountValues>({
     initialValues: {
       name: account?.name ?? "",
@@ -84,6 +88,7 @@ export function AccountForm({
       // Never preselected: a wrong one is easy to save by not looking.
       currency: account?.currency ?? null,
       aliases: account?.aliases ?? [],
+      filing_start: account?.filing_start ?? "",
       hasOpeningBalance: false,
       opening_balance: "",
       opening_balance_date: "",
@@ -98,6 +103,11 @@ export function AccountForm({
         value === null ? <Message of={(m) => m.accountForm.productMissing} /> : null,
       currency: (value) =>
         value === null ? <Message of={(m) => m.accountForm.currencyMissing} /> : null,
+      // Half a date reads as an empty field: saved, it would take the day away.
+      filing_start: () =>
+        filingStart.current?.validity.badInput ? (
+          <Message of={(m) => m.accountForm.filingStartIncomplete} />
+        ) : null,
       opening_balance: (value, { hasOpeningBalance }) =>
         hasOpeningBalance && value === "" ? (
           <Message of={(m) => m.accountForm.openingBalanceMissing} />
@@ -165,6 +175,8 @@ export function AccountForm({
           // opened with may be old by now: sent back, it would undo an Alias
           // added in another tab since.
           ...(aliasChange.changed && { aliases: rest.aliases, ...agreement }),
+          // The day likewise. Null, and not left out, is what takes it away.
+          ...(form.isDirty("filing_start") && { filing_start: rest.filing_start || null }),
         },
         callbacks,
       );
@@ -181,6 +193,7 @@ export function AccountForm({
         institution,
         product,
         currency,
+        filing_start: rest.filing_start || null,
         ...(rest.hasOpeningBalance && {
           // Text, not a float: the backend reads money as a decimal.
           opening_balance: String(rest.opening_balance),
@@ -241,6 +254,28 @@ export function AccountForm({
           disabled={account !== null || !bank}
           data={bank?.currencies ?? []}
           {...form.getInputProps("currency")}
+        />
+        <TextInput
+          ref={filingStart}
+          type="date"
+          label={text.filingStart}
+          description={text.filingStartHint}
+          rightSection={
+            (values.filing_start !== "" || form.errors.filing_start) && (
+              <Input.ClearButton
+                aria-label={text.filingStartClear}
+                onClick={() => {
+                  if (filingStart.current) {
+                    // Half a date is the browser's own, not in the form's values.
+                    filingStart.current.value = "";
+                    filingStart.current.focus();
+                  }
+                  form.setFieldValue("filing_start", "");
+                }}
+              />
+            )
+          }
+          {...form.getInputProps("filing_start")}
         />
         <TagsInput
           label={text.aliases}

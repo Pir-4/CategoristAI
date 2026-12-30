@@ -25,6 +25,8 @@ export function canBeFiled(transaction: Transaction): boolean {
 
 interface TransactionCategoryProps {
   transaction: Transaction;
+  /** The day its Account is filed from (GLOSSARY: Filing Start), if it has one. */
+  filingStart: string | null;
   size: "xs" | "md";
   ref: Ref<HTMLInputElement>;
   /** A Category was chosen, and the User is done with this row. */
@@ -34,6 +36,7 @@ interface TransactionCategoryProps {
 /** The Category of a Transaction in its row: a choice is saved at once. */
 export function TransactionCategory({
   transaction,
+  filingStart,
   size,
   ref,
   onChosen,
@@ -43,6 +46,10 @@ export function TransactionCategory({
   // Until it is answered the choice is shown, not stored: a refused one is
   // gone by itself, and what is stored shows again.
   const shown = update.isPending ? (update.variables.category_id ?? null) : transaction.category_id;
+
+  // Which ones are left to file is the backend's rule. This only keeps an old
+  // row, which can still be filed, from looking like one that misses something.
+  const isBeforeFiling = filingStart !== null && transaction.start_date < filingStart;
 
   function save(category_id: string | null) {
     // The promise and not `onError`: that is called for the last choice only,
@@ -63,6 +70,7 @@ export function TransactionCategory({
       ref={ref}
       size={size}
       label={text.of(transaction.merchant)}
+      {...(isBeforeFiling && { placeholder: text.notAsked })}
       value={shown}
       onChange={(id) => {
         if (id !== shown) {

@@ -93,6 +93,12 @@ class Account(BaseModel):
     then takes no uploads, but keeps its history and is still recognised as
     the other end of an Internal Transfer."""
 
+    filing_start: Mapped[dt.date | None] = mapped_column(Date)
+    """The day the owner files this Account's Transactions from (GLOSSARY:
+    Filing Start), compared with their Purchase Day; none means from the
+    beginning. It decides what is left to file and nothing else: moving it
+    changes no Transaction."""
+
 
 class OutsideName(BaseModel):
     """A name the owner said is not one of their Accounts (GLOSSARY: Outside

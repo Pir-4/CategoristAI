@@ -212,7 +212,11 @@ function Rows({ account, read, none }: RowsProps) {
           onRetry={() => categories.refetch()}
         />
       )}
-      <TransactionTable rows={read.data} currency={account.currency} />
+      <TransactionTable
+        rows={read.data}
+        currency={account.currency}
+        filingStart={account.filing_start}
+      />
     </>
   );
 }

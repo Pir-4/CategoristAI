@@ -139,6 +139,7 @@ async def create_account(
         aliases=data.aliases,
         currency=data.currency,
         product=data.product,
+        filing_start=data.filing_start,
     )
     session.add(new_account)
 
@@ -189,9 +190,11 @@ async def update_account(
     """
     started = time.perf_counter()
     # The agreement goes with the Aliases and is no change to the Account.
-    payload = data.model_dump(
-        exclude_none=True, exclude=set(AliasAgreement.model_fields)
-    )
+    payload = {
+        key: value
+        for key, value in data.changes().items()
+        if key not in AliasAgreement.model_fields
+    }
     changed_fields = sorted(payload)
     logger.info("account.update.started", fields=changed_fields)
 

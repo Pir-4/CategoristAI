@@ -117,6 +117,11 @@ export const en = {
     productHint: "What the bank calls this kind of account.",
     productMissing: "Pick a product",
     currencyMissing: "Pick a currency",
+    filingStart: "File transactions from",
+    filingStartHint:
+      "Transactions you made before this day stay in the history, but do not count as left without a category. Leave it empty to file from the very beginning. You can change it at any time.",
+    filingStartIncomplete: "Enter the whole date, or clear it",
+    filingStartClear: "Clear the date",
     aliases: "Aliases",
     aliasesHint:
       "How statements of your other accounts name this one. A transfer that mentions an alias counts as between your accounts, not as spending. Press Enter after each. Optional.",
@@ -380,6 +385,8 @@ export const en = {
   },
 
   transactionCategory: {
+    /** In place of the invitation to choose, on a row from before the Filing Start. */
+    notAsked: "—",
     /** For a screen reader: which row the picker is in. */
     of: (merchant: string | null) => (merchant === null ? "Category" : `Category of ${merchant}`),
     notSaved: (merchant: string | null) =>
