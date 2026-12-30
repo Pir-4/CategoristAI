@@ -93,7 +93,14 @@ export function CategoryForm({
       },
     };
     if (category) {
-      update.mutate({ id: category.id, ...body }, callbacks);
+      // Only what was changed here. The Category this form was opened with may
+      // be old by now: sent back, it would undo a change made in another tab.
+      const changed = {
+        ...(form.isDirty("name") && { name: body.name }),
+        ...(form.isDirty("description") && { description: body.description }),
+        ...(form.isDirty("group_id") && { group_id: body.group_id }),
+      };
+      update.mutate({ id: category.id, ...changed }, callbacks);
     } else {
       create.mutate(body, callbacks);
     }

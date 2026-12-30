@@ -153,27 +153,35 @@ export function changeRows(
 }
 
 /**
- * The one write to a saved Transaction: its Category, its Note, or whatever
- * else of it is sent. The answer takes the row's place.
+ * The one write to a saved Transaction: its Category or its Note. The answer
+ * is the whole row as it was then, so only what was sent is taken from it: a
+ * split has an answer of its own, and may have changed the rest meanwhile.
  */
 export function useUpdateTransaction(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    // One at a time for a Transaction: each answer is the whole row, and an
-    // earlier one arriving last would take the later change back.
+    // One at a time for a Transaction: an earlier answer arriving last would
+    // take the later change back.
     scope: { id: `transaction ${id}` },
     // Without a connection it fails at once. By default it would wait for one,
     // and the page would show as chosen what a closed tab loses.
     networkMode: "always",
-    mutationFn: (body: Schemas["TransactionUpdate"]) =>
+    mutationFn: (body: Pick<Schemas["TransactionUpdate"], "category_id" | "note">) =>
       unwrap(
         api.PATCH("/api/v1/transactions/{transaction_id}", {
           params: { path: { transaction_id: id } },
           body,
         }),
       ),
-    onSuccess: (saved) => {
-      changeRows(queryClient, saved.account_id, (row) => (row.id === saved.id ? saved : row));
+    onSuccess: (saved, sent) => {
+      const { note, category_id, status } = saved;
+      const change = {
+        ...("note" in sent && { note }),
+        ...("category_id" in sent && { category_id, status }),
+      };
+      changeRows(queryClient, saved.account_id, (row) =>
+        row.id === saved.id ? { ...row, ...change } : row,
+      );
       refreshLeftToFile(queryClient);
     },
   });

@@ -1,10 +1,11 @@
-import { Alert, Button, Group, NumberInput, Stack, Text, Title } from "@mantine/core";
+import { Alert, Button, Group, Stack, Text, Title } from "@mantine/core";
 import { type FormEvent, useState } from "react";
 import { ErrorText, useFormat, useMessages } from "../../i18n";
+import { AmountInput } from "../AmountInput";
 import type { Account } from "../accounts/queries";
 import { placeError } from "../formErrors";
 import { Figure } from "./Figure";
-import { isAmount, subtract } from "./money";
+import { readAmount, subtract } from "./money";
 import { type Batch, type Reconciliation, useConfirmDraft } from "./queries";
 
 interface ConfirmDraftProps {
@@ -27,6 +28,7 @@ export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps)
   // Text, as typed: money never passes through a float.
   const [figure, setFigure] = useState("");
   const [missing, setMissing] = useState(false);
+  const amount = readAmount(figure);
 
   const { booked, available } = batch.balance;
   const pending = subtract(available, booked);
@@ -48,10 +50,10 @@ export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps)
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (isAmount(figure)) {
-      send(figure);
-    } else {
+    if (amount === null) {
       setMissing(true);
+    } else {
+      send(amount);
     }
   }
 
@@ -79,27 +81,24 @@ export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps)
       {differs ? (
         <form noValidate onSubmit={submit}>
           <Stack gap="sm">
-            <NumberInput
+            <AmountInput
               label={text.appFigure}
               withAsterisk
               autoFocus
-              hideControls
-              withKeyboardEvents={false}
-              decimalScale={2}
               maw={320}
               value={figure}
-              onValueChange={({ value }) => {
+              onChange={(value) => {
                 setFigure(value);
                 forgetAnswer();
               }}
               error={missing ? text.appFigureMissing : byField.available_balance}
             />
-            {isAmount(figure) && (
+            {amount !== null && (
               <div>
                 <Figure
                   label={text.difference}
-                  value={format.difference(subtract(available, figure), account.currency)}
-                  color={subtract(available, figure) === "0.00" ? "green" : "red"}
+                  value={format.difference(subtract(available, amount), account.currency)}
+                  color={subtract(available, amount) === "0.00" ? "green" : "red"}
                 />
                 <Text size="sm" c="dimmed">
                   {text.differenceWhy}

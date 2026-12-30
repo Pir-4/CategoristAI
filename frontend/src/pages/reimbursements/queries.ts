@@ -60,6 +60,28 @@ function ordinary(transfer: Transaction): Transaction {
   return { ...transfer, reimbursement_id: null, status: "uncategorized" };
 }
 
+/** Shows a Reimbursement as a write left it, with the transfers it no longer has. */
+function showSaved(queryClient: QueryClient, saved: Reimbursement, freed: Transaction[] = []) {
+  show(queryClient, [...saved.transfers, ...freed.map(ordinary)], (all) => [
+    saved,
+    ...all.filter((each) => each.id !== saved.id),
+  ]);
+}
+
+function showDissolved(queryClient: QueryClient, gone: Reimbursement) {
+  show(queryClient, gone.transfers.map(ordinary), (all) =>
+    all.filter((each) => each.id !== gone.id),
+  );
+}
+
+function dissolve(id: string) {
+  return unwrap(
+    api.DELETE("/api/v1/reimbursements/{reimbursement_id}", {
+      params: { path: { reimbursement_id: id } },
+    }),
+  );
+}
+
 const WRITE = {
   // One at a time: each answer is the whole Reimbursement, and an earlier one
   // arriving last would take the later change back.
@@ -80,11 +102,7 @@ function useReimbursementWrite<V>(
   return useMutation({
     ...WRITE,
     mutationFn,
-    onSuccess: (saved, variables) =>
-      show(queryClient, [...saved.transfers, ...freed(variables).map(ordinary)], (all) => [
-        saved,
-        ...all.filter((each) => each.id !== saved.id),
-      ]),
+    onSuccess: (saved, variables) => showSaved(queryClient, saved, freed(variables)),
     // Refused over a split that was changed elsewhere, perhaps.
     onError: () => queryClient.invalidateQueries({ queryKey: REIMBURSEMENTS }),
   });
@@ -154,14 +172,51 @@ export function useUpdatePurchase() {
   );
 }
 
+interface DeletePurchase extends ToReimbursement {
+  id: string;
+  /** The User agreed to several transfers being released with the last purchase. */
+  agreed: boolean;
+}
+
+/**
+ * Deletes a purchase, and the Reimbursement with the last one: without any it
+ * would only stand in the way of filing the transfer. Whether it was the last
+ * is read from the answer, not from the page: another device may have added one.
+ */
 export function useDeletePurchase() {
-  return useReimbursementWrite(({ reimbursementId, id }: ToReimbursement & { id: string }) =>
-    unwrap(
-      api.DELETE("/api/v1/reimbursements/{reimbursement_id}/purchases/{purchase_id}", {
-        params: { path: { reimbursement_id: reimbursementId, purchase_id: id } },
-      }),
-    ),
-  );
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...WRITE,
+    mutationFn: async ({ reimbursementId, id, agreed }: DeletePurchase) => {
+      const saved = await unwrap(
+        api.DELETE("/api/v1/reimbursements/{reimbursement_id}/purchases/{purchase_id}", {
+          params: { path: { reimbursement_id: reimbursementId, purchase_id: id } },
+        }),
+      );
+      const releases = saved.purchases.length === 0 && (agreed || saved.transfers.length === 1);
+      // The purchase is gone whatever comes of this: a failure here is no
+      // failure to delete it. The panel says what an empty split still blocks.
+      const dissolved =
+        releases &&
+        (await dissolve(saved.id).then(
+          () => true,
+          () => false,
+        ));
+      return { saved, dissolved };
+    },
+    onSuccess: ({ saved, dissolved }) => {
+      if (dissolved) {
+        showDissolved(queryClient, saved);
+        return;
+      }
+      showSaved(queryClient, saved);
+      if (saved.purchases.length === 0) {
+        // Undone after all, perhaps, with only the answer lost.
+        void queryClient.invalidateQueries({ queryKey: REIMBURSEMENTS });
+      }
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: REIMBURSEMENTS }),
+  });
 }
 
 /** Deletes the Reimbursement with its purchases: its transfers are ordinary ones again. */
@@ -169,16 +224,8 @@ export function useDissolveReimbursement() {
   const queryClient = useQueryClient();
   return useMutation({
     ...WRITE,
-    mutationFn: ({ id }: Reimbursement) =>
-      unwrap(
-        api.DELETE("/api/v1/reimbursements/{reimbursement_id}", {
-          params: { path: { reimbursement_id: id } },
-        }),
-      ),
-    onSuccess: (_nothing, gone) =>
-      show(queryClient, gone.transfers.map(ordinary), (all) =>
-        all.filter((each) => each.id !== gone.id),
-      ),
+    mutationFn: ({ id }: Reimbursement) => dissolve(id),
+    onSuccess: (_nothing, gone) => showDissolved(queryClient, gone),
     onError: () => queryClient.invalidateQueries({ queryKey: REIMBURSEMENTS }),
   });
 }

@@ -232,6 +232,7 @@ function Split({ saved, openedFrom, currency, onDone }: SplitProps) {
       {saved && editing === null && (
         <>
           <Divider />
+          {purchases.length === 0 && <Text size="sm">{text.empty}</Text>}
           <UndoSplit of={saved} onDone={onDone} />
         </>
       )}
@@ -258,30 +259,21 @@ function PurchaseRow({
   const format = useFormat();
   const categories = useCategories();
   const remove = useDeletePurchase();
-  const dissolve = useDissolveReimbursement();
   const [asking, setAsking] = useState(false);
   const deleteButton = useRef<HTMLButtonElement>(null);
 
   const category = categories.data?.find((each) => each.id === purchase.category_id)?.name ?? "";
   const amount = format.money(purchase.amount, reimbursement.currency);
   const name = [category, amount].filter(Boolean).join(", ");
-  const error = remove.error ?? dissolve.error;
+  // With the last purchase the split goes. Several transfers are not released
+  // without a word: some may be on other pages.
+  const asks = reimbursement.purchases.length === 1 && reimbursement.transfers.length > 1;
 
-  function deleteIt() {
-    if (reimbursement.purchases.length > 1) {
-      remove.mutate(
-        { reimbursementId: reimbursement.id, id: purchase.id },
-        { onSuccess: onDeleted },
-      );
-    } else {
-      // Without a purchase it would only stand in the way of filing the transfer.
-      // Several are not released without a word: some may be on other pages.
-      if (reimbursement.transfers.length > 1) {
-        setAsking(true);
-      } else {
-        dissolve.mutate(reimbursement, { onSuccess: onDeleted });
-      }
-    }
+  function deleteIt(agreed: boolean) {
+    remove.mutate(
+      { reimbursementId: reimbursement.id, id: purchase.id, agreed },
+      { onSuccess: onDeleted },
+    );
   }
 
   return (
@@ -301,9 +293,9 @@ function PurchaseRow({
           {amount}
         </Text>
       </Group>
-      {error && (
+      {remove.error && (
         <Alert color="red" title={text.deleteFailed}>
-          <ErrorText of={error} />
+          <ErrorText of={remove.error} />
         </Alert>
       )}
       <Group gap="xs">
@@ -321,18 +313,18 @@ function PurchaseRow({
           size="compact-xs"
           variant="default"
           aria-label={text.deleteOf(name)}
-          loading={remove.isPending || dissolve.isPending}
-          onClick={deleteIt}
+          loading={remove.isPending}
+          onClick={() => (asks ? setAsking(true) : deleteIt(false))}
         >
           {text.delete}
         </Button>
       </Group>
       {/* Another may have been added while it was being asked. */}
-      {asking && reimbursement.purchases.length === 1 && (
+      {asking && asks && (
         <UndoQuestion
-          of={reimbursement}
           what={text.undoLastWhat}
-          onUndone={onDeleted}
+          pending={remove.isPending}
+          onConfirm={() => deleteIt(true)}
           onCancel={() => {
             setAsking(false);
             deleteButton.current?.focus();
@@ -346,6 +338,7 @@ function PurchaseRow({
 function UndoSplit({ of: reimbursement, onDone }: { of: Reimbursement; onDone: () => void }) {
   const { split: text } = useMessages();
   const [asking, setAsking] = useState(false);
+  const dissolve = useDissolveReimbursement();
   if (!asking) {
     return (
       <Button variant="subtle" color="red" w="fit-content" onClick={() => setAsking(true)}>
@@ -355,42 +348,38 @@ function UndoSplit({ of: reimbursement, onDone }: { of: Reimbursement; onDone: (
   }
   return (
     <UndoQuestion
-      of={reimbursement}
       what={text.undoWhat(reimbursement.transfers.length > 1)}
-      onUndone={onDone}
+      error={dissolve.error}
+      pending={dissolve.isPending}
+      onConfirm={() => dissolve.mutate(reimbursement, { onSuccess: onDone })}
       onCancel={() => setAsking(false)}
     />
   );
 }
 
 interface UndoQuestionProps {
-  of: Reimbursement;
   /** What goes and what is released with it. */
   what: string;
-  onUndone: () => void;
+  error?: Error | null;
+  pending: boolean;
+  onConfirm: () => void;
   onCancel: () => void;
 }
 
 /** Asks before the whole split goes, and says what goes with it. */
-function UndoQuestion({ of: reimbursement, what, onUndone, onCancel }: UndoQuestionProps) {
+function UndoQuestion({ what, error, pending, onConfirm, onCancel }: UndoQuestionProps) {
   const { cancel, split: text } = useMessages();
-  const dissolve = useDissolveReimbursement();
   return (
     <Alert color="red" title={text.undo}>
       <Stack gap="sm">
         <Text size="sm">{what}</Text>
-        {dissolve.error && (
+        {error && (
           <Text size="sm" c="red" role="alert">
-            {text.undoFailed}: <ErrorText of={dissolve.error} />
+            {text.undoFailed}: <ErrorText of={error} />
           </Text>
         )}
         <Group>
-          <Button
-            size="xs"
-            color="red"
-            loading={dissolve.isPending}
-            onClick={() => dissolve.mutate(reimbursement, { onSuccess: onUndone })}
-          >
+          <Button size="xs" color="red" loading={pending} onClick={onConfirm}>
             {text.undoConfirm}
           </Button>
           {/* The focus starts from the safe one. */}

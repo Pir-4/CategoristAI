@@ -1,11 +1,12 @@
-import { Alert, Button, Group, Input, NumberInput, Stack, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Input, Stack, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useDidUpdate } from "@mantine/hooks";
 import { type Ref, useRef, useState } from "react";
 import { ErrorText, Message, useMessages } from "../../i18n";
+import { AmountInput } from "../AmountInput";
 import { CategoryPicker } from "../categories/CategoryPicker";
 import { placeError } from "../formErrors";
-import { isAmount } from "../uploads/money";
+import { readAmount } from "../uploads/money";
 import {
   type Purchase,
   useAddPurchase,
@@ -28,6 +29,9 @@ interface PurchaseFormProps {
   /** Its first field. */
   ref?: Ref<HTMLInputElement>;
 }
+
+/** A purchase is a cost, never below zero. */
+const POSITIVE = { allowNegative: false };
 
 /** Adds a purchase that a transfer paid for, or corrects one. */
 export function PurchaseForm({
@@ -55,7 +59,8 @@ export function PurchaseForm({
     // Only what is missing. The rest are the backend's rules, and its messages
     // come back beside the fields.
     validate: {
-      amount: (value) => (isAmount(value) ? null : <Message of={(m) => m.split.amountMissing} />),
+      amount: (value) =>
+        readAmount(value, POSITIVE) === null ? <Message of={(m) => m.split.amountMissing} /> : null,
       category_id: (value) =>
         value === null ? <Message of={(m) => m.split.categoryMissing} /> : null,
       // Typed in part it reads as empty, and would be taken for the default.
@@ -74,12 +79,13 @@ export function PurchaseForm({
   const update = useUpdatePurchase();
 
   function submit({ category_id, ...values }: typeof form.values) {
-    if (category_id === null) {
+    const amount = readAmount(values.amount, POSITIVE);
+    if (category_id === null || amount === null) {
       return; // Refused by `validate` already.
     }
     setFormError(null);
     const body = {
-      amount: values.amount,
+      amount,
       category_id,
       // Emptied, it is the day of the transfer again.
       date: values.date || day,
@@ -119,18 +125,14 @@ export function PurchaseForm({
             <ErrorText of={formError} />
           </Alert>
         )}
-        <NumberInput
+        <AmountInput
           ref={ref}
           label={text.amount}
           withAsterisk
           autoFocus
-          hideControls
-          withKeyboardEvents={false}
-          allowNegative={false}
-          decimalScale={2}
+          {...POSITIVE}
+          {...form.getInputProps("amount")}
           value={form.values.amount}
-          onValueChange={({ value }) => form.setFieldValue("amount", value)}
-          error={form.errors.amount}
         />
         <Input.Wrapper
           label={text.category}

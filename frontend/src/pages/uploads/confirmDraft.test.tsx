@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
@@ -80,11 +80,11 @@ it("confirms a Draft with the figure the User was shown", async () => {
 
 it("tells what was recorded and leads to what the Account has left to file", async () => {
   // Given a Draft whose Available Balance is not what the banking app shows.
-  const { user } = await start("/uploads/b1", {
+  const { user, backend } = await start("/uploads/b1", {
     "POST /uploads/{batch_id}/confirm": () => ({
       ...RECORD,
-      reported_available: "90.00",
-      available_difference: "10.00",
+      reported_available: "90.50",
+      available_difference: "9.50",
     }),
     "GET /accounts/left-to-file": () => [
       { account_id: "a2", count: 7 },
@@ -96,16 +96,20 @@ it("tells what was recorded and leads to what the Account has left to file", asy
     "GET /category-groups": () => [],
   });
 
-  // When the User confirms it with their own figure.
+  // When the User confirms it with their own figure, set in one go.
   await user.click(await screen.findByRole("button", { name: "No, another figure" }));
-  await user.type(screen.getByRole("textbox", { name: /Balance in the banking app/ }), "90");
+  const figure = screen.getByRole("textbox", { name: /Balance in the banking app/ });
+  fireEvent.change(figure, { target: { value: "90,50" } });
   await user.click(screen.getByRole("button", { name: "Confirm with this figure" }));
 
   // Then they are asked about this Account's Transactions, the difference told beside it.
   await screen.findByRole("heading", { name: /without a category in “Everyday”: 3$/ });
   expect(screen.getByRole("alert").textContent).toMatch(
-    /now holds £100\.00\..*recorded: \+?£10\.00/,
+    /now holds £100\.00\..*recorded: \+?£9\.50/,
   );
+  expect(backend.sent("POST /uploads/{batch_id}/confirm").map((each) => each.body)).toEqual([
+    { available_balance: "90.50" },
+  ]);
 
   // When they choose to file now, then the Account is open on what is left.
   await user.click(screen.getByRole("button", { name: "File now" }));

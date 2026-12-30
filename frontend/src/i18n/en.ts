@@ -14,6 +14,8 @@ export const en = {
   language: "Language",
   cancel: "Cancel",
   tryAgain: "Try again",
+  /** Beside a figure that is no amount, or could be two. */
+  amountUnread: "Write the amount in digits, for example 1234.56",
 
   pages: {
     previous: "Previous page",
@@ -392,7 +394,7 @@ export const en = {
   },
 
   transactionCategory: {
-    /** In place of the invitation to choose, on a row from before the Filing Start. */
+    /** In place of the invitation to choose, on a row that need not be filed. */
     notAsked: "—",
     /** For a screen reader: which row the picker is in. */
     of: (merchant: string | null) => (merchant === null ? "Category" : `Category of ${merchant}`),
@@ -458,6 +460,8 @@ export const en = {
     undoLastWhat:
       "This is the only purchase of the split. If you delete it, the split is undone too: all its transfers will be ordinary ones again, without a category.",
     undoConfirm: "Delete purchases and undo",
+    empty:
+      "This split has no purchases left. Until you add one or undo the split, its transfers cannot be given a category.",
     undoFailed: "Could not undo the split",
     filed: (category: string | undefined) =>
       `This transfer is filed ${category === undefined ? "under a category" : `under “${category}”`}. Once it is split, its purchases have categories and the transfer itself has none. Clear its category first.`,

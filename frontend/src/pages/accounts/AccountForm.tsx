@@ -3,7 +3,6 @@ import {
   Button,
   Group,
   Input,
-  NumberInput,
   Select,
   Stack,
   Switch,
@@ -15,7 +14,9 @@ import { useForm } from "@mantine/form";
 import { type ReactNode, useRef, useState } from "react";
 import { fieldErrors, type Schemas } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
+import { AmountInput } from "../AmountInput";
 import { placeError } from "../formErrors";
+import { readAmount } from "../uploads/money";
 import { AliasEffect } from "./AliasEffect";
 import { AliasOffers } from "./AliasOffers";
 import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
@@ -32,7 +33,8 @@ interface AccountValues {
   /** Empty where the Account is filed from its beginning. */
   filing_start: string;
   hasOpeningBalance: boolean;
-  opening_balance: number | string;
+  /** As typed: `readAmount` says what it amounts to. */
+  opening_balance: string;
   opening_balance_date: string;
 }
 
@@ -109,7 +111,7 @@ export function AccountForm({
           <Message of={(m) => m.accountForm.filingStartIncomplete} />
         ) : null,
       opening_balance: (value, { hasOpeningBalance }) =>
-        hasOpeningBalance && value === "" ? (
+        hasOpeningBalance && readAmount(value) === null ? (
           <Message of={(m) => m.accountForm.openingBalanceMissing} />
         ) : null,
       opening_balance_date: (value, { hasOpeningBalance }) =>
@@ -170,12 +172,12 @@ export function AccountForm({
       update.mutate(
         {
           id: account.id,
-          name: rest.name,
-          // Left out, the Account keeps the ones it has. The list this form was
-          // opened with may be old by now: sent back, it would undo an Alias
-          // added in another tab since.
+          // Left out, the Account keeps what it has. What this form was opened
+          // with may be old by now: sent back, it would undo a change made in
+          // another tab since, such as an Alias added there.
+          ...(form.isDirty("name") && { name: rest.name }),
           ...(aliasChange.changed && { aliases: rest.aliases, ...agreement }),
-          // The day likewise. Null, and not left out, is what takes it away.
+          // Null, and not left out, is what takes the day away.
           ...(form.isDirty("filing_start") && { filing_start: rest.filing_start || null }),
         },
         callbacks,
@@ -196,7 +198,7 @@ export function AccountForm({
         filing_start: rest.filing_start || null,
         ...(rest.hasOpeningBalance && {
           // Text, not a float: the backend reads money as a decimal.
-          opening_balance: String(rest.opening_balance),
+          opening_balance: readAmount(rest.opening_balance),
           // The native input's own YYYY-MM-DD, never a Date: no time zone.
           opening_balance_date: rest.opening_balance_date,
         }),
@@ -313,13 +315,12 @@ export function AccountForm({
         )}
         {values.hasOpeningBalance && (
           <>
-            <NumberInput
+            <AmountInput
               label={text.openingBalance}
               description={text.openingBalanceHint}
               withAsterisk
-              hideControls
-              decimalScale={2}
               {...form.getInputProps("opening_balance")}
+              value={values.opening_balance}
             />
             <TextInput
               type="date"

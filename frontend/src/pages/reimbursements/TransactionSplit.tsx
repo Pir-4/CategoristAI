@@ -2,7 +2,7 @@ import { Anchor, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
-import { isBeforeFiling } from "../accounts/TransactionCategory";
+import { asksForCategory } from "../accounts/TransactionCategory";
 import { useReimbursements } from "./queries";
 
 interface TransactionSplitProps {
@@ -67,7 +67,7 @@ function SplitState({
   }
   const found = reimbursements.data?.find((each) => each.id === transaction.reimbursement_id);
   // An old one is not left to file, so its row asks for nothing: the panel does.
-  const asks = found !== undefined && !isBeforeFiling(transaction, filingStart);
+  const asks = found !== undefined && asksForCategory(transaction, filingStart);
   return (
     <Text size="sm">{asks ? text.left(format.money(found.remainder, currency)) : text.inPart}</Text>
   );

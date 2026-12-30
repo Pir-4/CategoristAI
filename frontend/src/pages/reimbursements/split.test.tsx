@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
@@ -119,7 +119,9 @@ function openPanel() {
 
 async function enterPurchase(user: User, amount: string) {
   const panel = await openPanel();
-  await user.type(await panel.findByRole("textbox", { name: "Amount" }), amount);
+  if (amount !== "") {
+    await user.type(await panel.findByRole("textbox", { name: "Amount" }), amount);
+  }
   const picker = panel.getByRole<HTMLInputElement>("combobox", { name: "Category" });
   await waitFor(() => expect(picker.disabled).toBe(false));
   await user.click(picker);
@@ -213,6 +215,36 @@ it("keeps a refused purchase in the form, and says why", async () => {
   expect(panel.getByRole<HTMLInputElement>("textbox", { name: "Amount" }).value).toBe("100.01");
 });
 
+it("reads an amount set in one go as it is meant, or refuses it in words", async () => {
+  // Given a transfer being split, and its panel with a Category chosen.
+  const { user, backend } = await openLeftToFile(() => null, {
+    "POST /reimbursements": () => refusal(409, "reimbursement_purchases_exceed_transfers"),
+  });
+  await user.click(await screen.findByRole("button", { name: "Split Sam Example" }));
+  const panel = await openPanel();
+  const amount = await panel.findByRole<HTMLInputElement>("textbox", { name: "Amount" });
+  const sent = () => backend.sent("POST /reimbursements").map((each) => each.body.purchases?.[0]);
+
+  // When the browser fills in one that can be read two ways, then it is left
+  // as it is, the page says so, and nothing is sent.
+  fireEvent.change(amount, { target: { value: "1,234" } });
+  await enterPurchase(user, "");
+  expect(amount.value).toBe("1,234");
+  expect(amount.getAttribute("aria-invalid")).toBe("true");
+  expect(sent()).toEqual([]);
+
+  // When it is one that cannot, pasted or typed, then that number is sent.
+  await user.clear(amount);
+  await user.click(amount);
+  await user.paste("1 279,21");
+  await enterPurchase(user, "");
+  await waitFor(() => expect(sent()).toMatchObject([{ amount: "1279.21" }]));
+  await user.clear(amount);
+  // What is no part of an amount does not get in, a third decimal included.
+  await enterPurchase(user, "2a79,.213");
+  await waitFor(() => expect(sent()).toMatchObject([{}, { amount: "279.21" }]));
+});
+
 it("says that the purchases go before it undoes a split", async () => {
   // Given a transfer split in part.
   let stored: Reimbursement | null = splitInto([PURCHASE], "40.00");
@@ -250,6 +282,10 @@ it("corrects a purchase, and undoes the split with the last one deleted", async 
       stored = splitInto([{ ...PURCHASE, amount: "50.00" }], "50.00");
       return stored;
     },
+    "DELETE /reimbursements/{reimbursement_id}/purchases/{purchase_id}": () => {
+      stored = splitInto([], "100.00");
+      return stored;
+    },
     "DELETE /reimbursements/{reimbursement_id}": () => {
       stored = null;
       return undefined;
@@ -282,6 +318,78 @@ it("corrects a purchase, and undoes the split with the last one deleted", async 
   expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toHaveLength(1);
   expect(document.activeElement).toBe(panel.getByRole("textbox", { name: "Amount" }));
   expect(screen.getByRole("combobox", { name: "Category of Sam Example" })).toBeDefined();
+});
+
+it("keeps a purchase added elsewhere when the only one on the page is deleted", async () => {
+  // Given a split read with one purchase, and another device that has added a second.
+  const elsewhere = { ...PURCHASE, id: "p2", amount: "15.00" };
+  const { user, backend } = await openLeftToFile(() => splitInto([PURCHASE], "40.00"), {
+    "DELETE /reimbursements/{reimbursement_id}/purchases/{purchase_id}": () =>
+      splitInto([elsewhere], "85.00"),
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  // When the User deletes the one they see.
+  await user.click(await panel.findByRole("button", { name: "Delete Groceries, £60.00" }));
+
+  // Then that one is gone, and the split stays with the other.
+  await panel.findByRole("button", { name: "Delete Groceries, £15.00" });
+  expect(
+    backend.sent("DELETE /reimbursements/{reimbursement_id}/purchases/{purchase_id}"),
+  ).toMatchObject([{ path: { purchase_id: "p1" } }]);
+  expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toEqual([]);
+});
+
+it("says that a split without purchases is still there when it could not be undone", async () => {
+  // Given a backend that deletes the last purchase, but not the split after it.
+  let stored = splitInto([PURCHASE], "40.00");
+  const { user } = await openLeftToFile(() => stored, {
+    "DELETE /reimbursements/{reimbursement_id}/purchases/{purchase_id}": () => {
+      stored = splitInto([], "100.00");
+      return stored;
+    },
+    "DELETE /reimbursements/{reimbursement_id}": () => refusal(500, "internal_error"),
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  await user.click(await panel.findByRole("button", { name: "Delete Groceries, £60.00" }));
+
+  // Then the purchase is gone, and the way out of what is left is named.
+  await panel.findByText(/no purchases left/);
+  expect(panel.queryByRole("listitem")).toBeNull();
+  expect(panel.getByRole("button", { name: "Undo split" })).toBeDefined();
+});
+
+it("keeps a transfer split when the answer about its Note comes after", async () => {
+  // Given a Note saved by a backend whose answer is slow to come.
+  let answer = () => {};
+  let stored: Reimbursement | null = null;
+  const { user } = await openLeftToFile(() => stored, {
+    "PATCH /transactions/{transaction_id}": async ({ body }) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return { ...TRANSFER, note: body.note ?? null };
+    },
+    "POST /reimbursements": () => {
+      stored = splitInto([PURCHASE], "40.00");
+      return stored;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Add a note" }));
+  await user.keyboard("For the trip{Enter}");
+
+  // When the transfer is split before it does.
+  await user.click(screen.getByRole("button", { name: "Split Sam Example" }));
+  await enterPurchase(user, "60");
+  await screen.findByText("Split, £40.00 left to account for");
+  answer();
+
+  // Then the row has the Note, and is still split.
+  await screen.findByRole("button", { name: "Edit note" });
+  expect(screen.getByText("Split, £40.00 left to account for")).toBeDefined();
 });
 
 it("asks to clear the Category of a filed transfer before splitting it", async () => {
@@ -480,6 +588,10 @@ it("says that several transfers are released before it deletes their only purcha
   let stored: Reimbursement | null = splitInto([PURCHASE], "70.00", both);
   const { user, backend } = await openLeftToFile(() => stored, {
     "GET /transactions": () => stored?.transfers ?? both,
+    "DELETE /reimbursements/{reimbursement_id}/purchases/{purchase_id}": () => {
+      stored = splitInto([], "130.00", both);
+      return stored;
+    },
     "DELETE /reimbursements/{reimbursement_id}": () => {
       stored = null;
       return undefined;
@@ -492,6 +604,9 @@ it("says that several transfers are released before it deletes their only purcha
   await user.click(await panel.findByRole("button", { name: "Delete Groceries, £60.00" }));
   await panel.findByText(/all its transfers will be ordinary ones again/);
   expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toEqual([]);
+  expect(backend.sent("DELETE /reimbursements/{reimbursement_id}/purchases/{purchase_id}")).toEqual(
+    [],
+  );
 
   // When they agree, then the split is gone from both rows.
   await user.click(panel.getByRole("button", { name: "Delete purchases and undo" }));

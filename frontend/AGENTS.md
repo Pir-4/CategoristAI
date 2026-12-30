@@ -105,8 +105,8 @@ page shows an old Balance or list. `LoadFailed` stands in for data a page could 
 Transactions: an Account's history by Purchase Day with its time (`format.moment`)
 with the User's Category (`TransactionCategory`) and Note (`TransactionNote`), the rows
 of one `statement` by the day the bank booked them. Every change of a saved Transaction
-goes through `useUpdateTransaction`: the history is long, so the answer takes the row's
-place instead of all of it being read again.
+goes through `useUpdateTransaction`: the history is long, so what was sent is taken from
+the answer into the row instead of all of it being read again.
 
 What is left to file is a list of an Account (`useLeftToFile`) and a number beside each
 (`useLeftToFileCounts`); the backend has the one rule for both. Every write that can change
@@ -116,8 +116,11 @@ read once each time it is shown, not on coming back to the window, and is not ke
 Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
 A confirmed Draft leads there too (`StatementSaved`): it says at once that the statement is
 saved, and asks only with a number read after the confirmation.
-A row from before the Account's Filing Start keeps its picker, which then shows a dash
-instead of asking to choose.
+A row that need not be filed, from before the Account's Filing Start or reverted by the
+bank, keeps its picker, which then shows a dash instead of asking to choose.
+
+A form that edits sends only what was changed in it: what it was opened with may be old by
+now, and would take back a change made in another tab.
 
 A choice in a row moves the focus to the next row with a picker, and at the end of a page
 to the button of the next one; `Paged` tells its list when a page was turned by keyboard.
@@ -136,8 +139,9 @@ A Drawer or a Modal about one row of a list is kept by `usePanel`.
 
 A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
 `SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
-Reimbursement. It is created by its first purchase and goes with its last one: an empty one
-would keep the transfer from being filed. Other transfers join it from any Account
+Reimbursement. It is created by its first purchase and goes with its last one, which the
+answer to deleting it tells and not the page: an empty one would keep the transfer from being
+filed. Other transfers join it from any Account
 (`SplitTransfers.tsx`): offered is what the backend says is left to file, and those chosen
 before the first purchase are only sent with it. Whatever releases several transfers at once
 asks first. A purchase is no Transaction, so its writes change
@@ -175,7 +179,10 @@ before anyone signed in. Without one the browser's languages decide.
 - **Money and dates** go through `useFormat()` (`src/i18n/format.ts`). A date the
   bank or the User gave is a calendar day with no time zone: never a local `Date`.
   Money stays the backend's text until it is shown; two amounts are subtracted
-  with `subtract` (`src/pages/uploads/money.ts`), not as floats.
+  with `subtract` (`src/pages/uploads/money.ts`), not as floats. One is entered in
+  an `AmountInput` and sent as `readAmount` reads it: "279,21" and "1,234.56" as
+  meant, and what could be two amounts refused in words. Mantine's `NumberInput`
+  makes 27921 of the first.
 - **Not translated:** what a bank or the User named (a Product, an Alias, an
   Account's name). The Russian words for the glossary's terms are at the top of
   `ru.ts`.

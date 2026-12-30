@@ -344,3 +344,15 @@ it("asks for no Category before the Filing Start, and still lets one be chosen",
   expect(earlier.placeholder).not.toBe("Choose a category");
   expect(earlier.disabled).toBe(false);
 });
+
+it("asks for no Category for a payment that never went through", async () => {
+  // Given a purchase the bank took back, and one it did not.
+  await openAccount(() => [
+    { ...PURCHASE, id: "t2", merchant: "Example Cafe", bank_state: "reverted" },
+    PURCHASE,
+  ]);
+
+  const kept = await pickerOf("Example Shop");
+  await waitFor(() => expect(kept.placeholder).toBe("Choose a category"));
+  expect((await pickerOf("Example Cafe")).placeholder).not.toBe("Choose a category");
+});

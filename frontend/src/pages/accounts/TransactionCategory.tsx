@@ -33,12 +33,14 @@ export function canBeSplit(transaction: Transaction): boolean {
 }
 
 /**
- * Whether it was made before its Account is filed from. Which ones are left to
- * file is the backend's rule. This only keeps an old row, which can still be
- * filed, from looking like one that misses something.
+ * Whether its row may ask for a Category while it has none. Which ones are left
+ * to file is the backend's rule. This only keeps a row that can be filed but
+ * need not be from looking like one that misses something: one made before its
+ * Account is filed from, or whose money never moved.
  */
-export function isBeforeFiling(transaction: Transaction, filingStart: string | null): boolean {
-  return filingStart !== null && transaction.start_date < filingStart;
+export function asksForCategory(transaction: Transaction, filingStart: string | null): boolean {
+  const isBeforeFiling = filingStart !== null && transaction.start_date < filingStart;
+  return !isBeforeFiling && transaction.bank_state !== "reverted";
 }
 
 interface TransactionCategoryProps {
@@ -84,7 +86,7 @@ export function TransactionCategory({
       ref={ref}
       size={size}
       label={text.of(transaction.merchant)}
-      {...(isBeforeFiling(transaction, filingStart) && { placeholder: text.notAsked })}
+      {...(!asksForCategory(transaction, filingStart) && { placeholder: text.notAsked })}
       value={shown}
       onChange={(id) => {
         if (id !== shown) {

@@ -270,6 +270,7 @@ it("sets the day an Account is filed from, and takes it away again", async () =>
   // When the User sets the day, then it is sent.
   const set = await edit((panel) => user.type(dayIn(panel), "2027-01-01"));
   expect(set).toMatchObject({ filing_start: "2027-01-01" });
+  expect(set).not.toHaveProperty("name");
 
   // When they only rename the Account, then the form shows the day and does
   // not send it: it may have been moved in another tab since.

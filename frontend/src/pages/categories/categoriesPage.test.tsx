@@ -86,8 +86,36 @@ it("clears a description by emptying it", async () => {
 
   // Then the backend is told there is none: it refuses an empty text.
   expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
-    { name: "Groceries", description: null, group_id: null },
+    { description: null },
   ]);
+});
+
+it("renames a Category without taking back what another tab has changed", async () => {
+  // Given a form open on a Category that another tab then puts into a group.
+  let groceries = GROCERIES;
+  const { user, backend } = await startApp("/categories", {
+    "GET /categories": () => [groceries],
+    "GET /category-groups": () => [ESSENTIAL],
+    "PATCH /categories/{category_id}": ({ body }) => {
+      groceries = { ...groceries, ...(body as Partial<Category>) };
+      return groceries;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Actions for Groceries" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  const panel = await screen.findByRole("dialog", { name: "Edit category" });
+  groceries = { ...GROCERIES, group_id: "g1" };
+
+  // When the User renames it here.
+  await user.type(within(panel).getByRole("textbox", { name: "Name" }), " and home");
+  await user.click(within(panel).getByRole("button", { name: "Save" }));
+  await waitForElementToBeRemoved(panel);
+
+  // Then nothing but the name is sent, and the group stays.
+  expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
+    { name: "Groceries and home" },
+  ]);
+  expect(rows()).toEqual(["Essential", "Groceries and homeFood for the week"]);
 });
 
 it("lists Categories under their groups, an empty group too, and those without one last", async () => {
@@ -134,7 +162,7 @@ it("takes a Category out of its group", async () => {
 
   // Then the backend is told so in as many words: a group left out would stay.
   expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
-    { name: "Groceries", description: null, group_id: null },
+    { group_id: null },
   ]);
   expect(rows().slice(-2)).toEqual(["Without a group", "Groceries"]);
 });
