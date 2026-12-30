@@ -58,19 +58,34 @@ const PURCHASE: Schemas["PurchaseResponse"] = {
   description: null,
 };
 
-/** The Reimbursement of `TRANSFER` with purchases that leave this much. */
-function splitInto(purchases: Schemas["PurchaseResponse"][], remainder: string): Reimbursement {
+/** A later one that made up for what `TRANSFER` fell short of, from another Account. */
+const TOP_UP: Transaction = {
+  ...TRANSFER,
+  id: "t2",
+  account_id: "a2",
+  start_date: "2026-12-05T09:30:00",
+  amount: "-30.00",
+};
+
+/** The Reimbursement of `TRANSFER`, or of these, with purchases that leave this much. */
+function splitInto(
+  purchases: Schemas["PurchaseResponse"][],
+  remainder: string,
+  transfers = [TRANSFER],
+): Reimbursement {
   const settled = remainder === "0.00";
   return {
     id: "r1",
     note: null,
     created_at: "2026-12-30T10:00:00Z",
     currency: "GBP",
-    transfers: [
-      { ...TRANSFER, reimbursement_id: "r1", status: settled ? "categorized" : "uncategorized" },
-    ],
+    transfers: transfers.map((each) => ({
+      ...each,
+      reimbursement_id: "r1",
+      status: settled ? "categorized" : "uncategorized",
+    })),
     purchases,
-    transfers_total: "100.00",
+    transfers_total: transfers.length === 1 ? "100.00" : "130.00",
     // Not read by the page.
     purchases_total: "0.00",
     remainder,
@@ -326,4 +341,160 @@ it("does not ask about a split transfer from before the Filing Start", async () 
   await user.click(await screen.findByRole("radio", { name: "All" }));
   expect(await screen.findByText("Split in part")).toBeDefined();
   expect(screen.queryByText(/left to account for/)).toBeNull();
+});
+
+const JOINT = { ...ACCOUNT, id: "a2", name: "Joint" };
+
+it("offers what else is left to file, from any Account, and adds it to the split", async () => {
+  // Given a transfer of 100.00 split in part, and what is left to file on every
+  // Account: beside it and a top-up, nothing that could join.
+  let stored = splitInto([PURCHASE], "40.00");
+  const { user, backend } = await openLeftToFile(() => stored, {
+    "GET /accounts": () => [
+      ACCOUNT,
+      JOINT,
+      { ...ACCOUNT, id: "a3", name: "Trip", currency: "EUR" },
+    ],
+    "GET /transactions": ({ query }) =>
+      query.has("account_id")
+        ? stored.transfers.filter((each) => each.account_id === query.get("account_id"))
+        : [
+            { ...TOP_UP, id: "t3", account_id: "a3", merchant: "In euros" },
+            { ...TOP_UP, id: "t4", merchant: "A shop", transaction_type: "expense" },
+            { ...TOP_UP, id: "t5", merchant: "Came in", amount: "30.00" },
+            { ...TOP_UP, id: "t6", merchant: "Split already", reimbursement_id: "r2" },
+            TOP_UP,
+            { ...TOP_UP, id: "t7", merchant: "Older", start_date: "2026-11-30T00:00:00" },
+            ...stored.transfers,
+          ],
+    "GET /accounts/{account_id}/transactions": () =>
+      stored.transfers.filter((each) => each.account_id === "a2"),
+    "POST /reimbursements/{reimbursement_id}/transfers": () => {
+      stored = splitInto([PURCHASE], "70.00", [TRANSFER, TOP_UP]);
+      return stored;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  // When the User asks to add another one, then those that can join are
+  // offered in the backend's order, each with its Account.
+  await user.click(await panel.findByRole("button", { name: "Add another transfer" }));
+  const offers = await screen.findAllByRole("option");
+  expect(offers.map((each) => each.textContent)).toEqual([
+    expect.stringMatching(/Sam Example.*Joint.*£30\.00/),
+    expect.stringMatching(/Older.*Joint/),
+  ]);
+  expect(backend.sent("GET /transactions").at(-1)?.query.toString()).toBe("status=uncategorized");
+
+  // When they choose the top-up, then it joins, and what is left counts both.
+  await user.keyboard("sam{Enter}");
+  await panel.findByText("Left to account for: £70.00 of £130.00");
+  expect(backend.sent("POST /reimbursements/{reimbursement_id}/transfers")).toMatchObject([
+    { path: { reimbursement_id: "r1" }, body: { transaction_id: "t2" } },
+  ]);
+  expect(document.activeElement).toBe(panel.getByRole("textbox", { name: "Amount" }));
+
+  // And on the page of its own Account the top-up leads to the same split.
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("link", { name: "Accounts" }));
+  await user.click(await screen.findByRole("link", { name: "Joint" }));
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const other = await openPanel();
+  expect(await other.findByText("Left to account for: £70.00 of £130.00")).toBeDefined();
+});
+
+it("sends a second transfer chosen before the first purchase together with it", async () => {
+  // Given a transfer of 100.00, and an earlier one of 30.00.
+  const earlier = {
+    ...TOP_UP,
+    account_id: "a1",
+    merchant: "Kim Example",
+    start_date: "2026-11-20T09:30:00",
+  };
+  let stored: Reimbursement | null = null;
+  const { user, backend } = await openLeftToFile(() => stored, {
+    "GET /transactions": () => stored?.transfers ?? [TRANSFER, earlier],
+    "POST /reimbursements": () => {
+      stored = splitInto([{ ...PURCHASE, amount: "130.00" }], "0.00", [earlier, TRANSFER]);
+      return stored;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Split Sam Example" }));
+  const panel = await openPanel();
+
+  // When the User adds it with a purchase half entered, then nothing is sent.
+  await user.type(await panel.findByRole("textbox", { name: "Amount" }), "13");
+  await user.click(panel.getByRole("button", { name: "Add another transfer" }));
+  await user.click(await screen.findByRole("option"));
+  await panel.findByText("Left to account for: £130.00 of £130.00");
+  expect(backend.sent("POST /reimbursements")).toEqual([]);
+
+  // When the purchase is saved, then the split is made of both, and the
+  // purchase is on the day of the earlier one.
+  await enterPurchase(user, "0");
+  await panel.findByText("All £130.00 is accounted for.");
+  expect(backend.sent("POST /reimbursements").map((each) => each.body)).toMatchObject([
+    { transfer_ids: ["t1", "t2"], purchases: [{ amount: "130", date: "2026-11-20" }] },
+  ]);
+});
+
+it("takes a transfer out of a split, or says why it cannot", async () => {
+  // Given a split of two transfers, both in the list.
+  const both = [TRANSFER, { ...TOP_UP, account_id: "a1", merchant: "Kim Example" }];
+  let stored = splitInto([{ ...PURCHASE, amount: "100.00" }], "30.00", both);
+  let refused = true;
+  const { user } = await openLeftToFile(() => stored, {
+    "GET /transactions": () => stored.transfers,
+    "DELETE /reimbursements/{reimbursement_id}/transfers/{transaction_id}": ({ path }) => {
+      if (refused) {
+        return refusal(409, "reimbursement_purchases_exceed_transfers");
+      }
+      expect(path).toEqual({ reimbursement_id: "r1", transaction_id: "t2" });
+      stored = splitInto(stored.purchases, "0.00");
+      return stored;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  // When the backend refuses, then the page says why, and the split is as it was.
+  const takeOut = await panel.findByRole("button", { name: "Take out Kim Example, £30.00" });
+  await user.click(takeOut);
+  await panel.findByText("reimbursement_purchases_exceed_transfers");
+  expect(panel.getByText("Left to account for: £30.00 of £130.00")).toBeDefined();
+
+  // When it does not, then what is left follows, and the row in the list is an
+  // ordinary transfer again. The last one of a split cannot be taken out.
+  refused = false;
+  await user.click(takeOut);
+  await panel.findByText("All £100.00 is accounted for.");
+  expect(panel.queryByRole("button", { name: /^Take out/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Split Kim Example" })).toBeDefined();
+  expect(screen.getByRole("combobox", { name: "Category of Kim Example" })).toBeDefined();
+});
+
+it("says that several transfers are released before it deletes their only purchase", async () => {
+  // Given a split of two transfers with one purchase.
+  const both = [TRANSFER, { ...TOP_UP, account_id: "a1", merchant: "Kim Example" }];
+  let stored: Reimbursement | null = splitInto([PURCHASE], "70.00", both);
+  const { user, backend } = await openLeftToFile(() => stored, {
+    "GET /transactions": () => stored?.transfers ?? both,
+    "DELETE /reimbursements/{reimbursement_id}": () => {
+      stored = null;
+      return undefined;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  // When the User deletes it, then they are only asked.
+  await user.click(await panel.findByRole("button", { name: "Delete Groceries, £60.00" }));
+  await panel.findByText(/all its transfers will be ordinary ones again/);
+  expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toEqual([]);
+
+  // When they agree, then the split is gone from both rows.
+  await user.click(panel.getByRole("button", { name: "Delete purchases and undo" }));
+  await panel.findByText("Left to account for: £100.00 of £100.00");
+  expect(screen.getAllByRole("button", { name: /^Split / })).toHaveLength(2);
 });

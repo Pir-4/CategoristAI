@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Input, NumberInput, Stack, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
+import { useDidUpdate } from "@mantine/hooks";
 import { type Ref, useRef, useState } from "react";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { CategoryPicker } from "../categories/CategoryPicker";
@@ -15,7 +16,7 @@ import {
 interface PurchaseFormProps {
   /** The Reimbursement it is in, or null while there is none: the first purchase creates it. */
   reimbursementId: string | null;
-  /** The transfers a new Reimbursement is made of. */
+  /** The transfers of the Reimbursement, or those a new one is made of. */
   transferIds: string[];
   /** The purchase being edited, or null to add one. */
   purchase: Purchase | null;
@@ -45,7 +46,9 @@ export function PurchaseForm({
       // Text, as typed: money never passes through a float.
       amount: purchase?.amount ?? "",
       category_id: purchase?.category_id ?? null,
-      date: purchase?.date ?? day,
+      // Null until it is touched: the day of the transfers, which moves when
+      // an earlier one joins them.
+      date: purchase?.date ?? (null as string | null),
       merchant: purchase?.merchant ?? "",
       description: purchase?.description ?? "",
     },
@@ -61,6 +64,11 @@ export function PurchaseForm({
     },
   });
   const [formError, setFormError] = useState<Error | null>(null);
+  // A purchase refused as too large may fit once another transfer has joined.
+  useDidUpdate(() => {
+    form.clearErrors();
+    setFormError(null);
+  }, [transferIds.length]);
   const create = useCreateReimbursement();
   const add = useAddPurchase();
   const update = useUpdatePurchase();
@@ -147,8 +155,9 @@ export function PurchaseForm({
           ref={dayField}
           type="date"
           label={text.day}
-          description={text.dayHint}
+          description={text.dayHint(transferIds.length > 1)}
           {...form.getInputProps("date")}
+          value={form.values.date ?? day}
         />
         <TextInput label={text.merchant} {...form.getInputProps("merchant")} />
         <TextInput label={text.description} {...form.getInputProps("description")} />

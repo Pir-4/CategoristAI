@@ -137,7 +137,10 @@ A Drawer or a Modal about one row of a list is kept by `usePanel`.
 A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
 `SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
 Reimbursement. It is created by its first purchase and goes with its last one: an empty one
-would keep the transfer from being filed. A purchase is no Transaction, so its writes change
+would keep the transfer from being filed. Other transfers join it from any Account
+(`SplitTransfers.tsx`): offered is what the backend says is left to file, and those chosen
+before the first purchase are only sent with it. Whatever releases several transfers at once
+asks first. A purchase is no Transaction, so its writes change
 only the rows of the transfers (`changeRows`), the Reimbursements and the counts.
 
 Whatever changes an Account's Aliases goes through `useAliasChange`

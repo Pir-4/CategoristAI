@@ -661,7 +661,7 @@ class ReimbursementCurrencyMismatchError(AppError):
 
     code = ErrorCode.REIMBURSEMENT_CURRENCY_MISMATCH
     http_status = 409
-    message = "This transfer is in another currency than the reimbursement"
+    message = "This transfer is in another currency than the others"
 
 
 class ReimbursementPurchasesExceedTransfersError(AppError):
@@ -682,7 +682,7 @@ class ReimbursementLastTransferError(AppError):
 
     code = ErrorCode.REIMBURSEMENT_LAST_TRANSFER
     http_status = 409
-    message = "A reimbursement keeps at least one transfer: dissolve it instead"
+    message = "This is the only transfer of the split: undo the split instead"
 
 
 # --------------------------------------------------------------------------

@@ -11,6 +11,8 @@ import { changeRows, readAgain, refreshLeftToFile } from "../accounts/queries";
 export type Reimbursement = Schemas["ReimbursementResponse"];
 export type Purchase = Schemas["PurchaseResponse"];
 
+type Transaction = Schemas["TransactionResponse"];
+
 const REIMBURSEMENTS = ["reimbursements"];
 
 /**
@@ -32,7 +34,7 @@ export function useReimbursements() {
  */
 function show(
   queryClient: QueryClient,
-  transfers: Reimbursement["transfers"],
+  transfers: Transaction[],
   change: (all: Reimbursement[]) => Reimbursement[],
 ) {
   // Together, or the panel would for a moment show the one without the other.
@@ -53,6 +55,11 @@ function show(
   refreshLeftToFile(queryClient);
 }
 
+/** A transfer as it reads once it is in no Reimbursement: it had no Category there. */
+function ordinary(transfer: Transaction): Transaction {
+  return { ...transfer, reimbursement_id: null, status: "uncategorized" };
+}
+
 const WRITE = {
   // One at a time: each answer is the whole Reimbursement, and an earlier one
   // arriving last would take the later change back.
@@ -61,14 +68,20 @@ const WRITE = {
   networkMode: "always",
 } as const;
 
-/** A write that answers with the Reimbursement as it now stands, a new one included. */
-function useReimbursementWrite<V>(mutationFn: (variables: V) => Promise<Reimbursement>) {
+/**
+ * A write that answers with the Reimbursement as it now stands, a new one
+ * included. `freed` names a transfer that is no longer in the answer.
+ */
+function useReimbursementWrite<V>(
+  mutationFn: (variables: V) => Promise<Reimbursement>,
+  freed: (variables: V) => Transaction[] = () => [],
+) {
   const queryClient = useQueryClient();
   return useMutation({
     ...WRITE,
     mutationFn,
-    onSuccess: (saved) =>
-      show(queryClient, saved.transfers, (all) => [
+    onSuccess: (saved, variables) =>
+      show(queryClient, [...saved.transfers, ...freed(variables).map(ordinary)], (all) => [
         saved,
         ...all.filter((each) => each.id !== saved.id),
       ]),
@@ -86,6 +99,31 @@ export function useCreateReimbursement() {
 
 interface ToReimbursement {
   reimbursementId: string;
+}
+
+/** A second transfer, that made up for what the first fell short of. */
+export function useAddTransfer() {
+  return useReimbursementWrite(
+    ({ reimbursementId, transfer }: { transfer: Transaction } & ToReimbursement) =>
+      unwrap(
+        api.POST("/api/v1/reimbursements/{reimbursement_id}/transfers", {
+          params: { path: { reimbursement_id: reimbursementId } },
+          body: { transaction_id: transfer.id },
+        }),
+      ),
+  );
+}
+
+export function useRemoveTransfer() {
+  return useReimbursementWrite(
+    ({ reimbursementId, transfer }: { transfer: Transaction } & ToReimbursement) =>
+      unwrap(
+        api.DELETE("/api/v1/reimbursements/{reimbursement_id}/transfers/{transaction_id}", {
+          params: { path: { reimbursement_id: reimbursementId, transaction_id: transfer.id } },
+        }),
+      ),
+    ({ transfer }) => [transfer],
+  );
 }
 
 export function useAddPurchase() {
@@ -138,14 +176,8 @@ export function useDissolveReimbursement() {
         }),
       ),
     onSuccess: (_nothing, gone) =>
-      show(
-        queryClient,
-        gone.transfers.map((each) => ({
-          ...each,
-          reimbursement_id: null,
-          status: "uncategorized",
-        })),
-        (all) => all.filter((each) => each.id !== gone.id),
+      show(queryClient, gone.transfers.map(ordinary), (all) =>
+        all.filter((each) => each.id !== gone.id),
       ),
     onError: () => queryClient.invalidateQueries({ queryKey: REIMBURSEMENTS }),
   });

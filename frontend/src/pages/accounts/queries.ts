@@ -82,6 +82,19 @@ export function useLeftToFile(id: string) {
   });
 }
 
+/**
+ * The same over every Account of the User, the newest first. Read anew for each
+ * look at it: unlike the rows of a page, none of these has to stay in its place.
+ */
+export function useLeftToFileEverywhere() {
+  return useQuery({
+    queryKey: [...CONFIRMED, "left-to-file-everywhere"],
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/transactions", { params: { query: { status: "uncategorized" } } })),
+    gcTime: 0,
+  });
+}
+
 const LEFT_TO_FILE_COUNTS = ["left-to-file-counts"];
 
 /**

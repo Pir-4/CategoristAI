@@ -439,7 +439,8 @@ export const en = {
     categoryMissing: "Choose a category",
     day: "Day",
     dayIncomplete: "Enter the whole date, or clear it",
-    dayHint: "The day of the transfer, unless you change it.",
+    dayHint: (several: boolean) =>
+      `The day of the ${several ? "earliest transfer" : "transfer"}, unless you change it.`,
     merchant: "Shop (optional)",
     description: "What was bought (optional)",
     add: "Add purchase",
@@ -452,14 +453,26 @@ export const en = {
     deleteFailed: "Could not delete the purchase",
     finish: "Done",
     undo: "Undo split",
-    undoWhat:
-      "All the purchases listed here will be deleted. This cannot be undone. The transfer will be an ordinary one again, without a category.",
+    undoWhat: (several: boolean) =>
+      `All the purchases listed here will be deleted. This cannot be undone. ${several ? "All the transfers listed here will be ordinary ones again, without a category." : "The transfer will be an ordinary one again, without a category."}`,
+    undoLastWhat:
+      "This is the only purchase of the split. If you delete it, the split is undone too: all its transfers will be ordinary ones again, without a category.",
     undoConfirm: "Delete purchases and undo",
     undoFailed: "Could not undo the split",
     filed: (category: string | undefined) =>
       `This transfer is filed ${category === undefined ? "under a category" : `under “${category}”`}. Once it is split, its purchases have categories and the transfer itself has none. Clear its category first.`,
     clear: "Clear the category",
     clearFailed: "Could not clear the category",
+    addTransfer: "Add another transfer",
+    addTransferHint: "One you sent to pay for the same purchases, from any of your accounts.",
+    addTransferFailed: "Could not add the transfer",
+    transfersLoadFailed: "Could not load your transfers",
+    noTransfers:
+      "There is no other transfer to add. It has to be sent to someone else in the same currency, and still be without a category.",
+    noTransferFound: "No such transfer",
+    takeOut: "Take out",
+    takeOutOf: (transfer: string) => `Take out ${transfer}`,
+    takeOutFailed: "Could not take out the transfer",
   },
 
   transactionTypes: {
