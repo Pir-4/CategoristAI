@@ -103,13 +103,22 @@ internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
 `Paged` shows a long list a page at a time, and `TransactionTable` does so for
 Transactions: an Account's history by Purchase Day with its time (`format.moment`)
-and the User's Notes (`TransactionNote`), the rows of one `statement` by the day the
-bank booked them. The history is long, so a write to one of its rows puts the answer
-in that row's place instead of reading it all again (`useSaveNote`).
+with the User's Category (`TransactionCategory`) and Note (`TransactionNote`), the rows
+of one `statement` by the day the bank booked them. Every change of a saved Transaction
+goes through `useUpdateTransaction`: the history is long, so the answer takes the row's
+place instead of all of it being read again.
+
+A choice in a row moves the focus to the next row with a picker, and at the end of a page
+to the button of the next one; `Paged` tells its list when a page was turned by keyboard.
+On a touch screen the field is left instead: the next one would bring up the keyboard.
+A field that closes when its save is answered takes the focus only if the User is still
+there.
 
 `useCategories` (`src/pages/categories/queries.ts`) reads the archived Categories
 too: a row filed under one still shows its name. What offers Categories to choose
-from leaves out those that are not `is_active`.
+from leaves out those that are not `is_active`. `CategoryPicker` beside it does that,
+wherever a Category is chosen: it searches, clears and creates, and holds no choice of
+its own.
 
 A Drawer or a Modal about one row of a list is kept by `usePanel`.
 

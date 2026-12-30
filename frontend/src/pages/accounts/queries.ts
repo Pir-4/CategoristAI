@@ -60,18 +60,24 @@ export function useAccountHistory(id: string) {
 }
 
 /**
- * Writes the User's Note on a Transaction, or clears it with null. The answer
- * takes the row's place in the history: that is long, and nothing else in it
- * changed, so it is not read again.
+ * The one write to a saved Transaction: its Category, its Note, or whatever
+ * else of it is sent. The answer takes the row's place in the history: that is
+ * long, and nothing else in it changed, so it is not read again.
  */
-export function useSaveNote() {
+export function useUpdateTransaction(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, note }: { id: string; note: string | null }) =>
+    // One at a time for a Transaction: each answer is the whole row, and an
+    // earlier one arriving last would take the later change back.
+    scope: { id: `transaction ${id}` },
+    // Without a connection it fails at once. By default it would wait for one,
+    // and the page would show as chosen what a closed tab loses.
+    networkMode: "always",
+    mutationFn: (body: Schemas["TransactionUpdate"]) =>
       unwrap(
         api.PATCH("/api/v1/transactions/{transaction_id}", {
           params: { path: { transaction_id: id } },
-          body: { note },
+          body,
         }),
       ),
     onSuccess: (saved) => {
@@ -80,7 +86,7 @@ export function useSaveNote() {
         rows?.map((row) => (row.id === saved.id ? saved : row)),
       );
       if (queryClient.isFetching({ queryKey }) > 0) {
-        // It was asked for before the Note was saved, and would take it back.
+        // It was asked for before the change was saved, and would take it back.
         void queryClient.invalidateQueries({ queryKey });
       }
     },

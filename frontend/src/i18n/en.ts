@@ -339,8 +339,24 @@ export const en = {
     description: "Description",
     type: "Type",
     amount: "Amount",
+    category: "Category",
     fee: (amount: string) => `fee ${amount}`,
     wasPending: "Was pending",
+  },
+
+  transactionCategory: {
+    /** For a screen reader: which row the picker is in. */
+    of: (merchant: string | null) => (merchant === null ? "Category" : `Category of ${merchant}`),
+    notSaved: (merchant: string | null) =>
+      `Category not saved${merchant === null ? "" : ` for “${merchant}”`}`,
+  },
+
+  categoryPicker: {
+    choose: "Choose a category",
+    clear: "No category",
+    create: (name: string) => `Create “${name}”`,
+    none: "No categories yet. Type a name to create the first one.",
+    archivedHint: "Bring it back on the Categories page, or use another name.",
   },
 
   /** The User's own words on a Transaction (GLOSSARY: Note). */

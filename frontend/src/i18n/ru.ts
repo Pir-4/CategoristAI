@@ -324,8 +324,23 @@ export const ru: Messages = {
     description: "Описание",
     type: "Тип",
     amount: "Сумма",
+    category: "Категория",
     fee: (amount) => `комиссия ${amount}`,
     wasPending: "Был в ожидании",
+  },
+
+  transactionCategory: {
+    of: (merchant) => (merchant === null ? "Категория" : `Категория операции ${merchant}`),
+    notSaved: (merchant) =>
+      `Категория не сохранена${merchant === null ? "" : ` для операции «${merchant}»`}`,
+  },
+
+  categoryPicker: {
+    choose: "Выберите категорию",
+    clear: "Без категории",
+    create: (name) => `Создать «${name}»`,
+    none: "Категорий пока нет. Введите название, чтобы создать первую.",
+    archivedHint: "Верните её на странице «Категории» или введите другое название.",
   },
 
   transactionNote: {
@@ -390,6 +405,13 @@ export const ru: Messages = {
       category_not_found: "Категория не найдена",
       category_name_already_taken: "У вас уже есть категория с таким названием",
       category_name_taken_by_archived: "Категория с таким названием лежит в архиве",
+      category_archived:
+        "Эта категория в архиве. Верните её на странице «Категории», чтобы относить к ней операции.",
+      transaction_category_not_found: "Такой категории нет",
+      transaction_type_not_categorisable:
+        "У операций этого вида не бывает категории: это переводы между своими счетами, начальный баланс и проценты.",
+      transaction_in_reimbursement:
+        "Этот перевод входит в возмещение: категории есть у его покупок, а не у него самого.",
       // Why a row of a statement was not imported.
       row_validation_failed: ({ columns }) =>
         `Не удалось прочитать значение в столбце: ${Array.isArray(columns) ? columns.join(", ") : "?"}`,

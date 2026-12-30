@@ -12,6 +12,7 @@ import {
 } from "@mantine/core";
 import { Link, useParams } from "react-router";
 import { useFormat, useMessages } from "../../i18n";
+import { useCategories } from "../categories/queries";
 import { LoadFailed } from "../LoadFailed";
 import { TransactionTable } from "../TransactionTable";
 import { pendingIn } from "./BalanceFigures";
@@ -135,8 +136,9 @@ function AccountBalance({ account }: { account: Account }) {
 }
 
 function History({ account }: { account: Account }) {
-  const { accountPage: text } = useMessages();
+  const { accountPage: text, categories: labels } = useMessages();
   const history = useAccountHistory(account.id);
+  const categories = useCategories();
   return (
     <Stack gap="sm">
       <Title order={3}>{text.transactions}</Title>
@@ -156,7 +158,17 @@ function History({ account }: { account: Account }) {
       ) : history.data.length === 0 ? (
         <Text>{text.none}</Text>
       ) : (
-        <TransactionTable rows={history.data} currency={account.currency} />
+        <>
+          {categories.data === undefined && categories.error && (
+            <LoadFailed
+              title={labels.loadFailed}
+              error={categories.error}
+              retrying={categories.isFetching}
+              onRetry={() => categories.refetch()}
+            />
+          )}
+          <TransactionTable rows={history.data} currency={account.currency} />
+        </>
       )}
     </Stack>
   );
