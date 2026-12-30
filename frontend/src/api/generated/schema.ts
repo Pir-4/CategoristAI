@@ -1344,10 +1344,9 @@ export interface components {
             category_id: string;
             /**
              * Date
-             * Format: date
-             * @description The day the purchase counts on in its Category. Today when left out.
+             * @description The day the purchase counts on in its Category. Left out, the day the earliest of the transfers was made.
              */
-            date?: string;
+            date?: string | null;
             /** Description */
             description?: string | null;
             /** Merchant */
@@ -1441,6 +1440,12 @@ export interface components {
         ReimbursementCreate: {
             /** Note */
             note?: string | null;
+            /**
+             * Purchases
+             * @description The first purchases, created together with the Reimbursement: if one is refused, there is no Reimbursement either.
+             * @default []
+             */
+            purchases: components["schemas"]["PurchaseCreate"][];
             /**
              * Transfer Ids
              * @description Your outgoing external transfers that paid someone back.

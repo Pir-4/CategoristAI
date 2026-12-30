@@ -10,8 +10,9 @@ tables live in `tests/test_data/reimbursement_cases.py`. Failures are pinned
 by their `code`.
 """
 
+from datetime import datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -319,6 +320,116 @@ async def test_a_reimbursement_cannot_be_created_from_a_filed_transfer(
     )
     listed = await client.get("/reimbursements", headers=user.headers)
     assert listed.json() == []
+
+
+@pytest.mark.parametrize(
+    ("amount", "category", "code"),
+    [
+        ("30.01", "mine", ErrorCode.REIMBURSEMENT_PURCHASES_EXCEED_TRANSFERS),
+        ("30.00", "missing", ErrorCode.TRANSACTION_CATEGORY_NOT_FOUND),
+    ],
+    ids=["purchase_past_the_transfer", "purchase_under_no_category"],
+)
+async def test_a_refused_first_purchase_leaves_no_reimbursement_behind(
+    client: AsyncClient,
+    register_user,
+    category_factory,
+    transaction_factory,
+    amount: str,
+    category: str,
+    code: ErrorCode,
+):
+    """A Reimbursement is created together with its first purchases or not at
+    all: an empty one left behind would block filing the transfer directly.
+    """
+    # Given an outgoing transfer of 30.00.
+    user: RegisteredUser = await register_user()
+    transfer = await _outgoing(transaction_factory, user, "-30.00")
+    mine = await category_factory(user.user_id)
+    category_id = mine.id if category == "mine" else uuid4()
+
+    # When a Reimbursement is created with a purchase that cannot be listed.
+    response = await client.post(
+        "/reimbursements",
+        json={
+            "transfer_ids": [str(transfer.id)],
+            "purchases": [{"amount": amount, "category_id": str(category_id)}],
+        },
+        headers=user.headers,
+    )
+
+    # Then it is refused, and there is no Reimbursement.
+    assert response.json().get("code") == code, response.text
+    listed = await client.get("/reimbursements", headers=user.headers)
+    assert listed.json() == []
+
+    # And the transfer can still be filed as an ordinary one.
+    filed = await client.patch(
+        f"/transactions/{transfer.id}",
+        json={"category_id": str(mine.id)},
+        headers=user.headers,
+    )
+    assert filed.status_code == 200, filed.text
+
+
+async def test_a_purchase_without_a_day_takes_that_of_the_earliest_transfer(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """The owner files weekly, so a purchase left without a day counts on the
+    Purchase Day of the transfer that paid for it, the earliest of several:
+    not today, and not the day the bank booked it.
+    """
+    # 1. Given two transfers, the earlier one booked in the next month.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    later = await transaction_factory(
+        user.user_id,
+        amount=Decimal("-30.00"),
+        transaction_type=TRANSFER,
+        start_date=datetime(2026, 3, 2, 12, 0),
+    )
+    earlier = await transaction_factory(
+        user.user_id,
+        amount=Decimal("-70.00"),
+        transaction_type=TRANSFER,
+        start_date=datetime(2026, 2, 27, 23, 30),
+    )
+    earlier.completed_date = datetime(2026, 3, 1, 6, 0)
+
+    # 2. When a Reimbursement is created from them with its purchases, one
+    #    without a day, then that one takes the earlier transfer's; the other
+    #    keeps its own. The purchases account for all of it.
+    response = await client.post(
+        "/reimbursements",
+        json={
+            "transfer_ids": [str(later.id), str(earlier.id)],
+            "purchases": [
+                {"amount": "60.00", "category_id": str(category.id)},
+                {
+                    "amount": "40.00",
+                    "category_id": str(category.id),
+                    "date": "2026-01-15",
+                },
+            ],
+        },
+        headers=user.headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    days = {p["amount"]: p["date"] for p in body["purchases"]}
+    assert days == {"60.00": "2026-02-27", "40.00": "2026-01-15"}
+    assert body["settled"] is True
+    assert _statuses(body) == {TransactionStatus.CATEGORIZED}
+
+    # 3. And so does one added to it afterwards.
+    rid = body["id"]
+    own_day = next(p for p in body["purchases"] if p["amount"] == "40.00")
+    removed = await client.delete(
+        f"/reimbursements/{rid}/purchases/{own_day['id']}", headers=user.headers
+    )
+    assert removed.status_code == 200, removed.text
+    added = await _add_purchase(client, user, rid, "40.00", category.id)
+    assert {p["date"] for p in added.json()["purchases"]} == {"2026-02-27"}
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,15 @@ export function canBeFiled(transaction: Transaction): boolean {
   return FILED[transaction.transaction_type] && transaction.reimbursement_id === null;
 }
 
+/** Whether it can be split into purchases: money that did go to someone else. */
+export function canBeSplit(transaction: Transaction): boolean {
+  return (
+    transaction.transaction_type === "external_transfer" &&
+    transaction.amount.startsWith("-") &&
+    transaction.bank_state !== "reverted"
+  );
+}
+
 interface TransactionCategoryProps {
   transaction: Transaction;
   size: "xs" | "md";

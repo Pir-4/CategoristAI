@@ -1456,10 +1456,17 @@
             "type": "string"
           },
           "date": {
-            "description": "The day the purchase counts on in its Category. Today when left out.",
-            "format": "date",
-            "title": "Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the purchase counts on in its Category. Left out, the day the earliest of the transfers was made.",
+            "title": "Date"
           },
           "description": {
             "anyOf": [
@@ -1741,6 +1748,15 @@
               }
             ],
             "title": "Note"
+          },
+          "purchases": {
+            "default": [],
+            "description": "The first purchases, created together with the Reimbursement: if one is refused, there is no Reimbursement either.",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseCreate"
+            },
+            "title": "Purchases",
+            "type": "array"
           },
           "transfer_ids": {
             "description": "Your outgoing external transfers that paid someone back.",

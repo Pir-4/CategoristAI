@@ -1,0 +1,308 @@
+// @vitest-environment jsdom
+
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import type { Schemas } from "../../api";
+import { startApp } from "../../testing/app";
+import { type Routes, refusal } from "../../testing/backend";
+
+type Transaction = Schemas["TransactionResponse"];
+type Reimbursement = Schemas["ReimbursementResponse"];
+
+const ACCOUNT: Schemas["AccountResponse"] = {
+  id: "a1",
+  name: "Everyday",
+  institution: "revolut",
+  product: "Current",
+  currency: "GBP",
+  aliases: [],
+  is_active: true,
+  draft_batch_id: null,
+};
+
+const TRANSFER: Transaction = {
+  id: "t1",
+  account_id: "a1",
+  batch_id: "b1",
+  start_date: "2026-11-29T18:05:00",
+  completed_date: "2026-12-01T06:10:00",
+  amount: "-100.00",
+  fee: "0.00",
+  merchant: "Sam Example",
+  category_id: null,
+  reimbursement_id: null,
+  bank_state: "settled",
+  status: "uncategorized",
+  reported_balance: null,
+  transaction_type: "external_transfer",
+  note: null,
+  created_at: "2026-12-02T10:00:00Z",
+};
+
+const GROCERIES: Schemas["CategoryResponse"] = {
+  id: "c1",
+  name: "Groceries",
+  description: null,
+  group_id: null,
+  is_active: true,
+  created_at: "2026-12-30T10:00:00Z",
+};
+
+const PURCHASE: Schemas["PurchaseResponse"] = {
+  id: "p1",
+  amount: "60.00",
+  category_id: "c1",
+  date: "2026-11-29",
+  merchant: null,
+  description: null,
+};
+
+/** The Reimbursement of `TRANSFER` with purchases that leave this much. */
+function splitInto(purchases: Schemas["PurchaseResponse"][], remainder: string): Reimbursement {
+  const settled = remainder === "0.00";
+  return {
+    id: "r1",
+    note: null,
+    created_at: "2026-12-30T10:00:00Z",
+    currency: "GBP",
+    transfers: [
+      { ...TRANSFER, reimbursement_id: "r1", status: settled ? "categorized" : "uncategorized" },
+    ],
+    purchases,
+    transfers_total: "100.00",
+    // Not read by the page.
+    purchases_total: "0.00",
+    remainder,
+    settled,
+  };
+}
+
+/** What is left to file on an Account whose only row there is `TRANSFER`, split or not. */
+function openLeftToFile(stored: () => Reimbursement | null, routes: Routes = {}) {
+  const row = () => stored()?.transfers[0] ?? TRANSFER;
+  return startApp("/accounts/a1?show=left-to-file", {
+    "GET /accounts": () => [ACCOUNT],
+    "GET /accounts/balances": () => [],
+    "GET /accounts/left-to-file": () => [
+      { account_id: "a1", count: row().status === "categorized" ? 0 : 1 },
+    ],
+    "GET /transactions": () => [row()],
+    "GET /institutions": () => [],
+    "GET /categories": () => [GROCERIES],
+    "GET /category-groups": () => [],
+    "GET /reimbursements": () => [stored()].filter((each) => each !== null),
+    ...routes,
+  });
+}
+
+type User = Awaited<ReturnType<typeof startApp>>["user"];
+
+function openPanel() {
+  return screen.findByRole("dialog", { name: "Split a transfer" }).then(within);
+}
+
+async function enterPurchase(user: User, amount: string) {
+  const panel = await openPanel();
+  await user.type(await panel.findByRole("textbox", { name: "Amount" }), amount);
+  const picker = panel.getByRole<HTMLInputElement>("combobox", { name: "Category" });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  await user.click(picker);
+  await user.keyboard("groc{Enter}");
+  await user.click(panel.getByRole("button", { name: "Add purchase" }));
+}
+
+it("changes nothing when the panel is closed before the first purchase", async () => {
+  // Given a transfer to file, and its panel with a purchase half entered.
+  const { user, backend } = await openLeftToFile(() => null);
+  await user.click(await screen.findByRole("button", { name: "Split Sam Example" }));
+  const panel = await openPanel();
+  await user.type(await panel.findByRole("textbox", { name: "Amount" }), "60");
+
+  // When the User closes it.
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  // Then nothing was sent, and the transfer can be filed as before.
+  expect(backend.sent("POST /reimbursements")).toEqual([]);
+  expect(screen.getByRole("combobox", { name: "Category of Sam Example" })).toBeDefined();
+});
+
+it("says what is left after each purchase, until the transfer reads as split", async () => {
+  // Given a transfer of 100.00 to file, and a backend that keeps its split.
+  let stored: Reimbursement | null = null;
+  const { user, backend } = await openLeftToFile(() => stored, {
+    "POST /reimbursements": () => {
+      stored = splitInto([PURCHASE], "40.00");
+      return stored;
+    },
+    "POST /reimbursements/{reimbursement_id}/purchases": () => {
+      stored = splitInto([PURCHASE, { ...PURCHASE, id: "p2", amount: "40.00" }], "0.00");
+      return stored;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Split Sam Example" }));
+  const panel = await openPanel();
+  await panel.findByText("Left to account for: £100.00 of £100.00");
+
+  // When the first purchase is saved, then the split is created with it, on
+  // the day of the transfer, and the panel and the row say what is left.
+  await enterPurchase(user, "60");
+  await panel.findByText("Left to account for: £40.00 of £100.00");
+  expect(backend.sent("POST /reimbursements").map((each) => each.body)).toEqual([
+    {
+      transfer_ids: ["t1"],
+      purchases: [
+        {
+          amount: "60",
+          category_id: "c1",
+          date: "2026-11-29",
+          merchant: null,
+          description: null,
+        },
+      ],
+    },
+  ]);
+  expect(screen.getByText("Split, £40.00 left to account for")).toBeDefined();
+  expect(screen.getByText("Without a category: 1")).toBeDefined();
+
+  // When the second accounts for the rest, then the row stays and reads as
+  // split, and nothing is left to file.
+  await enterPurchase(user, "40");
+  await panel.findByText("All £100.00 is accounted for.");
+  expect(
+    backend.sent("POST /reimbursements/{reimbursement_id}/purchases").map((each) => each.body),
+  ).toMatchObject([{ amount: "40" }]);
+  await user.click(await panel.findByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Split")).toBeDefined();
+  expect(screen.queryByText(/left to account for/)).toBeNull();
+  await waitFor(() => expect(screen.queryByText("Without a category: 1")).toBeNull());
+
+  // And its purchases are one click away.
+  await user.click(screen.getByRole("button", { name: "Purchases of Sam Example" }));
+  const reopened = await openPanel();
+  expect(await reopened.findAllByRole("listitem")).toHaveLength(2);
+});
+
+it("keeps a refused purchase in the form, and says why", async () => {
+  const { user } = await openLeftToFile(() => null, {
+    "POST /reimbursements": () => refusal(409, "reimbursement_purchases_exceed_transfers"),
+  });
+  await user.click(await screen.findByRole("button", { name: "Split Sam Example" }));
+
+  await enterPurchase(user, "100.01");
+
+  const panel = await openPanel();
+  expect(await panel.findByText("reimbursement_purchases_exceed_transfers")).toBeDefined();
+  expect(panel.getByRole<HTMLInputElement>("textbox", { name: "Amount" }).value).toBe("100.01");
+});
+
+it("says that the purchases go before it undoes a split", async () => {
+  // Given a transfer split in part.
+  let stored: Reimbursement | null = splitInto([PURCHASE], "40.00");
+  const { user, backend } = await openLeftToFile(() => stored, {
+    "DELETE /reimbursements/{reimbursement_id}": () => {
+      stored = null;
+      return undefined;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  // When the User asks to undo it, then it is only asked about.
+  await user.click(await panel.findByRole("button", { name: "Undo split" }));
+  await panel.findByText(/purchases listed here will be deleted/);
+  expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toEqual([]);
+
+  // When they agree, then it is gone, and the row is an ordinary one again,
+  // with the focus on it.
+  await user.click(panel.getByRole("button", { name: "Delete purchases and undo" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const offer = await screen.findByRole("button", { name: "Split Sam Example" });
+  await waitFor(() => expect(document.activeElement).toBe(offer));
+  expect(await screen.findByRole("combobox", { name: "Category of Sam Example" })).toBeDefined();
+  expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toMatchObject([
+    { path: { reimbursement_id: "r1" } },
+  ]);
+});
+
+it("corrects a purchase, and undoes the split with the last one deleted", async () => {
+  // Given a transfer split into one purchase, with its shop.
+  let stored: Reimbursement | null = splitInto([{ ...PURCHASE, merchant: "Boots" }], "40.00");
+  const { user, backend } = await openLeftToFile(() => stored, {
+    "PATCH /reimbursements/{reimbursement_id}/purchases/{purchase_id}": () => {
+      stored = splitInto([{ ...PURCHASE, amount: "50.00" }], "50.00");
+      return stored;
+    },
+    "DELETE /reimbursements/{reimbursement_id}": () => {
+      stored = null;
+      return undefined;
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Purchases of Sam Example" }));
+  const panel = await openPanel();
+
+  // When the User corrects the amount and empties the shop.
+  await user.click(await panel.findByRole("button", { name: "Edit Groceries, £60.00" }));
+  const amount = panel.getByRole("textbox", { name: "Amount" });
+  await user.clear(amount);
+  await user.type(amount, "50");
+  await user.clear(panel.getByRole("textbox", { name: /Shop/ }));
+  await user.click(panel.getByRole("button", { name: "Save" }));
+
+  // Then that is sent, and what is left follows.
+  await panel.findByText("Left to account for: £50.00 of £100.00");
+  expect(
+    backend.sent("PATCH /reimbursements/{reimbursement_id}/purchases/{purchase_id}"),
+  ).toMatchObject([{ path: { purchase_id: "p1" }, body: { amount: "50", merchant: null } }]);
+
+  // When they delete it, then no split without a purchase stays behind: it
+  // would keep the transfer from being filed.
+  await user.click(await panel.findByRole("button", { name: "Delete Groceries, £50.00" }));
+  await panel.findByText("Left to account for: £100.00 of £100.00");
+  expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toHaveLength(1);
+  expect(screen.getByRole("combobox", { name: "Category of Sam Example" })).toBeDefined();
+});
+
+it("asks to clear the Category of a filed transfer before splitting it", async () => {
+  // Given a transfer filed under a Category.
+  let row: Transaction = { ...TRANSFER, category_id: "c1", status: "categorized" };
+  const { user, backend } = await openLeftToFile(() => null, {
+    "GET /transactions": () => [row],
+    "PATCH /transactions/{transaction_id}": ({ body }) => {
+      row = { ...row, category_id: body.category_id ?? null, status: "uncategorized" };
+      return row;
+    },
+  });
+
+  // When the User wants to split it, then no purchase can be entered yet.
+  await user.click(await screen.findByRole("button", { name: "Split Sam Example" }));
+  const panel = await openPanel();
+  const clear = await panel.findByRole("button", { name: "Clear the category" });
+  expect(panel.queryByRole("textbox", { name: "Amount" })).toBeNull();
+  expect(backend.sent("PATCH /transactions/{transaction_id}")).toEqual([]);
+
+  // When they clear it, then one can.
+  await user.click(clear);
+  expect(await panel.findByRole("textbox", { name: "Amount" })).toBeDefined();
+  expect(backend.sent("PATCH /transactions/{transaction_id}")).toMatchObject([
+    { path: { transaction_id: "t1" }, body: { category_id: null } },
+  ]);
+});
+
+it("offers to split only money sent to someone", async () => {
+  // Given a purchase, money that came in, one between the User's own Accounts
+  // and a transfer that never went through, beside one that did.
+  await openLeftToFile(() => null, {
+    "GET /transactions": () => [
+      { ...TRANSFER, id: "t2", merchant: "Example Shop", transaction_type: "expense" },
+      { ...TRANSFER, id: "t3", merchant: "Pat Example", amount: "100.00" },
+      { ...TRANSFER, id: "t4", merchant: "To Savings", transaction_type: "internal_transfer" },
+      { ...TRANSFER, id: "t5", merchant: "Kim Example", bank_state: "reverted" },
+      TRANSFER,
+    ],
+  });
+
+  const offers = await screen.findAllByRole("button", { name: /^Split/ });
+  expect(offers.map((each) => each.getAttribute("aria-label"))).toEqual(["Split Sam Example"]);
+});

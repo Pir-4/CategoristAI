@@ -156,7 +156,7 @@ export const en = {
     categorised: (count: string) =>
       `Have a category now: ${count}. A transfer between your accounts never has one.`,
     inReimbursement: (count: string) =>
-      `Belong to a reimbursement: ${count}. While they do, these aliases cannot be saved. Reimbursements have no page in the app yet, so for now leave these aliases out.`,
+      `Split into purchases: ${count}. While they are, these aliases cannot be saved. Open each on its account’s page and undo its split first, or leave these aliases out.`,
     transfer: "Transfer",
     amount: "Amount",
     listedOf: (listed: string, total: string) => `The latest ${listed} of ${total} are listed.`,
@@ -167,7 +167,7 @@ export const en = {
       "The categories of these transfers changed while the list was open. Check it again, then tick this.",
     failed: "Could not check which transfers change",
     failedWhy:
-      "You can still save, only without seeing them first. If any of them has a category or belongs to a reimbursement, nothing will be saved.",
+      "You can still save, only without seeing them first. If any of them has a category or is split into purchases, nothing will be saved.",
   },
 
   /** The names external transfers carry, to pick aliases from. */
@@ -400,6 +400,51 @@ export const en = {
     add: "Add a note",
     edit: "Edit note",
     save: "Save",
+  },
+
+  /** A Reimbursement (GLOSSARY): on the screen it is a transfer that was split. */
+  split: {
+    split: "Split",
+    splitOf: (merchant: string | null) => (merchant === null ? "Split" : `Split ${merchant}`),
+    purchases: "Purchases",
+    purchasesOf: (merchant: string | null) =>
+      merchant === null ? "Purchases" : `Purchases of ${merchant}`,
+    done: "Split",
+    left: (left: string) => `Split, ${left} left to account for`,
+    /** What is left could not be read. */
+    inPart: "Split in part",
+    title: "Split a transfer",
+    why: "List what this transfer paid for. Each purchase counts in its own category.",
+    loadFailed: "Could not load the purchases",
+    gone: "This split is no longer there. Reload the page.",
+    leftOf: (left: string, total: string) => `Left to account for: ${left} of ${total}`,
+    nothingLeft: (total: string) => `All ${total} is accounted for.`,
+    amount: "Amount",
+    amountMissing: "Enter the amount",
+    category: "Category",
+    categoryMissing: "Choose a category",
+    day: "Day",
+    dayHint: "The day of the transfer, unless you change it.",
+    merchant: "Shop (optional)",
+    description: "What was bought (optional)",
+    add: "Add purchase",
+    save: "Save",
+    saveFailed: "Could not save the purchase",
+    edit: "Edit",
+    editOf: (purchase: string) => `Edit ${purchase}`,
+    delete: "Delete",
+    deleteOf: (purchase: string) => `Delete ${purchase}`,
+    deleteFailed: "Could not delete the purchase",
+    finish: "Done",
+    undo: "Undo split",
+    undoWhat:
+      "All the purchases listed here will be deleted. This cannot be undone. The transfer will be an ordinary one again, without a category.",
+    undoConfirm: "Delete purchases and undo",
+    undoFailed: "Could not undo the split",
+    filed: (category: string | undefined) =>
+      `This transfer is filed ${category === undefined ? "under a category" : `under “${category}”`}. Once it is split, its purchases have categories and the transfer itself has none. Clear its category first.`,
+    clear: "Clear the category",
+    clearFailed: "Could not clear the category",
   },
 
   transactionTypes: {

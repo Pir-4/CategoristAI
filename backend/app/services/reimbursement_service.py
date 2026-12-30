@@ -18,6 +18,7 @@ may join depends on facts other writes change under that lock.
 The totals, the remainder and `settled` are never stored.
 """
 
+import datetime as dt
 import time
 from collections import defaultdict
 from collections.abc import Iterable
@@ -156,21 +157,25 @@ async def _locked(
 
 
 def _check_settlement(
-    reimbursement_id: UUID,
+    reimbursement_id: UUID | None,
     transfer_amounts: Iterable[Decimal],
     purchase_amounts: Iterable[Decimal],
 ) -> Settlement:
     """The settlement check: the group as a change would leave it, refused
-    if it may not be in that shape, its settlement otherwise."""
+    if it may not be in that shape, its settlement otherwise. The id is None
+    for a group that is still to be created."""
     settlement = settle(transfer_amounts, purchase_amounts)
+    context = (
+        {}
+        if reimbursement_id is None
+        else {"reimbursement_id": str(reimbursement_id)}
+    )
     match settlement.refusal:
         case Refusal.NO_TRANSFERS:
-            raise ReimbursementLastTransferError(
-                reimbursement_id=str(reimbursement_id)
-            )
+            raise ReimbursementLastTransferError(**context)
         case Refusal.PURCHASES_EXCEED_TRANSFERS:
             raise ReimbursementPurchasesExceedTransfersError(
-                reimbursement_id=str(reimbursement_id),
+                **context,
                 transfers_total=str(settlement.transferred),
                 purchases_total=str(settlement.purchased),
             )
@@ -190,6 +195,22 @@ def _restatus(transfers: Iterable[Transaction], settlement: Settlement) -> None:
             has_category=transfer.category_id is not None,
             settled=settlement.settled,
         )
+
+
+def _purchase(
+    reimbursement_id: UUID,
+    data: PurchaseCreate,
+    transfers: Iterable[Transaction],
+) -> ReimbursedPurchase:
+    """The purchase a request lists. Without a day it counts on the Purchase
+    Day of the earliest transfer: the owner files weekly, so today could be
+    another week or month than the one the money was spent in."""
+    day: dt.date = data.date or min(t.start_date for t in transfers).date()
+    return ReimbursedPurchase(
+        reimbursement_id=reimbursement_id,
+        **data.model_dump(exclude={"date"}),
+        date=day,
+    )
 
 
 def _release(transfer: Transaction) -> None:
@@ -372,14 +393,16 @@ async def settled_ids(session: AsyncSession, user: User) -> set[UUID]:
 async def create_reimbursement(
     session: AsyncSession, user: User, data: ReimbursementCreate
 ) -> ReimbursementView:
-    """Group one or more of the user's outgoing transfers. A new group has
-    no purchases, so it is unsettled and its transfers uncategorised."""
+    """Group one or more of the user's outgoing transfers, with the first
+    purchases if any are given: a refused one leaves no group behind, which
+    would block filing its transfers directly."""
     started = time.perf_counter()
     # A repeated id is the same transfer, not a second payment.
     transfer_ids = list(dict.fromkeys(data.transfer_ids))
     logger.info(
         "reimbursement.create.started",
         transfers=len(transfer_ids),
+        purchases=len(data.purchases),
         has_note=data.note is not None,
     )
     await lock_accounts_of(session, user, transfer_ids)
@@ -388,17 +411,25 @@ async def create_reimbursement(
     for candidate in candidates:
         _check_joinable(candidate, candidates[0].currency)
     transfers = [candidate.transfer for candidate in candidates]
+    for category_id in {purchase.category_id for purchase in data.purchases}:
+        await usable_category(session, user, category_id)
+    settlement = _check_settlement(
+        None,
+        (t.amount for t in transfers),
+        (p.amount for p in data.purchases),
+    )
 
     reimbursement = Reimbursement(user_id=user.id, note=data.note)
     session.add(reimbursement)
     await session.flush()
     # created_at is set by the database and was not loaded by the flush.
     await session.refresh(reimbursement)
-    settlement = _check_settlement(
-        reimbursement.id, (t.amount for t in transfers), ()
-    )
     for transfer in transfers:
         transfer.reimbursement_id = reimbursement.id
+    session.add_all(
+        _purchase(reimbursement.id, purchase, transfers)
+        for purchase in data.purchases
+    )
     _restatus(transfers, settlement)
     return await _commit_and_read(
         session, reimbursement, "reimbursement.created", started
@@ -550,9 +581,7 @@ async def add_purchase(
         (t.amount for t in group.transfers),
         [*(p.amount for p in group.purchases), data.amount],
     )
-    purchase = ReimbursedPurchase(
-        reimbursement_id=reimbursement_id, **data.model_dump()
-    )
+    purchase = _purchase(reimbursement_id, data, group.transfers)
     session.add(purchase)
     _restatus(group.transfers, settlement)
     return await _commit_and_read(

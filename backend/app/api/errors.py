@@ -15,7 +15,8 @@ logger = structlog.get_logger(__name__)
 REDACTED = "[redacted]"
 
 # Field names whose *value* never reaches a log: credentials, `aliases`, which
-# are often people's names, and `note`, the owner's private words. Pydantic
+# are often people's names, and the owner's private words: a `note`, and the
+# `merchant` and `description` of a purchase they paid back. Pydantic
 # puts the rejected value in `input`, so "password must be at least 5
 # characters" would otherwise log and return the plaintext password the
 # caller just tried.
@@ -35,6 +36,8 @@ SENSITIVE_FIELDS = frozenset(
         "authorization",
         "aliases",
         "note",
+        "merchant",
+        "description",
     }
 )
 

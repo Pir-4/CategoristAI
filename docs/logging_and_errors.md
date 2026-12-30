@@ -181,14 +181,15 @@ logged by `row_number`, `line_number` and the reason, never by its content
 which only its owner reads.
 
 A Note is what the owner wrote for themselves: that it was changed is logged
-(`fields`), its text never.
+(`fields`), its text never. So are the `merchant` and `description` of a
+Reimbursed Purchase.
 
 ### The rejected value in a 422
 
 Pydantic puts the value it refused in the error's `input` - or the whole body,
 when it is another field that failed - and the handler logs those errors. So a
-request field whose value must stay out of the log, a credential, `aliases` or
-a `note`, is listed in `SENSITIVE_FIELDS` (`backend/app/api/errors.py`): its
+request field whose value must stay out of the log, a credential, `aliases`, a
+`note`, a `merchant` or a `description`, is listed in `SENSITIVE_FIELDS` (`backend/app/api/errors.py`): its
 value is replaced wherever it sits, in the log and in the response. The field (`loc`)
 and the rule it broke stay, and they are what a form shows its error by. A body
 that is not an object has no fields to go by, so it is replaced whole.

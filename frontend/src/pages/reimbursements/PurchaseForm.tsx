@@ -1,0 +1,152 @@
+import { Alert, Button, Group, Input, NumberInput, Stack, TextInput } from "@mantine/core";
+import { useForm } from "@mantine/form";
+import { useState } from "react";
+import { ErrorText, Message, useMessages } from "../../i18n";
+import { CategoryPicker } from "../categories/CategoryPicker";
+import { placeError } from "../formErrors";
+import { isAmount } from "../uploads/money";
+import {
+  type Purchase,
+  useAddPurchase,
+  useCreateReimbursement,
+  useUpdatePurchase,
+} from "./queries";
+
+interface PurchaseFormProps {
+  /** The Reimbursement it is in, or null while there is none: the first purchase creates it. */
+  reimbursementId: string | null;
+  /** The transfers a new Reimbursement is made of. */
+  transferIds: string[];
+  /** The purchase being edited, or null to add one. */
+  purchase: Purchase | null;
+  /** The day of one that is given no other: `2026-02-03`. */
+  day: string;
+  onSaved: () => void;
+  /** Without it there is nothing to go back to. */
+  onCancel?: () => void;
+}
+
+/** Adds a purchase that a transfer paid for, or corrects one. */
+export function PurchaseForm({
+  reimbursementId,
+  transferIds,
+  purchase,
+  day,
+  onSaved,
+  onCancel,
+}: PurchaseFormProps) {
+  const { cancel, split: text } = useMessages();
+  const form = useForm({
+    initialValues: {
+      // Text, as typed: money never passes through a float.
+      amount: purchase?.amount ?? "",
+      category_id: purchase?.category_id ?? null,
+      date: purchase?.date ?? day,
+      merchant: purchase?.merchant ?? "",
+      description: purchase?.description ?? "",
+    },
+    // Only what is missing. The rest are the backend's rules, and its messages
+    // come back beside the fields.
+    validate: {
+      amount: (value) => (isAmount(value) ? null : <Message of={(m) => m.split.amountMissing} />),
+      category_id: (value) =>
+        value === null ? <Message of={(m) => m.split.categoryMissing} /> : null,
+    },
+  });
+  const [formError, setFormError] = useState<Error | null>(null);
+  const create = useCreateReimbursement();
+  const add = useAddPurchase();
+  const update = useUpdatePurchase();
+
+  function submit({ category_id, ...values }: typeof form.values) {
+    if (category_id === null) {
+      return; // Refused by `validate` already.
+    }
+    setFormError(null);
+    const body = {
+      amount: values.amount,
+      category_id,
+      // Emptied, it is the day of the transfer again.
+      date: values.date || day,
+      merchant: values.merchant.trim() || null,
+      description: values.description.trim() || null,
+    };
+    const callbacks = {
+      onSuccess: onSaved,
+      onError: (error: Error) => {
+        const { byField, alert } = placeError(
+          error,
+          ["amount", "category_id", "date", "merchant", "description"],
+          {
+            reimbursement_purchases_exceed_transfers: "amount",
+            category_archived: "category_id",
+            transaction_category_not_found: "category_id",
+          },
+        );
+        form.setErrors(byField);
+        setFormError(alert);
+      },
+    };
+    if (reimbursementId === null) {
+      create.mutate({ transfer_ids: transferIds, purchases: [body] }, callbacks);
+    } else if (purchase === null) {
+      add.mutate({ reimbursementId, ...body }, callbacks);
+    } else {
+      update.mutate({ reimbursementId, id: purchase.id, ...body }, callbacks);
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={form.onSubmit(submit)}>
+      <Stack gap="sm">
+        {formError && (
+          <Alert color="red" title={text.saveFailed}>
+            <ErrorText of={formError} />
+          </Alert>
+        )}
+        <NumberInput
+          label={text.amount}
+          withAsterisk
+          autoFocus
+          hideControls
+          withKeyboardEvents={false}
+          allowNegative={false}
+          decimalScale={2}
+          value={form.values.amount}
+          onValueChange={({ value }) => form.setFieldValue("amount", value)}
+          error={form.errors.amount}
+        />
+        <Input.Wrapper
+          label={text.category}
+          labelElement="div"
+          withAsterisk
+          error={form.errors.category_id}
+        >
+          <CategoryPicker
+            label={text.category}
+            value={form.values.category_id}
+            onChange={(id) => form.setFieldValue("category_id", id)}
+          />
+        </Input.Wrapper>
+        <TextInput
+          type="date"
+          label={text.day}
+          description={text.dayHint}
+          {...form.getInputProps("date")}
+        />
+        <TextInput label={text.merchant} {...form.getInputProps("merchant")} />
+        <TextInput label={text.description} {...form.getInputProps("description")} />
+        <Group>
+          <Button type="submit" loading={create.isPending || add.isPending || update.isPending}>
+            {purchase ? text.save : text.add}
+          </Button>
+          {onCancel && (
+            <Button variant="default" onClick={onCancel}>
+              {cancel}
+            </Button>
+          )}
+        </Group>
+      </Stack>
+    </form>
+  );
+}

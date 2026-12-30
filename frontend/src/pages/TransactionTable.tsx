@@ -1,12 +1,15 @@
-import { Badge, Box, Group, Table, Text, useMantineTheme } from "@mantine/core";
+import { Badge, Box, Drawer, Group, Table, Text, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { type ReactNode, useRef } from "react";
 import type { Schemas } from "../api";
 import { useFormat, useMessages } from "../i18n";
-import { canBeFiled, TransactionCategory } from "./accounts/TransactionCategory";
+import { canBeFiled, canBeSplit, TransactionCategory } from "./accounts/TransactionCategory";
 import { TransactionNote } from "./accounts/TransactionNote";
 import { Paged } from "./Paged";
+import { SplitPanel } from "./reimbursements/SplitPanel";
+import { TransactionSplit } from "./reimbursements/TransactionSplit";
 import { WIDE, whole } from "./tables";
+import { usePanel } from "./usePanel";
 
 const PAGE_SIZE = 25;
 
@@ -25,7 +28,7 @@ type TransactionTableProps = { currency: Schemas["Currency"] } & (
 
 /** Transactions of one Account, in the order given, a page at a time. */
 export function TransactionTable({ rows, currency, statement = false }: TransactionTableProps) {
-  const { transactionTable: text } = useMessages();
+  const { transactionTable: text, split: splitText } = useMessages();
   const { breakpoints } = useMantineTheme();
   // One picker in a row, wherever it stands: hidden twins would double them.
   const wide = useMediaQuery(`(min-width: ${breakpoints[WIDE]})`, undefined, {
@@ -34,6 +37,11 @@ export function TransactionTable({ rows, currency, statement = false }: Transact
   const touch = useMediaQuery("(pointer: coarse)");
   // The pickers drawn now, by the Transaction. Not every row has one.
   const pickers = useRef(new Map<string, HTMLInputElement>());
+
+  const split = usePanel<Transaction | null>(null);
+  const splitButton = useRef<HTMLElement>(null);
+  // As its row now stands: the panel changes it.
+  const splitting = rows.find((each) => each.id === split.about?.id) ?? split.about;
 
   function focusFirst(among: (Transaction | BatchRow)[]) {
     const row = among.find((each) => pickers.current.has(each.id));
@@ -45,68 +53,106 @@ export function TransactionTable({ rows, currency, statement = false }: Transact
   }
 
   return (
-    <Paged<Transaction | BatchRow>
-      items={rows}
-      size={PAGE_SIZE}
-      onKeyboardTurn={() => focusFirst(rows)}
-    >
-      {(visible, focusNextPage) => (
-        <Table>
-          <Table.Thead style={whole}>
-            <Table.Tr>
-              {statement && <Table.Th visibleFrom={WIDE}>{text.row}</Table.Th>}
-              <Table.Th visibleFrom={WIDE}>{text.date}</Table.Th>
-              <Table.Th>{text.description}</Table.Th>
-              <Table.Th visibleFrom={WIDE}>{text.type}</Table.Th>
-              {!statement && wide && <Table.Th w={220}>{text.category}</Table.Th>}
-              <Table.Th ta="right">{text.amount}</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {visible.map((row, index) => {
-              const category = !statement && canBeFiled(row) && (
-                <TransactionCategory
-                  transaction={row}
-                  // Below 16px an iPhone zooms the page into the field.
-                  size={wide ? "xs" : "md"}
-                  ref={(input) => {
-                    if (input) {
-                      pickers.current.set(row.id, input);
-                    }
-                    return () => {
-                      pickers.current.delete(row.id);
-                    };
-                  }}
-                  onChosen={() => {
-                    const picker = pickers.current.get(row.id);
-                    if (picker === undefined || picker !== document.activeElement) {
-                      // A new Category took its time, and the User went on.
-                      return;
-                    }
-                    if (touch) {
-                      // The next field would bring up the keyboard, over the list.
-                      picker.blur();
-                    } else if (!focusFirst(visible.slice(index + 1))) {
-                      focusNextPage();
-                    }
-                  }}
-                />
-              );
-              return (
-                <Row
-                  key={row.id}
-                  row={row}
-                  currency={currency}
-                  statement={statement}
-                  category={category}
-                  wide={wide}
-                />
-              );
-            })}
-          </Table.Tbody>
-        </Table>
-      )}
-    </Paged>
+    <>
+      <Paged<Transaction | BatchRow>
+        items={rows}
+        size={PAGE_SIZE}
+        onKeyboardTurn={() => focusFirst(rows)}
+      >
+        {(visible, focusNextPage) => (
+          <Table>
+            <Table.Thead style={whole}>
+              <Table.Tr>
+                {statement && <Table.Th visibleFrom={WIDE}>{text.row}</Table.Th>}
+                <Table.Th visibleFrom={WIDE}>{text.date}</Table.Th>
+                <Table.Th>{text.description}</Table.Th>
+                <Table.Th visibleFrom={WIDE}>{text.type}</Table.Th>
+                {!statement && wide && <Table.Th w={220}>{text.category}</Table.Th>}
+                <Table.Th ta="right">{text.amount}</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {visible.map((row, index) => {
+                const picker = !statement && canBeFiled(row) && (
+                  <TransactionCategory
+                    transaction={row}
+                    // Below 16px an iPhone zooms the page into the field.
+                    size={wide ? "xs" : "md"}
+                    ref={(input) => {
+                      if (input) {
+                        pickers.current.set(row.id, input);
+                      }
+                      return () => {
+                        pickers.current.delete(row.id);
+                      };
+                    }}
+                    onChosen={() => {
+                      const field = pickers.current.get(row.id);
+                      if (field === undefined || field !== document.activeElement) {
+                        // A new Category took its time, and the User went on.
+                        return;
+                      }
+                      if (touch) {
+                        // The next field would bring up the keyboard, over the list.
+                        field.blur();
+                      } else if (!focusFirst(visible.slice(index + 1))) {
+                        focusNextPage();
+                      }
+                    }}
+                  />
+                );
+                const category =
+                  !statement && canBeSplit(row) ? (
+                    <TransactionSplit
+                      transaction={row}
+                      currency={currency}
+                      onOpen={(button) => {
+                        splitButton.current = button;
+                        split.open(row);
+                      }}
+                    >
+                      {picker}
+                    </TransactionSplit>
+                  ) : (
+                    picker
+                  );
+                return (
+                  <Row
+                    key={row.id}
+                    row={row}
+                    currency={currency}
+                    statement={statement}
+                    category={category}
+                    wide={wide}
+                  />
+                );
+              })}
+            </Table.Tbody>
+          </Table>
+        )}
+      </Paged>
+      <Drawer
+        opened={split.opened}
+        onClose={split.close}
+        position="right"
+        title={splitText.title}
+        // By hand: a field of the panel has the focus before Mantine looks
+        // where it was, and it would be sent back into the closed panel.
+        returnFocus={false}
+        onExitTransitionEnd={() => splitButton.current?.focus()}
+        // Light enough to keep reading the list beside the panel.
+        overlayProps={{ backgroundOpacity: 0.15 }}
+      >
+        {splitting && (
+          <SplitPanel
+            key={split.key}
+            transfer={splitting}
+            currency={currency}
+            onDone={split.close}
+          />
+        )}
+      </Drawer>
+    </>
   );
 }
 
@@ -114,7 +160,7 @@ interface RowProps {
   row: Transaction | BatchRow;
   currency: Schemas["Currency"];
   statement: boolean;
-  /** The picker, or false where there is nothing to choose. */
+  /** The picker or the split of a transfer, or false where there is nothing to choose. */
   category: ReactNode;
   wide: boolean;
 }

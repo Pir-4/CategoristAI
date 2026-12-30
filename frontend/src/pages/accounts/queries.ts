@@ -101,7 +101,7 @@ export function useLeftToFileCounts() {
  * Reads again, and drops an answer that is still on its way: it was asked for
  * before the change. Invalidating alone would wait for it when it is the first.
  */
-async function readAgain(queryClient: QueryClient, queryKey: string[]) {
+export async function readAgain(queryClient: QueryClient, queryKey: string[]) {
   await queryClient.cancelQueries({ queryKey });
   await queryClient.invalidateQueries({ queryKey });
 }
@@ -118,10 +118,30 @@ export function refreshLeftToFile(queryClient: QueryClient) {
 }
 
 /**
+ * Changes rows of an Account where they stand, in its history and in the list
+ * of what is left to file, for a write whose answer says how they read now.
+ * The lists are not read again: the one is long, and the other would lose the
+ * rows. The counts are `refreshLeftToFile`'s.
+ */
+export function changeRows(
+  queryClient: QueryClient,
+  accountId: string,
+  change: (row: Schemas["TransactionResponse"]) => Schemas["TransactionResponse"],
+) {
+  for (const queryKey of [historyOf(accountId), leftToFileOf(accountId)]) {
+    queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
+      rows?.map(change),
+    );
+    if (queryClient.isFetching({ queryKey }) > 0) {
+      // It was asked for before the change was saved, and would take it back.
+      void readAgain(queryClient, queryKey);
+    }
+  }
+}
+
+/**
  * The one write to a saved Transaction: its Category, its Note, or whatever
- * else of it is sent. The answer takes the row's place in the history and in
- * the list of what is left to file. Nothing else in them changed, so they are
- * not read again: the one is long, and the other would lose the row.
+ * else of it is sent. The answer takes the row's place.
  */
 export function useUpdateTransaction(id: string) {
   const queryClient = useQueryClient();
@@ -140,15 +160,7 @@ export function useUpdateTransaction(id: string) {
         }),
       ),
     onSuccess: (saved) => {
-      for (const queryKey of [historyOf(saved.account_id), leftToFileOf(saved.account_id)]) {
-        queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
-          rows?.map((row) => (row.id === saved.id ? saved : row)),
-        );
-        if (queryClient.isFetching({ queryKey }) > 0) {
-          // It was asked for before the change was saved, and would take it back.
-          void readAgain(queryClient, queryKey);
-        }
-      }
+      changeRows(queryClient, saved.account_id, (row) => (row.id === saved.id ? saved : row));
       refreshLeftToFile(queryClient);
     },
   });
