@@ -2,20 +2,8 @@
 
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
-
-const ACCOUNT: Schemas["AccountResponse"] = {
-  id: "a1",
-  name: "Everyday",
-  institution: "revolut",
-  product: "Current",
-  currency: "GBP",
-  aliases: [],
-  is_active: true,
-  filing_start: null,
-  draft_batch_id: null,
-};
+import { ACCOUNT } from "../../testing/fixtures";
 
 it("sends the opening balance as the User's bank writes it", async () => {
   // Given a User adding an Account they had before the app.

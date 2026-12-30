@@ -393,8 +393,8 @@ async def test_a_purchase_without_a_day_takes_that_of_the_earliest_transfer(
         amount=Decimal("-70.00"),
         transaction_type=TRANSFER,
         start_date=datetime(2026, 2, 27, 23, 30),
+        completed_date=datetime(2026, 3, 1, 6, 0),
     )
-    earlier.completed_date = datetime(2026, 3, 1, 6, 0)
 
     # 2. When a Reimbursement is created from them with its purchases, one
     #    without a day, then that one takes the earlier transfer's; the other

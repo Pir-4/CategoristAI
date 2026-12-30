@@ -39,6 +39,8 @@ export function createFormat(language: Language) {
   return {
     count: (value: number) => counts.format(value),
     money: (amount: string, currency: string) => money(amount, currency),
+    /** Without its sign: how much, where the words around it say which way it went. */
+    unsigned: (amount: string, currency: string) => money(amount.replace("-", ""), currency),
     /** With its sign, a plus too: which way two figures differ. */
     difference: (amount: string, currency: string) =>
       money(amount, currency, { signDisplay: "exceptZero" }),

@@ -3,8 +3,8 @@ import type { Schemas } from "../../api";
 import { useMessages } from "../../i18n";
 import type { Account } from "../accounts/queries";
 import { LoadFailed } from "../LoadFailed";
-import { TransactionTable } from "../TransactionTable";
 import { type Batch, useBatchRows } from "./queries";
+import { StatementTable } from "./StatementTable";
 
 interface BatchRowsProps {
   batch: Batch;
@@ -35,7 +35,7 @@ export function BatchRows({ batch, currency }: BatchRowsProps) {
       ) : rows.data.length === 0 ? (
         <Text>{isAllKnown(batch.report) ? text.allKnown : text.noneAdded}</Text>
       ) : (
-        <TransactionTable rows={rows.data} currency={currency} statement />
+        <StatementTable rows={rows.data} currency={currency} />
       )}
     </Stack>
   );

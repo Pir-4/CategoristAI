@@ -101,10 +101,11 @@ feature's list included: `ACCOUNTS`, `BATCHES` when the type of a saved row can
 move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
 internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
-`Paged` shows a long list a page at a time, and `TransactionTable` does so for
-Transactions: an Account's history by Purchase Day with its time (`format.moment`)
-with the User's Category (`TransactionCategory`) and Note (`TransactionNote`), the rows
-of one `statement` by the day the bank booked them. Every change of a saved Transaction
+`Paged` shows a long list a page at a time. Transactions have two tables, over shared cells
+(`transactionCells.tsx`): `HistoryTable`, an Account's by Purchase Day with its time
+(`format.moment`), with the User's Category (`TransactionCategory`) and Note
+(`TransactionNote`), and `StatementTable`, the rows of one file by the day the bank booked
+them. What a row of the history offers is in `accounts/filing.ts`. Every change of a saved Transaction
 goes through `useUpdateTransaction`: the history is long, so what was sent is taken from
 the answer into the row instead of all of it being read again.
 
@@ -135,7 +136,8 @@ wherever a Category is chosen: it searches, clears and creates, and holds no cho
 its own. Wherever Categories are listed, `underGroups` puts them under their Category
 Groups: one order everywhere, those in no group last.
 
-A Drawer or a Modal about one row of a list is kept by `usePanel`.
+A Drawer or a Modal about one row of a list is kept by `usePanel`; `ConfirmAction` is the
+body of one that asks before it does something.
 
 A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
 `SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
@@ -223,6 +225,8 @@ A screen is tested in the whole app (`src/pages/uploads/confirmDraft.test.tsx`):
   signed-in User and returns the `user` who types and clicks, and the `backend`.
   Every test gets its own session, query cache and `localStorage`. Its `reload` starts
   the app again at the address the test has come to, as the browser's button does.
+- Vary the Account, Transaction and Category of `src/testing/fixtures.ts`
+  (`{ ...ACCOUNT, name: "Joint" }`), so that a new field of the API is added once.
 - Find elements by role and visible English text, never by class or test id. An
   element that a width hides (`visibleFrom`) is there all the same, and so is
   the text of a closed dropdown: look for its `option`, not for text.

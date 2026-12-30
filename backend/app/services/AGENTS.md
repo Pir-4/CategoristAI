@@ -23,7 +23,7 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | whether a Reimbursement is settled, and whether a change may leave it so | `settlement.settle(transfer_amounts, purchase_amounts)` | pure; every write that moves the totals asks it about the *proposed* amounts before writing |
 | a Transaction's Status | `settlement.status_of(has_category=, settled=)` | the one rule: a Category, or a settled Reimbursement |
 | a Category something new may be filed under | `category_service.usable_category` | mine and not archived; Transactions and Reimbursed Purchases alike |
-| the headings over Categories | `category_group_service.*`; which one a Category is in is written by `category_service` | a write that refers to a group reads it with `owned_category_group(..., keep=True)`, so it cannot be deleted under it |
+| the headings over Categories | `category_group_service.*`; which one a Category is in is written by `category_service` | a write that refers to a group reads it with `owned_category_group(..., for_key_share=True)`, so it cannot be deleted under it |
 | Reimbursements and their purchases | `reimbursement_service.*`; `check_transfer_edit` for `PATCH /transactions` on a grouped transfer; `settled_ids` for a query over Transactions | ADR-0005 |
 | idempotent re-upload | `transaction_identity.number_occurrences / split_duplicates` | built from `TRANSACTION_IDENTITY` |
 | what a later statement says of a pending payment | `bank_updates.is_news / with_updates / apply_updates` | kept beside the Draft as `BankUpdate`; read on copies, written to the Transaction when the Batch is confirmed |

@@ -2,8 +2,8 @@ import { Alert, Button, Group, Loader, Select, Stack, Text } from "@mantine/core
 import { useState } from "react";
 import type { Schemas } from "../../api";
 import { ErrorText, useFormat, useMessages } from "../../i18n";
+import { canBeSplit } from "../accounts/filing";
 import { useAccounts, useLeftToFileEverywhere } from "../accounts/queries";
-import { canBeSplit } from "../accounts/TransactionCategory";
 import { LoadFailed } from "../LoadFailed";
 import { whole } from "../tables";
 import { useAddTransfer, useRemoveTransfer } from "./queries";
@@ -56,7 +56,7 @@ export function SplitTransfer({
   const { split: text } = useMessages();
   const format = useFormat();
   const remove = useRemoveTransfer();
-  const amount = format.money(transfer.amount.replace("-", ""), currency);
+  const amount = format.unsigned(transfer.amount, currency);
 
   function takeOut() {
     if (reimbursementId === null) {
@@ -211,7 +211,7 @@ function TransferPicker({ reimbursementId, transfers, currency, onAdded }: AddTr
         value: each.id,
         label: [
           each.merchant,
-          format.money(each.amount.replace("-", ""), currency),
+          format.unsigned(each.amount, currency),
           format.moment(each.start_date),
           accounts.data.find((account) => account.id === each.account_id)?.name,
         ]

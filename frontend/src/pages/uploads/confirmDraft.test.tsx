@@ -5,18 +5,9 @@ import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
 import { type Routes, refusal } from "../../testing/backend";
+import { ACCOUNT } from "../../testing/fixtures";
 
-const ACCOUNT: Schemas["AccountResponse"] = {
-  id: "a1",
-  name: "Everyday",
-  institution: "revolut",
-  product: "Current",
-  currency: "GBP",
-  aliases: [],
-  is_active: true,
-  filing_start: null,
-  draft_batch_id: "b1",
-};
+const WITH_DRAFT = { ...ACCOUNT, draft_batch_id: "b1" };
 
 /** A payment of 20.50 is pending, so the two figures differ: only one is the answer. */
 const DRAFT: Schemas["BatchResponse"] = {
@@ -45,7 +36,7 @@ const RECORD: Schemas["ReconciliationResponse"] = {
 /** The app over a backend that holds one Draft and takes its confirmation. */
 function start(address: string, routes: Routes = {}) {
   return startApp(address, {
-    "GET /accounts": () => [ACCOUNT],
+    "GET /accounts": () => [WITH_DRAFT],
     "GET /accounts/balances": () => [],
     "GET /accounts/left-to-file": () => [],
     "GET /accounts/aliases/names": () => [],

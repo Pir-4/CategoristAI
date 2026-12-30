@@ -5,47 +5,8 @@ import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
 import { type Routes, refusal } from "../../testing/backend";
+import { ACCOUNT, GROCERIES, TRANSACTION } from "../../testing/fixtures";
 
-const ACCOUNT: Schemas["AccountResponse"] = {
-  id: "a1",
-  name: "Everyday",
-  institution: "revolut",
-  product: "Current",
-  currency: "GBP",
-  aliases: [],
-  is_active: true,
-  filing_start: null,
-  draft_batch_id: null,
-};
-
-/** Made on Sunday evening and booked two days later, in another month. */
-const PURCHASE: Schemas["TransactionResponse"] = {
-  id: "t1",
-  account_id: "a1",
-  batch_id: "b1",
-  start_date: "2026-11-29T18:05:00",
-  completed_date: "2026-12-01T06:10:00",
-  amount: "-12.00",
-  fee: "0.00",
-  merchant: "Example Shop",
-  category_id: null,
-  reimbursement_id: null,
-  bank_state: "settled",
-  status: "uncategorized",
-  reported_balance: null,
-  transaction_type: "expense",
-  note: null,
-  created_at: "2026-12-02T10:00:00Z",
-};
-
-const GROCERIES: Schemas["CategoryResponse"] = {
-  id: "c1",
-  name: "Groceries",
-  description: null,
-  group_id: null,
-  is_active: true,
-  created_at: "2026-12-30T10:00:00Z",
-};
 const TRAVEL = { ...GROCERIES, id: "c2", name: "Travel" };
 
 /** The Account page over this history, with whatever else a test answers. */
@@ -76,8 +37,8 @@ it("shows when each payment was made, and no time where the bank gave none", asy
   // Given a purchase booked two days after it was made, and one the bank
   // gave no time for.
   await openAccount(() => [
-    PURCHASE,
-    { ...PURCHASE, id: "t2", merchant: "Example Vault", start_date: "2026-11-28T00:00:00" },
+    TRANSACTION,
+    { ...TRANSACTION, id: "t2", merchant: "Example Vault", start_date: "2026-11-28T00:00:00" },
   ]);
 
   // Then the first shows its Purchase Day with the time, not the day of booking.
@@ -93,7 +54,7 @@ it("shows when each payment was made, and no time where the bank gave none", asy
 
 it("shows a Note in its row and clears it when it is emptied", async () => {
   // Given a Transaction with a Note.
-  let stored: Schemas["TransactionResponse"] = { ...PURCHASE, note: "Lunch in town" };
+  let stored: Schemas["TransactionResponse"] = { ...TRANSACTION, note: "Lunch in town" };
   const { user, backend } = await openAccount(() => [stored], {
     "PATCH /transactions/{transaction_id}": ({ body }) => {
       stored = { ...stored, note: body.note ?? null };
@@ -123,7 +84,7 @@ it("shows a Note in its row and clears it when it is emptied", async () => {
 
 it("keeps what was written when the Note is refused, and says why", async () => {
   // Given a backend that refuses the Note.
-  const { user } = await openAccount(() => [PURCHASE], {
+  const { user } = await openAccount(() => [TRANSACTION], {
     "PATCH /transactions/{transaction_id}": () => refusal(404, "transaction_not_found"),
   });
 
@@ -142,13 +103,13 @@ it("files a Transaction with the keyboard and goes on to the next that can be fi
   // Given two purchases with a transfer between the User's own Accounts in between.
   const { user, backend } = await openAccount(
     () => [
-      PURCHASE,
-      { ...PURCHASE, id: "t2", merchant: "To Savings", transaction_type: "internal_transfer" },
-      { ...PURCHASE, id: "t3", merchant: "Example Cafe" },
+      TRANSACTION,
+      { ...TRANSACTION, id: "t2", merchant: "To Savings", transaction_type: "internal_transfer" },
+      { ...TRANSACTION, id: "t3", merchant: "Example Cafe" },
     ],
     {
       "PATCH /transactions/{transaction_id}": ({ body }) => ({
-        ...PURCHASE,
+        ...TRANSACTION,
         category_id: body.category_id ?? null,
       }),
     },
@@ -175,7 +136,7 @@ it("files a Transaction with the keyboard and goes on to the next that can be fi
 
 it("puts a refused Category back to what is stored, and says why", async () => {
   // Given a filed Transaction, and a Category archived elsewhere meanwhile.
-  const { user } = await openAccount(() => [{ ...PURCHASE, category_id: "c1" }], {
+  const { user } = await openAccount(() => [{ ...TRANSACTION, category_id: "c1" }], {
     "PATCH /transactions/{transaction_id}": () => refusal(422, "category_archived"),
   });
   const picker = await pickerOf("Example Shop");
@@ -195,9 +156,9 @@ it("puts a refused Category back to what is stored, and says why", async () => {
 it("creates a missing Category from the picker and files the Transaction there", async () => {
   // Given a User about to file a kind of spending for the first time.
   let categories = [GROCERIES, TRAVEL];
-  let stored = PURCHASE;
+  let stored = TRANSACTION;
   const { user, backend } = await openAccount(
-    () => [stored, { ...PURCHASE, id: "t2", merchant: "Example Cafe" }],
+    () => [stored, { ...TRANSACTION, id: "t2", merchant: "Example Cafe" }],
     {
       "GET /categories": () => categories,
       "POST /categories": ({ body }) => {
@@ -233,7 +194,7 @@ it("creates a missing Category from the picker and files the Transaction there",
 
 it("shows an archived Category in its row and does not offer it", async () => {
   // Given a Transaction filed under a Category that was archived later.
-  const { user } = await openAccount(() => [{ ...PURCHASE, category_id: "c2" }], {
+  const { user } = await openAccount(() => [{ ...TRANSACTION, category_id: "c2" }], {
     "GET /categories": () => [GROCERIES, { ...TRAVEL, is_active: false }],
   });
 
@@ -249,13 +210,13 @@ it("shows an archived Category in its row and does not offer it", async () => {
 
 it("offers Categories under their groups and still finds one by its name", async () => {
   // Given a Category in none, one in a group, and a group nothing can be chosen from.
-  const { user, backend } = await openAccount(() => [PURCHASE], {
+  const { user, backend } = await openAccount(() => [TRANSACTION], {
     "GET /categories": () => [GROCERIES, { ...TRAVEL, group_id: "g2" }],
     "GET /category-groups": () => [
       { id: "g1", name: "Essential" },
       { id: "g2", name: "Leisure" },
     ],
-    "PATCH /transactions/{transaction_id}": () => ({ ...PURCHASE, category_id: "c1" }),
+    "PATCH /transactions/{transaction_id}": () => ({ ...TRANSACTION, category_id: "c1" }),
   });
   const picker = await pickerOf("Example Shop");
   await waitFor(() => expect(picker.disabled).toBe(false));
@@ -279,12 +240,12 @@ it("offers Categories under their groups and still finds one by its name", async
 
 it("leads from the last row of a page to the first of the next one by keyboard", async () => {
   // Given one Transaction more than a page holds.
-  const last = { ...PURCHASE, id: "t25", merchant: "Last of the page" };
+  const last = { ...TRANSACTION, id: "t25", merchant: "Last of the page" };
   const { user } = await openAccount(
     () => [
-      ...Array.from({ length: 24 }, (_, index) => ({ ...PURCHASE, id: `t${index + 1}` })),
+      ...Array.from({ length: 24 }, (_, index) => ({ ...TRANSACTION, id: `t${index + 1}` })),
       last,
-      { ...PURCHASE, id: "t26", merchant: "First of the next" },
+      { ...TRANSACTION, id: "t26", merchant: "First of the next" },
     ],
     { "PATCH /transactions/{transaction_id}": () => ({ ...last, category_id: "c2" }) },
   );
@@ -304,12 +265,12 @@ it("leads from the last row of a page to the first of the next one by keyboard",
 it("leaves the focus where the User went while a Note was being saved", async () => {
   // Given a backend that takes its time.
   let answer = () => {};
-  const { user } = await openAccount(() => [PURCHASE], {
+  const { user } = await openAccount(() => [TRANSACTION], {
     "PATCH /transactions/{transaction_id}": async ({ body }) => {
       await new Promise<void>((resolve) => {
         answer = resolve;
       });
-      return { ...PURCHASE, note: body.note ?? null };
+      return { ...TRANSACTION, note: body.note ?? null };
     },
   });
   const row = within(await rowOf("Example Shop"));
@@ -331,8 +292,8 @@ it("asks for no Category before the Filing Start, and still lets one be chosen",
   // booked after it, and one made on the day itself.
   await openAccount(
     () => [
-      { ...PURCHASE, id: "t2", merchant: "Example Cafe", start_date: "2026-11-30T00:00:00" },
-      PURCHASE,
+      { ...TRANSACTION, id: "t2", merchant: "Example Cafe", start_date: "2026-11-30T00:00:00" },
+      TRANSACTION,
     ],
     { "GET /accounts": () => [{ ...ACCOUNT, filing_start: "2026-11-30" }] },
   );
@@ -348,8 +309,8 @@ it("asks for no Category before the Filing Start, and still lets one be chosen",
 it("asks for no Category for a payment that never went through", async () => {
   // Given a purchase the bank took back, and one it did not.
   await openAccount(() => [
-    { ...PURCHASE, id: "t2", merchant: "Example Cafe", bank_state: "reverted" },
-    PURCHASE,
+    { ...TRANSACTION, id: "t2", merchant: "Example Cafe", bank_state: "reverted" },
+    TRANSACTION,
   ]);
 
   const kept = await pickerOf("Example Shop");

@@ -15,8 +15,8 @@ import { Link, useParams } from "react-router";
 import { useFormat, useMessages } from "../../i18n";
 import { useCategories } from "../categories/queries";
 import { LoadFailed } from "../LoadFailed";
-import { TransactionTable } from "../TransactionTable";
 import { pendingIn } from "./BalanceFigures";
+import { HistoryTable } from "./HistoryTable";
 import { useOnlyLeftToFile } from "./leftToFileView";
 import {
   type Account,
@@ -212,7 +212,7 @@ function Rows({ account, read, none }: RowsProps) {
           onRetry={() => categories.refetch()}
         />
       )}
-      <TransactionTable
+      <HistoryTable
         rows={read.data}
         currency={account.currency}
         filingStart={account.filing_start}

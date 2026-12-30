@@ -68,7 +68,9 @@ async def rename_group(
 ) -> CategoryGroup:
     started = time.perf_counter()
     logger.info("category_group.rename.started")
-    group = await owned_category_group(session, user, group_id, keep=True)
+    group = await owned_category_group(
+        session, user, group_id, for_key_share=True
+    )
     group.name = data.name
     await _commit_name(session, data.name)
     logger.info(

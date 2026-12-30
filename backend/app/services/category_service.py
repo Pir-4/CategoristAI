@@ -68,7 +68,7 @@ async def _check_group(
     """Refuse a group the caller does not have, named in the body of a
     Category. It stays until the caller commits."""
     try:
-        await owned_category_group(session, user, group_id, keep=True)
+        await owned_category_group(session, user, group_id, for_key_share=True)
     except CategoryGroupNotFoundError as ex:
         raise CategoryGroupReferenceNotFoundError(
             group_id=str(group_id)

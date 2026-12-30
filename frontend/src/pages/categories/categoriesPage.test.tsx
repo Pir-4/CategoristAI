@@ -5,20 +5,14 @@ import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
 import { refusal } from "../../testing/backend";
+import { GROCERIES } from "../../testing/fixtures";
 
 type Category = Schemas["CategoryResponse"];
 type CategoryGroup = Schemas["CategoryGroupResponse"];
 
-const GROCERIES: Category = {
-  id: "c1",
-  name: "Groceries",
-  description: "Food for the week",
-  group_id: null,
-  is_active: true,
-  created_at: "2026-12-30T10:00:00Z",
-};
+const DESCRIBED: Category = { ...GROCERIES, description: "Food for the week" };
 const TRAVEL: Category = { ...GROCERIES, id: "c2", name: "Travel", is_active: false };
-const BOOKS: Category = { ...GROCERIES, id: "c3", name: "Books", description: null };
+const BOOKS: Category = { ...GROCERIES, id: "c3", name: "Books" };
 
 const ESSENTIAL: CategoryGroup = { id: "g1", name: "Essential" };
 const WORK: CategoryGroup = { id: "g2", name: "Work" };
@@ -66,7 +60,7 @@ it("offers to bring back an archived Category that holds the name", async () => 
 
 it("clears a description by emptying it", async () => {
   // Given a Category with a description.
-  let groceries = GROCERIES;
+  let groceries = DESCRIBED;
   const { user, backend } = await startApp("/categories", {
     "GET /categories": () => [groceries],
     "GET /category-groups": () => [],
@@ -92,7 +86,7 @@ it("clears a description by emptying it", async () => {
 
 it("renames a Category without taking back what another tab has changed", async () => {
   // Given a form open on a Category that another tab then puts into a group.
-  let groceries = GROCERIES;
+  let groceries = DESCRIBED;
   const { user, backend } = await startApp("/categories", {
     "GET /categories": () => [groceries],
     "GET /category-groups": () => [ESSENTIAL],
@@ -104,7 +98,7 @@ it("renames a Category without taking back what another tab has changed", async 
   await user.click(await screen.findByRole("button", { name: "Actions for Groceries" }));
   await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
   const panel = await screen.findByRole("dialog", { name: "Edit category" });
-  groceries = { ...GROCERIES, group_id: "g1" };
+  groceries = { ...DESCRIBED, group_id: "g1" };
 
   // When the User renames it here.
   await user.type(within(panel).getByRole("textbox", { name: "Name" }), " and home");
@@ -121,7 +115,7 @@ it("renames a Category without taking back what another tab has changed", async 
 it("lists Categories under their groups, an empty group too, and those without one last", async () => {
   // Given a group with a Category, a group without, and a Category in none.
   await startApp("/categories", {
-    "GET /categories": () => [BOOKS, { ...GROCERIES, description: null, group_id: "g1" }],
+    "GET /categories": () => [BOOKS, { ...GROCERIES, group_id: "g1" }],
     "GET /category-groups": () => [ESSENTIAL, WORK],
   });
   await screen.findByRole("cell", { name: "Groceries" });
@@ -139,7 +133,7 @@ it("lists Categories under their groups, an empty group too, and those without o
 
 it("takes a Category out of its group", async () => {
   // Given a Category in a group.
-  let groceries: Category = { ...GROCERIES, description: null, group_id: "g1" };
+  let groceries: Category = { ...GROCERIES, group_id: "g1" };
   const { user, backend } = await startApp("/categories", {
     "GET /categories": () => [groceries],
     "GET /category-groups": () => [ESSENTIAL],
@@ -170,7 +164,7 @@ it("takes a Category out of its group", async () => {
 it("says what stays before it deletes a group, and shows its Categories without one", async () => {
   // Given a group with a Category, and a backend that empties the reference.
   let groups = [ESSENTIAL];
-  let groceries: Category = { ...GROCERIES, description: null, group_id: "g1" };
+  let groceries: Category = { ...GROCERIES, group_id: "g1" };
   const { user, backend } = await startApp("/categories", {
     "GET /categories": () => [groceries],
     "GET /category-groups": () => groups,

@@ -5,51 +5,15 @@ import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
 import { type Routes, refusal } from "../../testing/backend";
+import { ACCOUNT, GROCERIES, TRANSACTION } from "../../testing/fixtures";
 
 type Transaction = Schemas["TransactionResponse"];
 
-const ACCOUNT: Schemas["AccountResponse"] = {
-  id: "a1",
-  name: "Everyday",
-  institution: "revolut",
-  product: "Current",
-  currency: "GBP",
-  aliases: [],
-  is_active: true,
-  filing_start: null,
-  draft_batch_id: null,
-};
 const SAVINGS = { ...ACCOUNT, id: "a2", name: "Rainy day" };
 
-const SHOP: Transaction = {
-  id: "t1",
-  account_id: "a1",
-  batch_id: "b1",
-  start_date: "2026-11-29T18:05:00",
-  completed_date: "2026-12-01T06:10:00",
-  amount: "-12.00",
-  fee: "0.00",
-  merchant: "Example Shop",
-  category_id: null,
-  reimbursement_id: null,
-  bank_state: "settled",
-  status: "uncategorized",
-  reported_balance: null,
-  transaction_type: "expense",
-  note: null,
-  created_at: "2026-12-02T10:00:00Z",
-};
+const SHOP: Transaction = TRANSACTION;
 const CAFE: Transaction = { ...SHOP, id: "t2", merchant: "Example Cafe" };
 const FILED: Transaction = { ...SHOP, id: "t3", merchant: "Example Baker", category_id: "c1" };
-
-const GROCERIES: Schemas["CategoryResponse"] = {
-  id: "c1",
-  name: "Groceries",
-  description: null,
-  group_id: null,
-  is_active: true,
-  created_at: "2026-12-30T10:00:00Z",
-};
 
 /**
  * Two Accounts, the second with nothing to file, over a backend that stores

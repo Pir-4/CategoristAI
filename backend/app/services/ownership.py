@@ -254,17 +254,17 @@ async def owned_category_group(
     user: User,
     group_id: UUID,
     *,
-    keep: bool = False,
+    for_key_share: bool = False,
 ) -> CategoryGroup:
     """One of this user's Category Groups. Raises CategoryGroupNotFoundError.
 
-    `keep` lets nobody delete the group until the caller commits, for a
-    write that renames it or refers to it: found and then gone, it would
-    break that write instead of reading as missing.
+    `for_key_share` locks the row until the caller commits, against its
+    deletion alone: that is the foreign key's own lock, weaker than
+    `for_update`. For a write that renames the group or refers to it: found
+    and then gone, it would break that write instead of reading as missing.
     """
     query = owned_category_groups(user).where(CategoryGroup.id == group_id)
-    if keep:
-        # FOR KEY SHARE, the foreign key's own lock: only a delete waits.
+    if for_key_share:
         query = query.with_for_update(read=True, key_share=True)
     result = await session.execute(query)
     group = result.scalar_one_or_none()

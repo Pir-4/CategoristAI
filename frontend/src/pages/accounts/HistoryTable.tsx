@@ -1,39 +1,32 @@
-import { Badge, Box, Drawer, Group, Table, Text, useMantineTheme } from "@mantine/core";
+import { Box, Drawer, Table, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { type ReactNode, useRef } from "react";
-import type { Schemas } from "../api";
-import { useFormat, useMessages } from "../i18n";
-import { canBeFiled, canBeSplit, TransactionCategory } from "./accounts/TransactionCategory";
-import { TransactionNote } from "./accounts/TransactionNote";
-import { Paged } from "./Paged";
-import { SplitPanel } from "./reimbursements/SplitPanel";
-import { TransactionSplit } from "./reimbursements/TransactionSplit";
-import { WIDE, whole } from "./tables";
-import { usePanel } from "./usePanel";
-
-const PAGE_SIZE = 25;
+import type { Schemas } from "../../api";
+import { useFormat, useMessages } from "../../i18n";
+import { Paged } from "../Paged";
+import { SplitPanel } from "../reimbursements/SplitPanel";
+import { TransactionSplit } from "../reimbursements/TransactionSplit";
+import { PAGE_SIZE, WIDE, whole } from "../tables";
+import { AmountCell, Description } from "../transactionCells";
+import { usePanel } from "../usePanel";
+import { canBeFiled, canBeSplit } from "./filing";
+import { TransactionCategory } from "./TransactionCategory";
+import { TransactionNote } from "./TransactionNote";
 
 type Transaction = Schemas["TransactionResponse"];
-type BatchRow = Schemas["BatchTransactionResponse"];
+
+interface HistoryTableProps {
+  rows: Transaction[];
+  currency: Schemas["Currency"];
+  /** The Account's own (GLOSSARY: Filing Start). */
+  filingStart: string | null;
+}
 
 /**
- * The rows of one statement are read against it: each says where in its file it
- * is, and the day the bank booked it. An Account's history shows when each
- * payment was made, its Purchase Day, and the User's Category and Note for it;
- * `filingStart` is the Account's own.
+ * Transactions of one Account in the order given, each with its Purchase Day
+ * and what the User says of it: its Category or its split, and its Note.
  */
-type TransactionTableProps = { currency: Schemas["Currency"] } & (
-  | { rows: BatchRow[]; statement: true; filingStart?: undefined }
-  | { rows: Transaction[]; statement?: false; filingStart: string | null }
-);
-
-/** Transactions of one Account, in the order given, a page at a time. */
-export function TransactionTable({
-  rows,
-  currency,
-  statement = false,
-  filingStart = null,
-}: TransactionTableProps) {
+export function HistoryTable({ rows, currency, filingStart }: HistoryTableProps) {
   const { transactionTable: text, split: splitText } = useMessages();
   const { breakpoints } = useMantineTheme();
   // One picker in a row, wherever it stands: hidden twins would double them.
@@ -49,7 +42,7 @@ export function TransactionTable({
   // As its row now stands: the panel changes it.
   const splitting = rows.find((each) => each.id === split.about?.id) ?? split.about;
 
-  function focusFirst(among: (Transaction | BatchRow)[]) {
+  function focusFirst(among: Transaction[]) {
     const row = among.find((each) => pickers.current.has(each.id));
     if (row === undefined) {
       return false;
@@ -60,26 +53,21 @@ export function TransactionTable({
 
   return (
     <>
-      <Paged<Transaction | BatchRow>
-        items={rows}
-        size={PAGE_SIZE}
-        onKeyboardTurn={() => focusFirst(rows)}
-      >
+      <Paged items={rows} size={PAGE_SIZE} onKeyboardTurn={() => focusFirst(rows)}>
         {(visible, focusNextPage) => (
           <Table>
             <Table.Thead style={whole}>
               <Table.Tr>
-                {statement && <Table.Th visibleFrom={WIDE}>{text.row}</Table.Th>}
                 <Table.Th visibleFrom={WIDE}>{text.date}</Table.Th>
                 <Table.Th>{text.description}</Table.Th>
                 <Table.Th visibleFrom={WIDE}>{text.type}</Table.Th>
-                {!statement && wide && <Table.Th w={220}>{text.category}</Table.Th>}
+                {wide && <Table.Th w={220}>{text.category}</Table.Th>}
                 <Table.Th ta="right">{text.amount}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {visible.map((row, index) => {
-                const picker = !statement && canBeFiled(row) && (
+                const picker = canBeFiled(row) && (
                   <TransactionCategory
                     transaction={row}
                     filingStart={filingStart}
@@ -108,28 +96,26 @@ export function TransactionTable({
                     }}
                   />
                 );
-                const category =
-                  !statement && canBeSplit(row) ? (
-                    <TransactionSplit
-                      transaction={row}
-                      currency={currency}
-                      filingStart={filingStart}
-                      onOpen={(button) => {
-                        splitButton.current = button;
-                        split.open(row);
-                      }}
-                    >
-                      {picker}
-                    </TransactionSplit>
-                  ) : (
-                    picker
-                  );
+                const category = canBeSplit(row) ? (
+                  <TransactionSplit
+                    transaction={row}
+                    currency={currency}
+                    filingStart={filingStart}
+                    onOpen={(button) => {
+                      splitButton.current = button;
+                      split.open(row);
+                    }}
+                  >
+                    {picker}
+                  </TransactionSplit>
+                ) : (
+                  picker
+                );
                 return (
-                  <Row
+                  <HistoryRow
                     key={row.id}
                     row={row}
                     currency={currency}
-                    statement={statement}
                     category={category}
                     wide={wide}
                   />
@@ -164,63 +150,34 @@ export function TransactionTable({
   );
 }
 
-interface RowProps {
-  row: Transaction | BatchRow;
+interface HistoryRowProps {
+  row: Transaction;
   currency: Schemas["Currency"];
-  statement: boolean;
   /** The picker or the split of a transfer, or false where there is nothing to choose. */
   category: ReactNode;
   wide: boolean;
 }
 
-function Row({ row, currency, statement, category, wide }: RowProps) {
-  const { transactionTable: text, transactionTypes, bankStates } = useMessages();
+function HistoryRow({ row, currency, category, wide }: HistoryRowProps) {
+  const { transactionTypes } = useMessages();
   const format = useFormat();
-  const date = statement ? format.day(row.completed_date) : format.moment(row.start_date);
+  const date = format.moment(row.start_date);
   const type = transactionTypes[row.transaction_type];
-  const position = "row_number" in row ? row.row_number : null;
   return (
     <Table.Tr>
-      {statement && (
-        <Table.Td visibleFrom={WIDE} style={whole}>
-          {position}
-        </Table.Td>
-      )}
       <Table.Td visibleFrom={WIDE} style={whole}>
         {date}
       </Table.Td>
       <Table.Td>
-        <Group gap="xs">
-          <Text size="sm">{row.merchant}</Text>
-          {row.bank_state !== "settled" && (
-            <Badge size="sm" variant="light" color="gray" miw="max-content">
-              {bankStates[row.bank_state]}
-            </Badge>
-          )}
-          {"was_pending" in row && row.was_pending && (
-            <Badge size="sm" variant="light" miw="max-content">
-              {text.wasPending}
-            </Badge>
-          )}
-        </Group>
-        <Text size="xs" c="dimmed" hiddenFrom={WIDE}>
-          {[position !== null && text.rowNumber(position), date, type].filter(Boolean).join(" · ")}
-        </Text>
-        {!statement && <TransactionNote transaction={row} />}
+        <Description row={row} folded={[date, type]} />
+        <TransactionNote transaction={row} />
         {!wide && category && <Box mt={4}>{category}</Box>}
       </Table.Td>
       <Table.Td visibleFrom={WIDE} style={whole}>
         {type}
       </Table.Td>
-      {!statement && wide && <Table.Td>{category}</Table.Td>}
-      <Table.Td ta="right" style={whole}>
-        {format.money(row.amount, currency)}
-        {Number(row.fee) !== 0 && (
-          <Text size="xs" c="dimmed">
-            {text.fee(format.money(row.fee, currency))}
-          </Text>
-        )}
-      </Table.Td>
+      {wide && <Table.Td>{category}</Table.Td>}
+      <AmountCell row={row} currency={currency} />
     </Table.Tr>
   );
 }

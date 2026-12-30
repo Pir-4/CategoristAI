@@ -2,7 +2,7 @@ import { Anchor, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
-import { asksForCategory } from "../accounts/TransactionCategory";
+import { asksForCategory } from "../accounts/filing";
 import { useReimbursements } from "./queries";
 
 interface TransactionSplitProps {
