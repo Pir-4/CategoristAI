@@ -4353,7 +4353,7 @@
         "operationId": "get_transactions_api_v1_transactions_get",
         "parameters": [
           {
-            "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
+            "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement, and not made before its Account's Filing Start. Left out, everything.",
             "in": "query",
             "name": "status",
             "required": false,
@@ -4367,7 +4367,7 @@
                   "type": "null"
                 }
               ],
-              "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement. Left out, everything.",
+              "description": "uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement, and not made before its Account's Filing Start. Left out, everything.",
               "title": "Status"
             }
           },

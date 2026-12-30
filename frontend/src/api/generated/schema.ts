@@ -2991,7 +2991,7 @@ export interface operations {
     get_transactions_api_v1_transactions_get: {
         parameters: {
             query?: {
-                /** @description uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement. Left out, everything. */
+                /** @description uncategorized for what still needs filing: a fileable type, confirmed, not reverted, no Category, not in a settled Reimbursement, and not made before its Account's Filing Start. Left out, everything. */
                 status?: "uncategorized" | null;
                 /** @description Only this Account's Transactions. */
                 account_id?: string | null;

@@ -161,7 +161,8 @@ transfers are settled as a whole, not one by one: a transfer that fell short and
 one that made up the difference belong to the same Reimbursement. It is settled when its
 purchases add up to its transfers; until then the difference is uncategorised money.
 Purchases may never add up to more than the transfers.
-_Avoid_: split, compensation
+On the page the action, and only the action, is called "Split".
+_Avoid_: split (for the thing), compensation
 
 **Reimbursed Purchase**:
 One purchase inside a Reimbursement: what was bought, for how much, on what day, in which

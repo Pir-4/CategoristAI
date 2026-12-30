@@ -21,7 +21,8 @@ async def get_transactions(
         description=(
             "uncategorized for what still needs filing: a fileable type, "
             "confirmed, not reverted, no Category, not in a settled "
-            "Reimbursement. Left out, everything."
+            "Reimbursement, and not made before its Account's Filing Start. "
+            "Left out, everything."
         ),
     ),
     account_id: UUID | None = Query(

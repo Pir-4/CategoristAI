@@ -47,7 +47,7 @@ tests** (plus `tests/test_data/AGENTS.md` for test data), or delegate to the
 *minimum* number of tests that still catches a regression — and a suite is only
 finished once you have broken the code on purpose and confirmed the right test
 fails. Tests isolate by transaction rollback and never delete data.
-Three layers: `tests/unit` (pure, no DB), `tests/integration` (real app + real
+Three layers here: `tests/unit` (pure, no DB), `tests/integration` (real app + real
 Postgres, no mocks) and e2e (Phase 4 compose smoke test, not yet present).
 Statement-level behaviour is tested on the anonymised golden statements in
 `tests/test_data/golden/`, which tests read and never modify; anything derived

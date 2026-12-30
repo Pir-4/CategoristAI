@@ -2,9 +2,9 @@ import type { Messages } from "./en";
 
 // The domain's words (GLOSSARY.md), the same on every screen: Account — счёт,
 // Alias — псевдоним, Product — продукт, Opening Balance — начальный баланс,
-// Draft — черновик, statement — выписка, Reimbursement — возмещение, Internal
-// Transfer — перевод между своими счетами, Category — категория, Category
-// Group — группа, Note — заметка.
+// Draft — черновик, statement — выписка, Reimbursement — перевод,
+// разделённый на покупки, Internal Transfer — перевод между своими счетами,
+// Category — категория, Category Group — группа, Note — заметка.
 // A bank's own names (“Current”, “GBP Savings”) stay as the bank writes them:
 // they are matched by letter.
 export const ru: Messages = {
@@ -399,7 +399,7 @@ export const ru: Messages = {
     save: "Сохранить",
   },
 
-  // «Разделить» — на экране; в коде и в словаре это возмещение.
+  // «Разделить» — на экране; в коде и в словаре это Reimbursement.
   split: {
     split: "Разделить",
     splitOf: (merchant) => (merchant === null ? "Разделить" : `Разделить ${merchant}`),

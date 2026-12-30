@@ -57,10 +57,11 @@ A good ratio to aim for: a handful of test *functions*, a few dozen *cases*.
 
 ---
 
-## 3. Three layers, plus evals apart
+## 3. Four layers, plus evals apart
 
-The backend's suite has the "trophy" shape: most cases in the unit layer, the wiring in
-the integration layer, and one thin smoke test on top.
+The suite has the "trophy" shape: most cases in the unit layer, the wiring in the
+integration layer (the backend's) and the screens (the frontend's), and one thin smoke
+test on top.
 
 **Unit — the bulk of the cases.** Pure logic: no database, no network, no
 mocks. Most business logic can be tested this way if it is separated properly;
@@ -103,7 +104,7 @@ directory yet; create it with that test and for nothing else. A test that
 drives the app in-process against the dev database is an integration test,
 whatever it covers.
 
-**LLM evaluations are a separate kind, not a fourth layer.** Phase 5's agent
+**LLM evaluations are a separate kind, not one more layer.** Phase 5's agent
 is judged by evals: scored runs over a labelled dataset, tolerant of
 non-determinism, run on demand rather than on every PR. They get their own
 rules and their own home when Phase 5 builds them. Keep them out of the
@@ -395,7 +396,9 @@ name the gap if you choose to accept it).
 
 ## 8. Where things live
 
-One directory per layer of §3, and data beside them:
+The backend's layers of §3 have a directory each, and data beside them. The frontend's
+tests, of a screen or of a plain function, sit beside the code they test
+(`frontend/AGENTS.md`):
 
 ```
 backend/
@@ -414,6 +417,11 @@ backend/
         integration/        the real app, the real database, rollback
     scripts/
         regenerate_golden.py    builds golden/household/ from private/ (make golden)
+frontend/
+    src/
+        testing/            the fake network, and the whole app over it
+        **/*.test.ts        plain functions and the session
+        **/*.test.tsx       screens, through the whole app
 ```
 
 `backend/tests/e2e/` does not exist until Phase 4 (§3).
