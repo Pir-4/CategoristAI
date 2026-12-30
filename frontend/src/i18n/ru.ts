@@ -320,6 +320,12 @@ export const ru: Messages = {
     confirmedNotice: "Выписка подтверждена",
     confirmedBalance: (account, figure) => `Теперь на счёте «${account}» ${figure}.`,
     differenceRecorded: (difference) => `Записана разница с приложением банка: ${difference}.`,
+    countingLeft: "Считаем операции без категории…",
+    leftToFile: (account, count) => `Операции без категории на счёте «${account}»: ${count}`,
+    leftToFileWhy:
+      "Это по всему счёту, а не только по этой выписке. Если отложить, число останется рядом со счётом.",
+    fileNow: "Распределить сейчас",
+    fileLater: "Позже",
     discard: "Удалить черновик",
     discardTitle: "Удалить черновик?",
     discardWarning: (account) =>

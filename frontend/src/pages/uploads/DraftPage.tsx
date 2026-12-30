@@ -13,6 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
@@ -23,8 +24,9 @@ import { ConfirmDraft } from "./ConfirmDraft";
 import { DiscardDraft } from "./DiscardDraft";
 import { DraftBalance } from "./DraftBalance";
 import { DraftNames } from "./DraftNames";
-import { type Batch, useBatch } from "./queries";
+import { type Batch, type Reconciliation, useBatch } from "./queries";
 import { RowReport } from "./RowReport";
+import { StatementSaved } from "./StatementSaved";
 
 /** No such Batch: unknown, discarded, another User's, or not an id at all. */
 function isMissing(error: Error | null): boolean {
@@ -38,6 +40,7 @@ export function DraftPage() {
   const { draft: text } = useMessages();
   const batch = useBatch(batchId);
   const accounts = useAccounts();
+  const [record, setRecord] = useState<Reconciliation | null>(null);
 
   // Before the data: a Draft discarded in another tab is still in hand here
   // when reading it again finds it gone.
@@ -73,6 +76,11 @@ export function DraftPage() {
     );
   }
 
+  // Confirmed just now, on this page, and not another Batch opened in its place.
+  if (record?.batch_id === batchId) {
+    return <StatementSaved record={record} account={account} />;
+  }
+
   const isDraft = batch.data.status === "draft";
   return (
     // A file's name is one long word: it breaks rather than widen the page.
@@ -87,7 +95,7 @@ export function DraftPage() {
       {isDraft && <DraftBalance balance={batch.data.balance} currency={account.currency} />}
       {isDraft && <DraftNames batch={batch.data} accounts={accounts.data ?? []} />}
       <BatchRows batch={batch.data} currency={account.currency} />
-      {isDraft && <DraftDecision batch={batch.data} account={account} />}
+      {isDraft && <DraftDecision batch={batch.data} account={account} onConfirmed={setRecord} />}
     </Stack>
   );
 }
@@ -124,7 +132,11 @@ function BatchHeader({ batch, account }: BatchProps) {
 }
 
 /** Where the User decides about a Draft, with what they must not overlook. */
-function DraftDecision({ batch, account }: BatchProps) {
+function DraftDecision({
+  batch,
+  account,
+  onConfirmed,
+}: BatchProps & { onConfirmed: (record: Reconciliation) => void }) {
   const { draft: text } = useMessages();
   const format = useFormat();
   const [discarding, discard] = useDisclosure();
@@ -137,7 +149,7 @@ function DraftDecision({ batch, account }: BatchProps) {
           {batch.report?.has_internal_errors && ` ${text.failedByUs}`}
         </Alert>
       )}
-      <ConfirmDraft batch={batch} account={account} />
+      <ConfirmDraft batch={batch} account={account} onConfirmed={onConfirmed} />
       <Group>
         <Button color="red" variant="light" onClick={discard.open}>
           {text.discard}
