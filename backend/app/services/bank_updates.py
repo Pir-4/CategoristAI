@@ -1,7 +1,7 @@
 """What a later statement says became of a pending payment.
 
-A payment keeps its identity when the bank books or cancels it, so the later
-statement brings it as a row the Account already holds. Such a row adds no
+The later statement brings the payment as a row the Account already holds,
+though maybe under another name (`transaction_identity`). Such a row adds no
 Transaction, but it is not a mere duplicate: it carries the payment's final
 Bank State.
 
@@ -11,7 +11,7 @@ confirming applies them to the Transactions themselves (`apply_updates`).
 Both go through `_apply`, so what the owner was shown is what happens.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 import structlog
@@ -24,6 +24,8 @@ from app.models import BankUpdate, Transaction, UploadBatch
 logger = structlog.get_logger(__name__)
 
 _FROM_THE_FILE = (
+    "merchant",
+    "occurrence",
     "batch_id",
     "statement_position",
     "bank_state",
@@ -33,35 +35,52 @@ _FROM_THE_FILE = (
 )
 """What the Transaction takes over from the later statement.
 
-The Batch and the position go together, as a position only means something in
-its own file. They move because banks book card payments many to a second:
+The name and its occurrence are what the next statement will know the payment
+by. The Batch and the position go together, as a position only means something
+in its own file. They move because banks book card payments many to a second:
 the chain is then in the order of the file that booked them, and the place
 the payment had while pending says nothing about it.
 
-Not the owner's own work: a Category, a Note or a corrected amount stays."""
+Not the owner's own work: a Category or a Note stays."""
 
 
 def is_news(stored: BankState, reported: BankState) -> bool:
-    """Whether a statement moves a payment on. Pending is the only state that
-    changes; settled and reverted are final, so an older file uploaded late
-    never takes a payment back to pending."""
-    return stored is BankState.PENDING and reported is not BankState.PENDING
+    """Whether a statement moves a payment on. Never back to pending, as an
+    older file uploaded late would. Settled is final. Reverted is not: the
+    owner may have said it of a payment the bank then books
+    (`missing_payments`), and booked money did move."""
+    if stored is BankState.PENDING:
+        return reported is not BankState.PENDING
+    return stored is BankState.REVERTED and reported is BankState.SETTLED
 
 
-def bank_update(
-    batch: UploadBatch, transaction_id: UUID, reported: Transaction
-) -> BankUpdate:
-    """The news `reported`, a row of this Batch's file, brings about a stored
-    Transaction."""
-    return BankUpdate(
-        transaction_id=transaction_id,
-        batch_id=batch.id,
-        statement_position=reported.statement_position,
-        bank_state=reported.bank_state,
-        completed_date=reported.completed_date,
-        reported_balance=reported.reported_balance,
-        raw_data=reported.raw_data,
+async def bank_updates(
+    session: AsyncSession,
+    batch: UploadBatch,
+    reported: Mapping[UUID, Transaction],
+) -> list[BankUpdate]:
+    """The news this Batch's file brings about stored Transactions, from its
+    rows by the id of the Transaction each is about."""
+    result = await session.execute(
+        select(Transaction.id, Transaction.merchant).where(
+            Transaction.id.in_(reported)
+        )
     )
+    return [
+        BankUpdate(
+            transaction_id=transaction_id,
+            batch_id=batch.id,
+            pending_merchant=pending_merchant,
+            merchant=reported[transaction_id].merchant,
+            occurrence=reported[transaction_id].occurrence,
+            statement_position=reported[transaction_id].statement_position,
+            bank_state=reported[transaction_id].bank_state,
+            completed_date=reported[transaction_id].completed_date,
+            reported_balance=reported[transaction_id].reported_balance,
+            raw_data=reported[transaction_id].raw_data,
+        )
+        for transaction_id, pending_merchant in result.tuples()
+    ]
 
 
 def _apply(update: BankUpdate, transaction: Transaction) -> None:
@@ -69,7 +88,7 @@ def _apply(update: BankUpdate, transaction: Transaction) -> None:
         setattr(transaction, name, getattr(update, name))
 
 
-def _copy(transaction: Transaction) -> Transaction:
+def detached_copy(transaction: Transaction) -> Transaction:
     """The same row outside the session, so that nothing done to it is ever
     written."""
     columns = inspect(Transaction).column_attrs.keys()
@@ -100,7 +119,7 @@ async def with_updates(
     for transaction in transactions:
         update = updates.get(transaction.id)
         if update is not None:
-            transaction = _copy(transaction)
+            transaction = detached_copy(transaction)
             _apply(update, transaction)
         seen.append(transaction)
     return seen

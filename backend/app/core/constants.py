@@ -61,6 +61,8 @@ class ErrorCode(StrEnum):
     BATCH_NOT_FOUND = auto()
     DRAFT_ALREADY_OPEN = auto()
     BATCH_ALREADY_CONFIRMED = auto()
+    MISSING_PAYMENT_NOT_FOUND = auto()
+    SAME_PAYMENT_NOT_FOUND = auto()
 
     # --- transactions ---
     TRANSACTION_NOT_FOUND = auto()
@@ -158,6 +160,17 @@ class BankState(StrEnum):
     SETTLED = auto()
     PENDING = auto()
     REVERTED = auto()
+
+
+class MissingPaymentAnswer(StrEnum):
+    """What the owner says of a pending payment that a statement covering its
+    day does not have (GLOSSARY: Missing Payment)."""
+
+    STILL_PENDING = auto()
+    CANCELLED = auto()
+    SAME_PAYMENT = auto()
+    """It is another Transaction: the bank booked it at another amount or
+    moment, so it was not recognised."""
 
 
 class TransactionStatus(StrEnum):

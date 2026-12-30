@@ -25,6 +25,7 @@ from app.core import (
     BatchStatus,
     Currency,
     Institution,
+    MissingPaymentAnswer,
     TransactionStatus,
     TransactionType,
 )
@@ -420,12 +421,53 @@ class BankUpdate(BaseModel):
         ForeignKey("transactions.id"), primary_key=True
     )
 
+    pending_merchant: Mapped[str] = mapped_column(String(150))
+    """The name the payment was pending under, which the bank may have changed
+    since. Applying the update overwrites it on the Transaction."""
+
     # Each means what the Transaction's column of the same name does.
+    merchant: Mapped[str] = mapped_column(String(150))
+    occurrence: Mapped[int] = mapped_column()
     statement_position: Mapped[int | None] = mapped_column()
     bank_state: Mapped[BankState] = mapped_column(StrEnumType(BankState, 20))
     completed_date: Mapped[datetime] = mapped_column(DateTime(timezone=False))
     reported_balance: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     raw_data: Mapped[dict] = mapped_column(JSON)
+
+
+class MissingPayment(BaseModel):
+    """A question a Draft asks: its file covers the day of this pending
+    payment and does not have it. What became of it?
+
+    Lives as long as the Draft. Confirming carries the answer out and
+    discarding drops it, so either way the question is gone.
+    """
+
+    __tablename__ = "missing_payments"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "same_as_id"),
+        CheckConstraint(
+            "(answer = 'same_payment') = (same_as_id IS NOT NULL)",
+            name="ck_missing_payments_same_as_id",
+        ),
+    )
+
+    batch_id: Mapped[UUID] = mapped_column(
+        ForeignKey("upload_batches.id"), primary_key=True
+    )
+    transaction_id: Mapped[UUID] = mapped_column(
+        ForeignKey("transactions.id"), primary_key=True
+    )
+    answer: Mapped[MissingPaymentAnswer] = mapped_column(
+        StrEnumType(MissingPaymentAnswer, 20),
+        default=MissingPaymentAnswer.STILL_PENDING,
+    )
+    """Not answered is the same as still pending: nothing changes."""
+
+    same_as_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("transactions.id")
+    )
+    """The Transaction it is, when it is another one."""
 
 
 class Reimbursement(BaseModel):

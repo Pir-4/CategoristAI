@@ -11,6 +11,7 @@ from app.core.constants import (
     ErrorCode,
     Institution,
     LogFormat,
+    MissingPaymentAnswer,
     SkipReason,
     TransactionStatus,
     TransactionType,
@@ -72,6 +73,7 @@ __all__ = [
     "TransactionType",
     "CATEGORISABLE_TYPES",
     "BankState",
+    "MissingPaymentAnswer",
     "BatchStatus",
     "Currency",
 ]

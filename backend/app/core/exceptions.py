@@ -420,6 +420,24 @@ class BatchAlreadyConfirmedError(AppError):
     message = "This upload batch has already been confirmed"
 
 
+class MissingPaymentNotFoundError(AppError):
+    """The Draft asks nothing about this Transaction: its file has it, or
+    does not cover it, or it is not this user's."""
+
+    code = ErrorCode.MISSING_PAYMENT_NOT_FOUND
+    http_status = 404
+    message = "The statement does not ask about this payment"
+
+
+class SamePaymentNotFoundError(AppError):
+    """The Transaction a missing payment is said to be is not one of those
+    offered. 422, as a reference in the body that cannot be used."""
+
+    code = ErrorCode.SAME_PAYMENT_NOT_FOUND
+    http_status = 422
+    message = "This transaction cannot be the same payment"
+
+
 # --------------------------------------------------------------------------
 # Transactions
 # --------------------------------------------------------------------------

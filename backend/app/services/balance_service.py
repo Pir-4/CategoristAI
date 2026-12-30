@@ -32,6 +32,7 @@ from app.services.balance_calculator import (
     read_chain,
 )
 from app.services.bank_updates import with_updates
+from app.services.missing_payments import with_answers
 from app.services.ownership import (
     owned_account,
     owned_accounts,
@@ -128,7 +129,8 @@ async def transactions_including_batch(
     session: AsyncSession, user: User, account_id: UUID, batch_id: UUID
 ) -> list[Transaction]:
     """The confirmed history plus one batch's rows, in no particular order,
-    with what the batch says of payments that were pending.
+    with what the batch says of payments that were pending, and what the owner
+    says of those it should have and does not.
 
     This is what a Draft's figures are computed from: the point of a draft is
     to show the owner what the account *would* be worth, which is only
@@ -139,7 +141,8 @@ async def transactions_including_batch(
             or_(IS_CONFIRMED, Transaction.batch_id == batch_id)
         )
     )
-    return await with_updates(session, batch_id, result.scalars())
+    updated = await with_updates(session, batch_id, result.scalars())
+    return await with_answers(session, batch_id, updated)
 
 
 async def _latest_reconciliations(

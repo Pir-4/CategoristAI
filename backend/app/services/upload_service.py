@@ -24,7 +24,12 @@ from sqlalchemy import CursorResult, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import BatchStatus, elapsed_ms, settings
+from app.core import (
+    BatchStatus,
+    MissingPaymentAnswer,
+    elapsed_ms,
+    settings,
+)
 from app.core.exceptions import (
     AccountClosedError,
     BatchAlreadyConfirmedError,
@@ -47,6 +52,13 @@ from app.services.bank_updates import (
     with_updates,
 )
 from app.services.csv_service import read_upload
+from app.services.missing_payments import (
+    MissingPaymentView,
+    answer_missing,
+    apply_answers,
+    drop_questions,
+    missing_payments,
+)
 from app.services.ownership import (
     owned_account,
     owned_accounts,
@@ -57,6 +69,13 @@ from app.services.statement_reader import Statement, read_statement
 from app.services.transaction_service import SaveReport, save_transactions
 
 logger = structlog.get_logger(__name__)
+
+
+def stored_report(batch: UploadBatch) -> UploadReport | None:
+    """What the upload reported, read back from the batch. None for a batch
+    from before reports were kept."""
+    stored = batch.report
+    return None if stored is None else UploadReport.model_validate(stored)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,10 +106,8 @@ class BatchView:
 
     @property
     def report(self) -> UploadReport | None:
-        """What the upload reported, read back from the batch. None for a
-        batch from before reports were kept."""
-        stored = self.batch.report
-        return None if stored is None else UploadReport.model_validate(stored)
+        """What the upload reported."""
+        return stored_report(self.batch)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +126,14 @@ class BatchRow:
     """One row of a batch, as the batch leaves it."""
 
     transaction: Transaction
-    was_pending: bool
+    row_number: int | None
+    """Where the batch's own file has it."""
+
+    was_pending: bool = False
     """The account held it before: the batch says what became of it."""
+
+    pending_merchant: str | None = None
+    """The name it was pending under, when the bank has changed it."""
 
 
 def _cap(issues: list[UploadIssue]) -> list[UploadIssue]:
@@ -285,6 +308,13 @@ async def read_batch(
     return view
 
 
+def _name_before(update: BankUpdate | None) -> str | None:
+    """The name a payment had while pending, when it has another now."""
+    if update is None or update.pending_merchant == update.merchant:
+        return None
+    return update.pending_merchant
+
+
 async def read_batch_transactions(
     session: AsyncSession, user: User, batch_id: UUID
 ) -> list[BatchRow]:
@@ -313,7 +343,42 @@ async def read_batch_transactions(
         count=len(transactions),
     )
     return [
-        BatchRow(transaction=each, was_pending=each.id in updates)
+        BatchRow(
+            transaction=each,
+            row_number=each.statement_position,
+            was_pending=each.id in updates,
+            pending_merchant=_name_before(updates.get(each.id)),
+        )
+        for each in transactions
+    ]
+
+
+async def read_known_transactions(
+    session: AsyncSession, user: User, batch_id: UUID
+) -> list[BatchRow]:
+    """The Transactions the account already held when the batch's file brought
+    them again, the newest first. They are not the batch's own, and are read
+    as they are now. As many as the report lists; none for a batch whose
+    report did not keep which they were.
+    """
+    batch = await owned_batch(session, user, batch_id)
+    report = stored_report(batch)
+    row_numbers = {
+        issue.transaction_id: issue.row_number
+        for issue in (report.duplicates if report else [])
+        if issue.transaction_id is not None
+    }
+    result = await session.execute(
+        owned_transactions(user).where(Transaction.id.in_(row_numbers))
+    )
+    transactions = read_chain(result.scalars().all()).chain[::-1]
+    logger.debug(
+        "transactions.known_listed",
+        batch_id=str(batch_id),
+        count=len(transactions),
+    )
+    return [
+        BatchRow(transaction=each, row_number=row_numbers[each.id])
         for each in transactions
     ]
 
@@ -322,6 +387,45 @@ def _require_draft(batch: UploadBatch) -> None:
     """Confirming and discarding both need a batch that is still a draft."""
     if batch.status is not BatchStatus.DRAFT:
         raise BatchAlreadyConfirmedError(batch_id=str(batch.id))
+
+
+async def read_missing_payments(
+    session: AsyncSession, user: User, batch_id: UUID
+) -> list[MissingPaymentView]:
+    """The pending payments a Draft's file covers and does not have, the
+    newest first. None once it is confirmed."""
+    batch = await owned_batch(session, user, batch_id)
+    views = await missing_payments(session, user, batch)
+    logger.debug(
+        "missing_payments.listed", batch_id=str(batch_id), count=len(views)
+    )
+    return views
+
+
+async def answer_missing_payment(
+    session: AsyncSession,
+    user: User,
+    batch_id: UUID,
+    transaction_id: UUID,
+    answer: MissingPaymentAnswer,
+    same_as_id: UUID | None,
+) -> None:
+    """Say what became of a payment the Draft asks about. Its figures count
+    the answer at once, the Account's own when it is confirmed."""
+    started = time.perf_counter()
+    batch = await owned_batch(session, user, batch_id, for_update=True)
+    _require_draft(batch)
+    await answer_missing(
+        session, user, batch, transaction_id, answer, same_as_id
+    )
+    await session.commit()
+    logger.info(
+        "missing_payment.answered",
+        batch_id=str(batch_id),
+        transaction_id=str(transaction_id),
+        answer=str(answer),
+        duration_ms=elapsed_ms(started),
+    )
 
 
 async def confirm_draft(
@@ -358,6 +462,7 @@ async def confirm_draft(
         **asdict(view.reading.reconcile(reported_available)),
     )
     updated = await apply_updates(session, batch)
+    resolved = await apply_answers(session, batch)
     batch.status = BatchStatus.CONFIRMED
     batch.confirmed_at = datetime.now(UTC)
     session.add(reconciliation)
@@ -373,6 +478,7 @@ async def confirm_draft(
         account_id=str(account.id),
         reconciliation_id=str(reconciliation.id),
         updated=updated,
+        resolved=resolved,
         computed_booked=str(reconciliation.computed_booked),
         reported_booked=(
             str(reconciliation.reported_booked)
@@ -396,7 +502,7 @@ async def discard_draft(
     session: AsyncSession, user: User, batch_id: UUID
 ) -> int:
     """Throw a Draft away, rows and all. Returns how many rows went. A
-    payment it would have updated stays pending, as it was.
+    payment it would have updated or asked about stays pending, as it was.
 
     Only ever explicit: a draft may hold an hour of manual corrections, so
     nothing expires it on a timer.
@@ -409,6 +515,7 @@ async def discard_draft(
     await session.execute(
         delete(BankUpdate).where(BankUpdate.batch_id == batch.id)
     )
+    await drop_questions(session, batch)
     # DML returns a CursorResult at runtime; AsyncSession.execute is typed
     # as the generic Result, which has no rowcount.
     result = cast(

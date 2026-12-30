@@ -19,6 +19,7 @@ from app.schemas.arrangement import CategoryPlace, Place
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.balances import BalanceResponse, TotalBalanceResponse
 from app.schemas.batches import (
+    AnswerMissingPayment,
     BatchPeriod,
     BatchResponse,
     BatchTransactionResponse,
@@ -26,6 +27,7 @@ from app.schemas.batches import (
     DiscardBatchResponse,
     DivergenceReport,
     DraftBalance,
+    MissingPaymentResponse,
     ReconciliationResponse,
     UploadResult,
 )
@@ -97,7 +99,9 @@ __all__ = [
     "TotalBalanceResponse",
     "BatchPeriod",
     "BatchResponse",
+    "AnswerMissingPayment",
     "BatchTransactionResponse",
+    "MissingPaymentResponse",
     "ConfirmBatchRequest",
     "DiscardBatchResponse",
     "DivergenceReport",

@@ -24,10 +24,11 @@ from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
 from app.services import reimbursement_service
 from app.services.balance_calculator import newest_purchase_first
-from app.services.bank_updates import bank_update
+from app.services.bank_updates import bank_updates
 from app.services.category_service import usable_category
 from app.services.filing_service import left_to_file
 from app.services.institution_parser import ParsedTransaction
+from app.services.missing_payments import ask_about_missing
 from app.services.ownership import (
     owned_account,
     owned_category,
@@ -251,7 +252,8 @@ async def save_transactions(
     batch: UploadBatch,
 ) -> SaveReport:
     """Add the parsed rows to a batch, skipping ones already stored. What
-    they say of a payment stored as pending is kept beside the batch.
+    they say of a payment stored as pending is kept beside the batch, and so
+    is the question about one they should have and do not.
 
     Flushed, not committed: the batch and its rows are one unit, and the
     Draft lifecycle that owns the batch decides when that unit is committed.
@@ -273,18 +275,24 @@ async def save_transactions(
                 line_number=item.row.line,
                 code=ErrorCode.DUPLICATE_TRANSACTION,
                 message="Transaction already imported",
+                transaction_id=transaction_id,
             )
-            for item in split.duplicates
+            for transaction_id, item in split.duplicates.items()
         ],
+    )
+    updates = await bank_updates(
+        session,
+        batch,
+        {
+            transaction_id: item.transaction
+            for transaction_id, item in split.updates.items()
+        },
     )
     for transaction in report.saved:
         transaction.batch_id = batch.id
 
     session.add_all(report.saved)
-    session.add_all(
-        bank_update(batch, transaction_id, item.transaction)
-        for transaction_id, item in split.updates.items()
-    )
+    session.add_all(updates)
     try:
         await session.flush()
     except SQLAlchemyError as ex:
@@ -294,11 +302,18 @@ async def save_transactions(
         )
         raise TransactionPersistError(batch_size=len(report.saved)) from ex
 
+    missing = await ask_about_missing(
+        session,
+        batch,
+        [item.transaction for item in parsed],
+        found={*split.updates, *split.duplicates},
+    )
     logger.info(
         "transactions.saved",
         saved=len(report.saved),
         updated=report.updated,
         duplicates=len(report.duplicates),
+        missing=missing,
         batch_id=str(batch.id),
         user_id=str(user.id),
         duration_ms=elapsed_ms(started),

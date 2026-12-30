@@ -88,8 +88,16 @@ by hand.
 What the money actually did, according to the bank: settled, pending, or reverted. A
 reverted Transaction never moved money and is excluded from every Balance. Pending is the
 only state that changes: once the Upload Batch of a later statement that settles or reverts
-the payment is confirmed, the same Transaction takes the new state.
+the payment is confirmed, the same Transaction takes the new state, and the name the bank
+has for it by then. The user may say that a Missing Payment was cancelled; should the bank
+book it after all, the bank is right.
 _Avoid_: status (for this meaning)
+
+**Missing Payment**:
+A pending Transaction that a later statement covers the day of and does not have. The Draft
+asks the user what became of it: it is another Transaction, the bank cancelled it, or it is
+still pending. The answer is carried out when the Draft is confirmed.
+_Avoid_: lost payment, duplicate
 
 **Purchase Day**:
 The day the user made the payment, which is the day their banking app shows. The bank
