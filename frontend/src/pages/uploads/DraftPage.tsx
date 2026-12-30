@@ -24,6 +24,7 @@ import { ConfirmDraft } from "./ConfirmDraft";
 import { DiscardDraft } from "./DiscardDraft";
 import { DraftBalance } from "./DraftBalance";
 import { DraftNames } from "./DraftNames";
+import { MissingPayments } from "./MissingPayments";
 import { type Batch, type Reconciliation, useBatch } from "./queries";
 import { RowReport } from "./RowReport";
 import { StatementSaved } from "./StatementSaved";
@@ -91,7 +92,8 @@ export function DraftPage() {
           {text.confirmedWhy}
         </Alert>
       )}
-      <RowReport report={batch.data.report ?? null} />
+      <RowReport batch={batch.data} currency={account.currency} />
+      {isDraft && <MissingPayments batch={batch.data} currency={account.currency} />}
       {isDraft && <DraftBalance balance={batch.data.balance} currency={account.currency} />}
       {isDraft && <DraftNames batch={batch.data} accounts={accounts.data ?? []} />}
       <BatchRows batch={batch.data} currency={account.currency} />

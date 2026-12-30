@@ -6,7 +6,13 @@ import type { Account } from "../accounts/queries";
 import { placeError } from "../formErrors";
 import { Figure } from "./Figure";
 import { readAmount, subtract } from "./money";
-import { type Batch, type Reconciliation, useConfirmDraft } from "./queries";
+import {
+  type Batch,
+  type MissingPayment,
+  type Reconciliation,
+  useConfirmDraft,
+  useMissingPayments,
+} from "./queries";
 
 interface ConfirmDraftProps {
   batch: Batch;
@@ -31,6 +37,8 @@ export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps)
   const amount = readAmount(figure);
 
   const { booked, available } = batch.balance;
+  const unanswered = useMissingPayments(batch.batch_id).data ?? [];
+  const culprit = amount && explains(unanswered, subtract(available, amount));
   const pending = subtract(available, booked);
   const { byField, alert } = confirm.error
     ? placeError(confirm.error, differs ? ["available_balance"] : [])
@@ -103,6 +111,11 @@ export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps)
                 <Text size="sm" c="dimmed">
                   {text.differenceWhy}
                 </Text>
+                {culprit && (
+                  <Text size="sm" mt="xs">
+                    {text.differenceIs(culprit.merchant ?? "")}
+                  </Text>
+                )}
               </div>
             )}
             <Group>
@@ -141,4 +154,12 @@ export function ConfirmDraft({ batch, account, onConfirmed }: ConfirmDraftProps)
       )}
     </Stack>
   );
+}
+
+/** The payment still counted as pending that is the whole of a difference. */
+function explains(missing: MissingPayment[], difference: string) {
+  return missing.find(
+    ({ answer, transaction }) =>
+      answer === "still_pending" && subtract(transaction.amount, transaction.fee) === difference,
+  )?.transaction;
 }

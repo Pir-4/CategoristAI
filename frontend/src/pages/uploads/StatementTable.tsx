@@ -1,4 +1,4 @@
-import { Badge, Table } from "@mantine/core";
+import { Badge, Table, Text } from "@mantine/core";
 import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
 import { Paged } from "../Paged";
@@ -67,6 +67,11 @@ function StatementRow({ row, currency }: { row: BatchRow; currency: Schemas["Cur
             )
           }
         />
+        {row.pending_merchant && (
+          <Text size="xs" c="dimmed">
+            {text.nameBefore(row.pending_merchant)}
+          </Text>
+        )}
       </Table.Td>
       <Table.Td visibleFrom={WIDE} style={whole}>
         {type}

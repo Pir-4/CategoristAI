@@ -4,6 +4,7 @@ import { ACCOUNTS, BATCHES, forgetConfirmed, TRANSFER_NAMES } from "../accounts/
 
 export type Batch = Schemas["BatchResponse"];
 export type Reconciliation = Schemas["ReconciliationResponse"];
+export type MissingPayment = Schemas["MissingPaymentResponse"];
 
 const batchKey = (id: string) => [...BATCHES, id];
 
@@ -19,14 +20,66 @@ export function useBatch(id: string) {
   });
 }
 
-/** The Transactions of one Batch, the newest first. Under the Batch's key: read again with it. */
-export function useBatchRows(id: string) {
+/**
+ * The Transactions of one Batch, the newest first, or only those a caller
+ * wants of them. Under the Batch's key: read again with it.
+ */
+export function useBatchRows(
+  id: string,
+  wanted: (row: Schemas["BatchTransactionResponse"]) => boolean = () => true,
+) {
   return useQuery({
     queryKey: [...batchKey(id), "transactions"],
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/uploads/{batch_id}/transactions", { params: { path: { batch_id: id } } }),
       ),
+    select: (rows) => rows.filter(wanted),
+  });
+}
+
+/** The Transactions its file repeats: the Account held them already. */
+export function useKnownRows(id: string) {
+  return useQuery({
+    queryKey: [...batchKey(id), "known-transactions"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/uploads/{batch_id}/known-transactions", {
+          params: { path: { batch_id: id } },
+        }),
+      ),
+  });
+}
+
+/** The pending payments its file should have and does not. None once it is confirmed. */
+export function useMissingPayments(id: string) {
+  return useQuery({
+    queryKey: [...batchKey(id), "missing-payments"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/uploads/{batch_id}/missing-payments", {
+          params: { path: { batch_id: id } },
+        }),
+      ),
+  });
+}
+
+/**
+ * Says what became of one. Pending until the Draft is read again: its Balance
+ * counts the answer, and what one payment is, another cannot be. After a
+ * refusal too, as it means the page is behind.
+ */
+export function useAnswerMissingPayment(batchId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ paymentId, ...body }: Schemas["AnswerMissingPayment"] & { paymentId: string }) =>
+      unwrap(
+        api.PUT("/api/v1/uploads/{batch_id}/missing-payments/{transaction_id}", {
+          params: { path: { batch_id: batchId, transaction_id: paymentId } },
+          body,
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: batchKey(batchId) }),
   });
 }
 

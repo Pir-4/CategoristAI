@@ -1,18 +1,26 @@
 import { Accordion, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import type { Schemas } from "../../api";
 import { IssueText, useFormat, useMessages } from "../../i18n";
+import type { Account } from "../accounts/queries";
 import { Paged } from "../Paged";
+import { KnownRows, UpdatedRows } from "./BatchRows";
 import { Figure } from "./Figure";
+import type { Batch } from "./queries";
 
 const PAGE_SIZE = 10;
 
-type Report = Schemas["UploadReport"];
 type Issue = Schemas["UploadIssue"];
 
-/** What became of every row of the file: the counts, and the rows that are not in the Batch. */
-export function RowReport({ report }: { report: Report | null }) {
+interface RowReportProps {
+  batch: Batch;
+  currency: Account["currency"];
+}
+
+/** What became of every row of the file: the counts, and the rows that are not simply added. */
+export function RowReport({ batch, currency }: RowReportProps) {
   const { rowReport: text } = useMessages();
   const format = useFormat();
+  const report = batch.report ?? null;
   if (report === null) {
     return (
       <Stack gap="sm">
@@ -23,9 +31,11 @@ export function RowReport({ report }: { report: Report | null }) {
   }
 
   const { counters } = report;
-  // The failed ones first and open: they are the ones to act on.
+  // The failed ones first: they are the ones to act on. Open with them are the
+  // updated ones, as the bank may have renamed a payment the User looks for.
   const groups = [
     { key: "failed", label: text.failed, count: counters.failed, issues: report.failed },
+    { key: "updated", label: text.updated, count: counters.updated, issues: null },
     { key: "skipped", label: text.skipped, count: counters.skipped, issues: report.skipped },
     { key: "known", label: text.known, count: counters.duplicates, issues: report.duplicates },
   ].filter(({ count }) => count > 0);
@@ -52,7 +62,7 @@ export function RowReport({ report }: { report: Report | null }) {
       </Text>
       {groups.length > 0 && (
         <>
-          <Accordion multiple defaultValue={["failed"]} variant="contained">
+          <Accordion multiple defaultValue={["failed", "updated"]} variant="contained">
             {groups.map(({ key, label, count, issues }) => (
               <Accordion.Item key={key} value={key}>
                 <Accordion.Control>
@@ -60,26 +70,49 @@ export function RowReport({ report }: { report: Report | null }) {
                 </Accordion.Control>
                 <Accordion.Panel>
                   <Stack gap="sm">
-                    {issues.length < count && (
-                      <Text size="sm">{text.cut(format.count(issues.length))}</Text>
+                    {issues === null ? (
+                      <UpdatedRows batch={batch} currency={currency} />
+                    ) : (
+                      <Issues issues={issues} count={count} batch={batch} currency={currency} />
                     )}
-                    <Paged items={issues} size={PAGE_SIZE}>
-                      {(visible) =>
-                        visible.map((issue) => <IssueItem key={issue.row_number} issue={issue} />)
-                      }
-                    </Paged>
                   </Stack>
                 </Accordion.Panel>
               </Accordion.Item>
             ))}
           </Accordion>
-          <Text size="sm" c="dimmed">
-            {text.numbering}
-          </Text>
+          {groups.some(({ issues }) => issues !== null && !areKnown(issues)) && (
+            <Text size="sm" c="dimmed">
+              {text.numbering}
+            </Text>
+          )}
         </>
       )}
     </Stack>
   );
+}
+
+/** The rows of one kind that the report lists, out of `count`. */
+function Issues({ issues, count, ...props }: RowReportProps & { issues: Issue[]; count: number }) {
+  const { rowReport: text } = useMessages();
+  const format = useFormat();
+  return (
+    <>
+      {issues.length < count && <Text size="sm">{text.cut(format.count(issues.length))}</Text>}
+      {areKnown(issues) ? (
+        <KnownRows {...props} />
+      ) : (
+        // Not in the Account, or, in an older report, not said which it is.
+        <Paged items={issues} size={PAGE_SIZE}>
+          {(visible) => visible.map((issue) => <IssueItem key={issue.row_number} issue={issue} />)}
+        </Paged>
+      )}
+    </>
+  );
+}
+
+/** Whether the report says which Transactions of the Account these rows are. */
+function areKnown(issues: Issue[]): boolean {
+  return issues.some((issue) => issue.transaction_id);
 }
 
 /** Where the row is in the file, why it was left out, and the row itself to recognise it by. */
