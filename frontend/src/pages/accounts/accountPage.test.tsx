@@ -15,6 +15,7 @@ function openAccount(history: () => Schemas["TransactionResponse"][], routes: Ro
     "GET /accounts": () => [ACCOUNT],
     "GET /accounts/balances": () => [],
     "GET /accounts/left-to-file": () => [],
+    "GET /accounts/{account_id}/reconciliations": () => [],
     "GET /accounts/{account_id}/transactions": history,
     "GET /institutions": () => [],
     "GET /categories": () => [GROCERIES, TRAVEL],
@@ -316,4 +317,37 @@ it("asks for no Category for a payment that never went through", async () => {
   const kept = await pickerOf("Example Shop");
   await waitFor(() => expect(kept.placeholder).toBe("Choose a category"));
   expect((await pickerOf("Example Cafe")).placeholder).not.toBe("Choose a category");
+});
+
+it("tells how the last check against the banking app went, and not an older one", async () => {
+  // Given two confirmed statements, of which the last one did not agree.
+  const record: Schemas["ReconciliationResponse"] = {
+    id: "r1",
+    account_id: "a1",
+    batch_id: "b1",
+    computed_booked: "80.00",
+    reported_booked: "80.00",
+    booked_difference: "0.00",
+    computed_available: "80.00",
+    reported_available: "80.00",
+    available_difference: "0.00",
+    reconciled_through: null,
+    confirmed_at: "2026-12-12T12:00:00Z",
+  };
+  const later = {
+    ...record,
+    id: "r2",
+    computed_available: "60.00",
+    available_difference: "-20.00",
+    confirmed_at: "2026-12-30T12:00:00Z",
+  };
+  await openAccount(() => [], {
+    "GET /accounts/{account_id}/reconciliations": () => [later, record],
+  });
+
+  // Then the page says what each side had, and by how much they differ.
+  const said = await screen.findByText(/Checked against your banking app/);
+  expect(said.textContent).toMatch(
+    /30 Dec 2026: it showed £80\.00, and here it was £60\.00\. Difference: .£20\.00\./,
+  );
 });

@@ -1,6 +1,5 @@
 import {
   Anchor,
-  Badge,
   Button,
   Center,
   EmptyState,
@@ -15,6 +14,9 @@ import { Link, useParams } from "react-router";
 import { useFormat, useMessages } from "../../i18n";
 import { useCategories } from "../categories/queries";
 import { LoadFailed } from "../LoadFailed";
+import { UploadStatement } from "../uploads/UploadStatement";
+import { usePanel } from "../usePanel";
+import { AccountName, AccountSettings } from "./AccountSettings";
 import { pendingIn } from "./BalanceFigures";
 import { HistoryTable } from "./HistoryTable";
 import { useOnlyLeftToFile } from "./leftToFileView";
@@ -24,6 +26,7 @@ import {
   useAccounts,
   useBalances,
   useInstitutions,
+  useLastReconciliation,
   useLeftToFile,
   useLeftToFileCounts,
 } from "./queries";
@@ -63,41 +66,52 @@ export function AccountPage() {
   return (
     // An Account's name can be one long word: it breaks rather than widen the page.
     <Stack gap="xl" style={{ overflowWrap: "anywhere" }}>
-      <AccountHeader account={account} />
+      <Group justify="space-between" align="flex-start" gap="xl">
+        {/* Keyed: what is typed for one Account is not for the next. */}
+        <AccountHeader key={`header ${account.id}`} account={account} />
+        <AccountSettings key={account.id} account={account} />
+      </Group>
       <History account={account} />
     </Stack>
   );
 }
 
 function AccountHeader({ account }: { account: Account }) {
-  const { accounts: labels, accountPage: text } = useMessages();
+  const { accounts: labels, accountPage: text, upload } = useMessages();
   const institutions = useInstitutions();
+  const uploading = usePanel(null);
   const bank = institutions.data?.find((each) => each.institution === account.institution);
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" flex={1} miw={280}>
       <Anchor component={Link} to="/accounts" size="sm">
         ← {text.toAccounts}
       </Anchor>
-      <Group gap="sm">
-        <Title order={2}>{account.name}</Title>
-        {!account.is_active && (
-          <Badge color="gray" variant="light" miw="max-content">
-            {labels.closed}
-          </Badge>
-        )}
-      </Group>
+      <AccountName account={account} />
       <Text c="dimmed">
         {[bank?.name ?? account.institution, account.product, account.currency].join(" · ")}
       </Text>
       <AccountBalance account={account} />
-      {account.draft_batch_id && (
+      <LastReconciliation account={account} />
+      {account.draft_batch_id ? (
         <Group gap="sm">
           <Text size="sm">{text.draftApart}</Text>
           <Button size="xs" component={Link} to={`/uploads/${account.draft_batch_id}`}>
             {labels.openDraft}
           </Button>
         </Group>
+      ) : (
+        account.is_active && (
+          <Button size="xs" variant="light" mt="xs" mr="auto" onClick={() => uploading.open(null)}>
+            {upload.title}
+          </Button>
+        )
       )}
+      <UploadStatement
+        key={uploading.key}
+        opened={uploading.opened}
+        account={account}
+        onClose={uploading.close}
+      />
     </Stack>
   );
 }
@@ -136,6 +150,45 @@ function AccountBalance({ account }: { account: Account }) {
         </Text>
       )}
     </div>
+  );
+}
+
+/**
+ * What the banking app showed when the last statement was confirmed. In the
+ * past tense: the Balance above may have changed since, the record does not.
+ */
+function LastReconciliation({ account }: { account: Account }) {
+  const { accountPage: text } = useMessages();
+  const format = useFormat();
+  const last = useLastReconciliation(account.id);
+  if (last.error) {
+    return (
+      <LoadFailed
+        title={text.reconciliationLoadFailed}
+        error={last.error}
+        retrying={last.isFetching}
+        onRetry={() => last.refetch()}
+      />
+    );
+  }
+  if (!last.data) {
+    return null;
+  }
+  const { available_difference: difference, confirmed_at } = last.data;
+  const day = format.dayHere(confirmed_at);
+  return Number(difference) === 0 ? (
+    <Text size="sm" c="dimmed">
+      {text.agreed(day)}
+    </Text>
+  ) : (
+    <Text size="sm" c="red">
+      {text.disagreed(
+        day,
+        format.money(last.data.reported_available, account.currency),
+        format.money(last.data.computed_available, account.currency),
+        format.difference(difference, account.currency),
+      )}
+    </Text>
   );
 }
 

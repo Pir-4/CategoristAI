@@ -83,10 +83,18 @@ export const ru: Messages = {
     missingWhy: "Его удалили, или ссылка неверна.",
     pendingWhy: (pending, booked) =>
       `Здесь уже учтены ожидающие платежи: ${pending}. Банк их ещё не провёл. Без них было бы ${booked}.`,
+    rename: "Переименовать",
+    edit: "Изменить",
+    editAliases: "Изменить псевдонимы",
+    noAliases: "Пока нет.",
     draftApart: "Одна выписка ждёт подтверждения. Её операций здесь пока нет.",
     transactions: "Операции",
     loadFailed: "Не удалось загрузить операции",
     none: "Подтверждённых операций пока нет.",
+    reconciliationLoadFailed: "Не удалось загрузить последнюю сверку с банком",
+    agreed: (day) => `Сверено с приложением банка ${day}: суммы сошлись.`,
+    disagreed: (day, reported, computed, difference) =>
+      `Сверено с приложением банка ${day}: там было ${reported}, а здесь ${computed}. Разница: ${difference}.`,
   },
 
   leftToFile: {
@@ -210,6 +218,12 @@ export const ru: Messages = {
     confirm: "Удалить",
   },
 
+  arranging: {
+    up: "Выше",
+    down: "Ниже",
+    failed: "Не удалось изменить порядок",
+  },
+
   categories: {
     title: "Категории",
     add: "Добавить категорию",
@@ -228,6 +242,8 @@ export const ru: Messages = {
     actionsFor: (name) => `Действия с категорией ${name}`,
     archived: "В архиве",
     editAction: "Изменить",
+    moveAction: "Переместить в группу",
+    moveFailed: "Не удалось переместить категорию",
     archiveAction: "В архив",
     bringBackAction: "Вернуть",
     addGroup: "Добавить группу",
@@ -236,8 +252,7 @@ export const ru: Messages = {
     renameGroupAction: "Переименовать",
     deleteGroupAction: "Удалить",
     noGroup: "Без группы",
-    emptyGroup:
-      "Здесь пока нет категорий. Выберите эту группу, когда добавляете или изменяете категорию.",
+    emptyGroup: "Здесь пока нет категорий. Перетащите сюда или переместите через меню категории.",
     archivedGroup: "Все категории этой группы в архиве.",
   },
 
@@ -252,6 +267,13 @@ export const ru: Messages = {
     bringBackWhy:
       "Можно не придумывать другое название, а вернуть категорию из архива: такой, какой она была, со всеми её операциями. То, что вы ввели здесь, не сохранится.",
     bringBack: (name) => `Вернуть «${name}»`,
+  },
+
+  moveCategory: {
+    title: "Переместить в группу",
+    which: (name) => `Куда поместить «${name}»`,
+    noGroups: "Групп пока нет. Добавьте группу, а потом переместите в неё категорию.",
+    confirm: "Переместить",
   },
 
   archiveCategory: {
@@ -319,7 +341,9 @@ export const ru: Messages = {
     appFigure: "Баланс в приложении банка",
     appFigureMissing: "Введите сумму, которую показывает приложение",
     differenceWhy:
-      "Рассчитанный баланс минус сумма в приложении. Подтвердить всё равно можно: разница будет записана.",
+      "Рассчитанный баланс минус сумма в приложении. Баланс здесь от этого не изменится: разница только запишется, и подтвердить выписку всё равно можно.",
+    differenceIs: (merchant) =>
+      `Это ровно ожидающий платёж «${merchant}», которого нет в этой выписке. Укажите выше, что с ним стало, и суммы сойдутся.`,
     confirmFigure: "Подтвердить с этой суммой",
     back: "Назад",
     confirmFailed: "Не удалось подтвердить выписку",
@@ -337,6 +361,24 @@ export const ru: Messages = {
     discardWarning: (account) =>
       `Эта выписка и её операции будут удалены из счёта «${account}». Всё подтверждённое раньше останется. Вернуть черновик нельзя.`,
     discardFailed: "Не удалось удалить черновик",
+  },
+
+  missingPayments: {
+    title: "Ожидающие платежи, которых нет в этой выписке",
+    why: "Выписка охватывает их дни, но самих платежей в ней нет, а в балансе они по-прежнему учтены. Что с ними стало? До подтверждения выписки в счёте ничего не изменится.",
+    loadFailed: "Не удалось загрузить ожидающие платежи",
+    which: (merchant, amount, day) => `«${merchant}», ${amount}, ${day}`,
+    same: "Это другая операция из списка",
+    sameWhy:
+      "Банк изменил сумму или время. Останется одна операция, с вашей категорией и заметкой.",
+    noCandidates: "Рядом с этим днём нет похожих операций.",
+    choose: "Какая именно",
+    choosePlaceholder: "Выберите операцию",
+    cancelled: "Банк его отменил",
+    cancelledWhy: "Платёж останется в истории, но в балансе учитываться не будет.",
+    stillPending: "Всё ещё ожидает",
+    stillPendingWhy: "Платёж по-прежнему учитывается в балансе.",
+    notSaved: "Не удалось сохранить ответ",
   },
 
   rowReport: {
@@ -375,6 +417,7 @@ export const ru: Messages = {
     category: "Категория",
     fee: (amount) => `комиссия ${amount}`,
     wasPending: "Был в ожидании",
+    nameBefore: (merchant) => `раньше: ${merchant}`,
   },
 
   transactionCategory: {
@@ -497,6 +540,8 @@ export const ru: Messages = {
       batch_not_found: "Такой загрузки нет",
       transaction_not_found: "Операция не найдена",
       batch_already_confirmed: "Эта выписка уже подтверждена",
+      missing_payment_not_found: "Выписка больше не спрашивает об этом платеже",
+      same_payment_not_found: "Эту операцию больше нельзя выбрать. Выберите другую.",
       unsupported_institution: "Выписки этого банка пока не поддерживаются",
       empty_csv_file: "Файл пустой, или в нём нет ни одной операции",
       csv_decode_failed: "Это не текстовый файл в кодировке UTF-8. Нужна выписка в формате CSV.",
@@ -518,6 +563,7 @@ export const ru: Messages = {
       category_group_not_found: "Группа не найдена",
       category_group_name_already_taken: "У вас уже есть группа с таким названием",
       category_group_reference_not_found: "Такой группы больше нет",
+      place_not_found: "Список изменился, пока был открыт. Попробуйте ещё раз",
       transaction_category_not_found: "Такой категории нет",
       transaction_type_not_categorisable:
         "У операций этого вида не бывает категории: это переводы между своими счетами, начальный баланс и проценты.",

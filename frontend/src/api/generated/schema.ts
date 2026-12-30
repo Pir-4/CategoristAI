@@ -13,8 +13,9 @@ export interface paths {
         };
         /**
          * Get Accounts
-         * @description Every account, closed ones included (`is_active: false`), by name
-         *     regardless of case, then oldest first.
+         * @description Every account, closed ones included (`is_active: false`), in your
+         *     order. Those with no place yet follow: the main ones before the savings,
+         *     each by name.
          */
         get: operations["get_accounts_api_v1_accounts_get"];
         put?: never;
@@ -151,6 +152,26 @@ export interface paths {
          */
         get: operations["get_balance_api_v1_accounts__account_id__balance_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Place Account
+         * @description Put an account in its place in your list, closed ones included.
+         */
+        put: operations["place_account_api_v1_accounts__account_id__place_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -315,7 +336,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Categories */
+        /**
+         * Get Categories
+         * @description Your categories. Those of one group are in your order, and those with
+         *     no place yet last, by name.
+         */
         get: operations["get_categories_api_v1_categories_get"];
         put?: never;
         /** Create Category */
@@ -347,6 +372,27 @@ export interface paths {
         patch: operations["update_category_api_v1_categories__category_id__patch"];
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Place Category
+         * @description Put a category in its place in a group, its own or another, or among
+         *     those in none.
+         */
+        put: operations["place_category_api_v1_categories__category_id__place_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/category-groups": {
         parameters: {
             query?: never;
@@ -356,7 +402,8 @@ export interface paths {
         };
         /**
          * Get Category Groups
-         * @description Your groups by name. Which one a category is in, the category says.
+         * @description Your groups in your order, those with no place yet last, by name.
+         *     Which one a category is in, the category says.
          */
         get: operations["get_category_groups_api_v1_category_groups_get"];
         put?: never;
@@ -388,6 +435,26 @@ export interface paths {
         head?: never;
         /** Rename Category Group */
         patch: operations["rename_category_group_api_v1_category_groups__group_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/category-groups/{group_id}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Place Category Group
+         * @description Put a group in its place among the others.
+         */
+        put: operations["place_category_group_api_v1_category_groups__group_id__place_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/institutions": {
@@ -616,6 +683,69 @@ export interface paths {
          * @description Commit the Draft and record the Reconciliation, as one action.
          */
         post: operations["confirm_batch_api_v1_uploads__batch_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{batch_id}/known-transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Known Transactions
+         * @description The Transactions this batch's file repeats, the newest first. The
+         *     account held them already, so the batch does not add them.
+         */
+        get: operations["get_known_transactions_api_v1_uploads__batch_id__known_transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{batch_id}/missing-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Missing Payments
+         * @description The pending payments this draft's file should have and does not, the
+         *     newest first. Empty once the batch is confirmed.
+         */
+        get: operations["get_missing_payments_api_v1_uploads__batch_id__missing_payments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/uploads/{batch_id}/missing-payments/{transaction_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer Missing Payment
+         * @description Say what became of one. The draft's balance counts the answer at once;
+         *     the account changes when the batch is confirmed.
+         */
+        put: operations["answer_missing_payment_api_v1_uploads__batch_id__missing_payments__transaction_id__put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -903,6 +1033,18 @@ export interface components {
             to_internal: components["schemas"]["AliasNameCount"][];
         };
         /**
+         * AnswerMissingPayment
+         * @description What became of a missing payment.
+         */
+        AnswerMissingPayment: {
+            answer: components["schemas"]["MissingPaymentAnswer"];
+            /**
+             * Same As Id
+             * @description One of the payment's `candidates`: the Transaction it is. Goes with the answer `same_payment`, and with no other.
+             */
+            same_as_id?: string | null;
+        };
+        /**
          * BalanceResponse
          * @description What one account is worth, in the two senses that differ legitimately.
          *
@@ -1037,6 +1179,11 @@ export interface components {
             merchant: string | null;
             /** Note */
             note: string | null;
+            /**
+             * Pending Merchant
+             * @description The name the payment had while it was pending, when the bank has changed it since.
+             */
+            pending_merchant?: string | null;
             /** Reimbursement Id */
             reimbursement_id: string | null;
             /** Reported Balance */
@@ -1055,7 +1202,7 @@ export interface components {
             transaction_type: components["schemas"]["TransactionType"];
             /**
              * Was Pending
-             * @description The account already held this payment as pending: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.
+             * @description The account already held this payment, not booked: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.
              * @default false
              */
             was_pending: boolean;
@@ -1097,6 +1244,19 @@ export interface components {
         CategoryGroupUpdate: {
             /** Category group name */
             name: string;
+        };
+        /** CategoryPlace */
+        CategoryPlace: {
+            /**
+             * Before Id
+             * @description The row to put it right before; null puts it last.
+             */
+            before_id: string | null;
+            /**
+             * Group Id
+             * @description The group to put the Category into, null for none. `before_id` is one of that group's.
+             */
+            group_id: string | null;
         };
         /** CategoryResponse */
         CategoryResponse: {
@@ -1254,7 +1414,7 @@ export interface components {
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "missing_payment_not_found" | "same_payment_not_found" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "place_not_found" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.
@@ -1320,6 +1480,29 @@ export interface components {
             password: string;
         };
         /**
+         * MissingPaymentAnswer
+         * @description What the owner says of a pending payment that a statement covering its
+         *     day does not have (GLOSSARY: Missing Payment).
+         * @enum {string}
+         */
+        MissingPaymentAnswer: "still_pending" | "cancelled" | "same_payment";
+        /**
+         * MissingPaymentResponse
+         * @description A pending payment the statement covers and does not have, and what the
+         *     owner says became of it.
+         */
+        MissingPaymentResponse: {
+            answer: components["schemas"]["MissingPaymentAnswer"];
+            /**
+             * Candidates
+             * @description The Transactions it may be, the likeliest first.
+             */
+            candidates: components["schemas"]["TransactionResponse"][];
+            /** Same As Id */
+            same_as_id: string | null;
+            transaction: components["schemas"]["TransactionResponse"];
+        };
+        /**
          * OutsideNameUpdate
          * @description What you say about one name. It changes no transfer.
          */
@@ -1334,6 +1517,18 @@ export interface components {
              * @description The whole name, as the list of names spells it.
              */
             name: string;
+        };
+        /**
+         * Place
+         * @description Where to put a row of a list. Named by its neighbour and not by a
+         *     number, so that it means the same after a change made elsewhere.
+         */
+        Place: {
+            /**
+             * Before Id
+             * @description The row to put it right before; null puts it last.
+             */
+            before_id: string | null;
         };
         /** ProductResponse */
         ProductResponse: {
@@ -1772,6 +1967,8 @@ export interface components {
             } | null;
             /** Row Number */
             row_number?: number | null;
+            /** Transaction Id */
+            transaction_id?: string | null;
         };
         /**
          * UploadReport
@@ -2190,6 +2387,39 @@ export interface operations {
             };
         };
     };
+    place_account_api_v1_accounts__account_id__place_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Place"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_reconciliations_api_v1_accounts__account_id__reconciliations_get: {
         parameters: {
             query?: never;
@@ -2538,6 +2768,39 @@ export interface operations {
             };
         };
     };
+    place_category_api_v1_categories__category_id__place_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryPlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_category_groups_api_v1_category_groups_get: {
         parameters: {
             query?: never;
@@ -2652,6 +2915,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CategoryGroupResponse"];
                 };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    place_category_group_api_v1_category_groups__group_id__place_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Place"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Any error: the envelope with a stable `code`. */
             default: {
@@ -3179,6 +3475,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ReconciliationResponse"];
                 };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_known_transactions_api_v1_uploads__batch_id__known_transactions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchTransactionResponse"][];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_missing_payments_api_v1_uploads__batch_id__missing_payments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingPaymentResponse"][];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answer_missing_payment_api_v1_uploads__batch_id__missing_payments__transaction_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerMissingPayment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Any error: the envelope with a stable `code`. */
             default: {

@@ -452,6 +452,33 @@
         "title": "AliasPreviewResponse",
         "type": "object"
       },
+      "AnswerMissingPayment": {
+        "additionalProperties": false,
+        "description": "What became of a missing payment.",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/MissingPaymentAnswer"
+          },
+          "same_as_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the payment's `candidates`: the Transaction it is. Goes with the answer `same_payment`, and with no other.",
+            "title": "Same As Id"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerMissingPayment",
+        "type": "object"
+      },
       "BalanceResponse": {
         "description": "What one account is worth, in the two senses that differ legitimately.\n\n`booked` and `available` are both returned because a pending card payment\nmakes them differ for a perfectly good reason - returning one figure would\nmake that look like a discrepancy.",
         "properties": {
@@ -717,6 +744,18 @@
             ],
             "title": "Note"
           },
+          "pending_merchant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the payment had while it was pending, when the bank has changed it since.",
+            "title": "Pending Merchant"
+          },
           "reimbursement_id": {
             "anyOf": [
               {
@@ -766,7 +805,7 @@
           },
           "was_pending": {
             "default": false,
-            "description": "The account already held this payment as pending: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.",
+            "description": "The account already held this payment, not booked: the batch does not add it but says what became of it. In a draft the row is shown as confirming will leave it.",
             "title": "Was Pending",
             "type": "boolean"
           }
@@ -899,6 +938,43 @@
           "name"
         ],
         "title": "CategoryGroupUpdate",
+        "type": "object"
+      },
+      "CategoryPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "before_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row to put it right before; null puts it last.",
+            "title": "Before Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group to put the Category into, null for none. `before_id` is one of that group's.",
+            "title": "Group Id"
+          }
+        },
+        "required": [
+          "before_id",
+          "group_id"
+        ],
+        "title": "CategoryPlace",
         "type": "object"
       },
       "CategoryResponse": {
@@ -1260,6 +1336,8 @@
           "batch_not_found",
           "draft_already_open",
           "batch_already_confirmed",
+          "missing_payment_not_found",
+          "same_payment_not_found",
           "transaction_not_found",
           "transaction_category_not_found",
           "transaction_type_not_categorisable",
@@ -1268,6 +1346,7 @@
           "category_name_already_taken",
           "category_name_taken_by_archived",
           "category_archived",
+          "place_not_found",
           "category_group_not_found",
           "category_group_name_already_taken",
           "category_group_reference_not_found",
@@ -1423,6 +1502,55 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "MissingPaymentAnswer": {
+        "description": "What the owner says of a pending payment that a statement covering its\nday does not have (GLOSSARY: Missing Payment).",
+        "enum": [
+          "still_pending",
+          "cancelled",
+          "same_payment"
+        ],
+        "title": "MissingPaymentAnswer",
+        "type": "string"
+      },
+      "MissingPaymentResponse": {
+        "description": "A pending payment the statement covers and does not have, and what the\nowner says became of it.",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/MissingPaymentAnswer"
+          },
+          "candidates": {
+            "description": "The Transactions it may be, the likeliest first.",
+            "items": {
+              "$ref": "#/components/schemas/TransactionResponse"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "same_as_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same As Id"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionResponse"
+          }
+        },
+        "required": [
+          "transaction",
+          "answer",
+          "same_as_id",
+          "candidates"
+        ],
+        "title": "MissingPaymentResponse",
+        "type": "object"
+      },
       "OutsideNameUpdate": {
         "additionalProperties": false,
         "description": "What you say about one name. It changes no transfer.",
@@ -1444,6 +1572,30 @@
           "is_outside"
         ],
         "title": "OutsideNameUpdate",
+        "type": "object"
+      },
+      "Place": {
+        "additionalProperties": false,
+        "description": "Where to put a row of a list. Named by its neighbour and not by a\nnumber, so that it means the same after a change made elsewhere.",
+        "properties": {
+          "before_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row to put it right before; null puts it last.",
+            "title": "Before Id"
+          }
+        },
+        "required": [
+          "before_id"
+        ],
+        "title": "Place",
         "type": "object"
       },
       "ProductResponse": {
@@ -2402,6 +2554,18 @@
               }
             ],
             "title": "Row Number"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
           }
         },
         "required": [
@@ -2636,7 +2800,7 @@
   "paths": {
     "/api/v1/accounts": {
       "get": {
-        "description": "Every account, closed ones included (`is_active: false`), by name\nregardless of case, then oldest first.",
+        "description": "Every account, closed ones included (`is_active: false`), in your\norder. Those with no place yet follow: the main ones before the savings,\neach by name.",
         "operationId": "get_accounts_api_v1_accounts_get",
         "responses": {
           "200": {
@@ -3114,6 +3278,58 @@
         ]
       }
     },
+    "/api/v1/accounts/{account_id}/place": {
+      "put": {
+        "description": "Put an account in its place in your list, closed ones included.",
+        "operationId": "place_account_api_v1_accounts__account_id__place_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Place"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Place Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
     "/api/v1/accounts/{account_id}/reconciliations": {
       "get": {
         "description": "How long this account has been agreeing with the bank, newest first.",
@@ -3432,6 +3648,7 @@
     },
     "/api/v1/categories": {
       "get": {
+        "description": "Your categories. Those of one group are in your order, and those with\nno place yet last, by name.",
         "operationId": "get_categories_api_v1_categories_get",
         "parameters": [
           {
@@ -3633,9 +3850,61 @@
         ]
       }
     },
+    "/api/v1/categories/{category_id}/place": {
+      "put": {
+        "description": "Put a category in its place in a group, its own or another, or among\nthose in none.",
+        "operationId": "place_category_api_v1_categories__category_id__place_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Category Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Place Category",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
     "/api/v1/category-groups": {
       "get": {
-        "description": "Your groups by name. Which one a category is in, the category says.",
+        "description": "Your groups in your order, those with no place yet last, by name.\nWhich one a category is in, the category says.",
         "operationId": "get_category_groups_api_v1_category_groups_get",
         "responses": {
           "200": {
@@ -3811,6 +4080,58 @@
           }
         ],
         "summary": "Rename Category Group",
+        "tags": [
+          "category groups"
+        ]
+      }
+    },
+    "/api/v1/category-groups/{group_id}/place": {
+      "put": {
+        "description": "Put a group in its place among the others.",
+        "operationId": "place_category_group_api_v1_category_groups__group_id__place_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Place"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Place Category Group",
         "tags": [
           "category groups"
         ]
@@ -4714,6 +5035,174 @@
           }
         ],
         "summary": "Confirm Batch",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/known-transactions": {
+      "get": {
+        "description": "The Transactions this batch's file repeats, the newest first. The\naccount held them already, so the batch does not add them.",
+        "operationId": "get_known_transactions_api_v1_uploads__batch_id__known_transactions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchTransactionResponse"
+                  },
+                  "title": "Response Get Known Transactions Api V1 Uploads  Batch Id  Known Transactions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Known Transactions",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/missing-payments": {
+      "get": {
+        "description": "The pending payments this draft's file should have and does not, the\nnewest first. Empty once the batch is confirmed.",
+        "operationId": "get_missing_payments_api_v1_uploads__batch_id__missing_payments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MissingPaymentResponse"
+                  },
+                  "title": "Response Get Missing Payments Api V1 Uploads  Batch Id  Missing Payments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Missing Payments",
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{batch_id}/missing-payments/{transaction_id}": {
+      "put": {
+        "description": "Say what became of one. The draft's balance counts the answer at once;\nthe account changes when the batch is confirmed.",
+        "operationId": "answer_missing_payment_api_v1_uploads__batch_id__missing_payments__transaction_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerMissingPayment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Missing Payment",
         "tags": [
           "uploads"
         ]

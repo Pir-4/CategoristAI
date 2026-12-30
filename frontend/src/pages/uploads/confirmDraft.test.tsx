@@ -43,6 +43,7 @@ function start(address: string, routes: Routes = {}) {
     "GET /institutions": () => [],
     "GET /uploads/{batch_id}": () => DRAFT,
     "GET /uploads/{batch_id}/transactions": () => [],
+    "GET /uploads/{batch_id}/missing-payments": () => [],
     "POST /uploads/{batch_id}/confirm": () => RECORD,
     ...routes,
   });
@@ -81,6 +82,7 @@ it("tells what was recorded and leads to what the Account has left to file", asy
       { account_id: "a2", count: 7 },
       { account_id: "a1", count: 3 },
     ],
+    "GET /accounts/{account_id}/reconciliations": () => [],
     "GET /accounts/{account_id}/transactions": () => [],
     "GET /transactions": () => [],
     "GET /categories": () => [],

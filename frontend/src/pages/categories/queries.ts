@@ -10,7 +10,7 @@ const CATEGORIES = ["categories"];
 const GROUPS = [...CATEGORIES, "groups"];
 
 /**
- * Every Category of the User by name, archived ones included: a Transaction
+ * Every Category in the User's order, archived ones included: a Transaction
  * filed under one before it was archived still has to show its name. Whoever
  * offers Categories to choose from leaves out those that are not `is_active`.
  */
@@ -22,7 +22,7 @@ export function useCategories() {
   });
 }
 
-/** Every Category Group of the User by name, those without a Category included. */
+/** Every Category Group in the User's order, those without a Category included. */
 export function useCategoryGroups() {
   return useQuery({
     queryKey: GROUPS,
@@ -84,6 +84,29 @@ export function useUpdateCategory() {
     unwrap(
       api.PATCH("/api/v1/categories/{category_id}", {
         params: { path: { category_id: id } },
+        body,
+      }),
+    ),
+  );
+}
+
+/** Puts a Category into a group and in its place there; null is no group, and last. */
+export function usePlaceCategory() {
+  return useCategoryWrite(({ id, ...body }: Schemas["CategoryPlace"] & { id: string }) =>
+    unwrap(
+      api.PUT("/api/v1/categories/{category_id}/place", {
+        params: { path: { category_id: id } },
+        body,
+      }),
+    ),
+  );
+}
+
+export function usePlaceGroup() {
+  return useCategoryWrite(({ id, ...body }: Schemas["Place"] & { id: string }) =>
+    unwrap(
+      api.PUT("/api/v1/category-groups/{group_id}/place", {
+        params: { path: { group_id: id } },
         body,
       }),
     ),

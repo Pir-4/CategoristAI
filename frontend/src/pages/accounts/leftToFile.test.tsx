@@ -29,6 +29,7 @@ function start(address: string, routes: Routes = {}) {
       { account_id: "a1", count: left().length },
       { account_id: "a2", count: 0 },
     ],
+    "GET /accounts/{account_id}/reconciliations": () => [],
     "GET /accounts/{account_id}/transactions": () => rows,
     "GET /transactions": ({ query }) =>
       query.get("status") === "uncategorized" && query.get("account_id") === "a1" ? left() : [],

@@ -136,6 +136,12 @@ wherever a Category is chosen: it searches, clears and creates, and holds no cho
 its own. Wherever Categories are listed, `underGroups` puts them under their Category
 Groups: one order everywhere, those in no group last.
 
+The order of the Accounts, the Category Groups and the Categories in one is the User's, and
+the backend's to keep: a page lists what it was given and sorts nothing itself.
+`src/pages/arranging.tsx` holds what changing it takes: `useDragging`, and `MoveItems` for the
+menu. Whatever dragging does, a menu does too (`MoveItems`, `MoveCategory`), for a keyboard
+and a phone. Tests drag with `pickUp` (`src/testing/dragging.ts`).
+
 A Drawer or a Modal about one row of a list is kept by `usePanel`; `ConfirmAction` is the
 body of one that asks before it does something.
 
@@ -148,6 +154,9 @@ filed. Other transfers join it from any Account
 before the first purchase are only sent with it. Whatever releases several transfers at once
 asks first. A purchase is no Transaction, so its writes change
 only the rows of the transfers (`changeRows`), the Reimbursements and the counts.
+
+What can be changed on an Account at any time is offered twice, in the drawer (`AccountForm`)
+and on its page (`AccountSettings.tsx`): both take the fields from `accountFields.tsx`.
 
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to

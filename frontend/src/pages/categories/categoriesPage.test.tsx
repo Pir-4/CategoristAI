@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { screen, waitForElementToBeRemoved, within } from "@testing-library/react";
+import { screen, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Schemas } from "../../api";
 import { startApp } from "../../testing/app";
-import { refusal } from "../../testing/backend";
+import { type Routes, refusal } from "../../testing/backend";
+import { pickUp } from "../../testing/dragging";
 import { GROCERIES } from "../../testing/fixtures";
+import { placed } from "../arranging";
 
 type Category = Schemas["CategoryResponse"];
 type CategoryGroup = Schemas["CategoryGroupResponse"];
@@ -125,7 +127,7 @@ it("lists Categories under their groups, an empty group too, and those without o
     "Essential",
     "Groceries",
     "Work",
-    "No categories here yet. Choose this group when you add or edit a category.",
+    "No categories here yet. Drag one here, or move it from its menu.",
     "Without a group",
     "Books",
   ]);
@@ -189,4 +191,158 @@ it("says what stays before it deletes a group, and shows its Categories without 
     { group_id: "g1" },
   ]);
   expect(rows()).toEqual(["Groceries"]);
+});
+
+/**
+ * Two groups, and a backend that keeps where each is put. Essential holds
+ * Groceries, an archived Travel and Books, in this order; Work is empty.
+ */
+function arranged() {
+  const state = {
+    groups: [ESSENTIAL, WORK],
+    categories: [GROCERIES, TRAVEL, BOOKS].map((each): Category => ({ ...each, group_id: "g1" })),
+  };
+  const routes: Routes = {
+    "GET /categories": () => state.categories,
+    "GET /category-groups": () => state.groups,
+    "PATCH /categories/{category_id}": ({ path, body }) => {
+      state.categories = state.categories.map((each) =>
+        each.id === path.category_id ? { ...each, ...(body as Partial<Category>) } : each,
+      );
+      return state.categories[0] as Category;
+    },
+    "PUT /categories/{category_id}/place": ({ path, body }) => {
+      const moved = state.categories.find((each) => each.id === path.category_id) as Category;
+      state.categories = placed(
+        state.categories,
+        { ...moved, group_id: body.group_id },
+        body.before_id,
+      );
+      return undefined;
+    },
+    "PUT /category-groups/{group_id}/place": ({ path, body }) => {
+      const moved = state.groups.find((each) => each.id === path.group_id) as CategoryGroup;
+      state.groups = placed(state.groups, moved, body.before_id);
+      return undefined;
+    },
+  };
+  return routes;
+}
+
+const EMPTY = "No categories here yet. Drag one here, or move it from its menu.";
+
+it("moves a Category to another group from its menu", async () => {
+  const { user, backend } = await startApp("/categories", arranged());
+  await user.click(await screen.findByRole("button", { name: "Actions for Groceries" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Move to a group" }));
+
+  // Where it is now is chosen already.
+  const window = await screen.findByRole("dialog", { name: "Move to a group" });
+  const radio = (name: string) => within(window).getByRole<HTMLInputElement>("radio", { name });
+  expect(radio("Essential").checked).toBe(true);
+
+  await user.click(radio("Work"));
+  await user.click(within(window).getByRole("button", { name: "Move" }));
+  await waitForElementToBeRemoved(window);
+
+  expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
+    { group_id: "g2" },
+  ]);
+  expect(rows()).toEqual(["Essential", "Books", "Work", "Groceries"]);
+});
+
+it("moves a Category by dragging it to another group, and out of any", async () => {
+  const { backend } = await startApp("/categories", arranged());
+
+  // When it is dropped on another group; its own does not take it.
+  let held = await pickUp("cell", "Groceries");
+  await screen.findByRole("rowheader", { name: "Without a group" });
+  expect(held.dropOn("rowheader", "Essential")).toBe(false);
+  expect(held.dropOn("rowheader", "Work")).toBe(true);
+  await waitFor(() => expect(rows()).toEqual(["Essential", "Books", "Work", "Groceries"]));
+
+  // And then on "Without a group", which is there only while something is dragged.
+  expect(screen.queryByRole("rowheader", { name: "Without a group" })).toBeNull();
+  held = await pickUp("cell", "Groceries");
+  await screen.findByRole("rowheader", { name: "Without a group" });
+  held.dropOn("rowheader", "Without a group");
+  await waitFor(() =>
+    expect(rows()).toEqual(["Essential", "Books", "Work", EMPTY, "Without a group", "Groceries"]),
+  );
+
+  expect(backend.sent("PUT /categories/{category_id}/place").map((each) => each.body)).toEqual([
+    { group_id: "g2", before_id: null },
+    { group_id: null, before_id: null },
+  ]);
+});
+
+it("puts a dragged Category before or after the row it is dropped on", async () => {
+  const { backend } = await startApp("/categories", arranged());
+
+  // On the upper half of a row it lands before it; where it is already is no place.
+  let held = await pickUp("cell", "Books");
+  await screen.findByRole("rowheader", { name: "Without a group" });
+  expect(held.dropOn("cell", "Books", "top")).toBe(false);
+  expect(held.dropOn("cell", "Groceries", "top")).toBe(true);
+  await waitFor(() => expect(rows().slice(0, 3)).toEqual(["Essential", "Books", "Groceries"]));
+
+  // On the lower half it lands after it, and before the archived one that is not shown.
+  held = await pickUp("cell", "Books");
+  await screen.findByRole("rowheader", { name: "Without a group" });
+  expect(held.dropOn("cell", "Groceries", "bottom")).toBe(true);
+  await waitFor(() => expect(rows().slice(0, 3)).toEqual(["Essential", "Groceries", "Books"]));
+
+  expect(backend.sent("PUT /categories/{category_id}/place").map((each) => each.body)).toEqual([
+    { group_id: "g1", before_id: "c1" },
+    { group_id: "g1", before_id: "c2" },
+  ]);
+});
+
+it("changes the order from the menus, past what is not shown", async () => {
+  const { user, backend } = await startApp("/categories", arranged());
+  async function choose(menu: string, item: string) {
+    await user.click(await screen.findByRole("button", { name: menu }));
+    // Not while the last change is being saved.
+    const button = await screen.findByRole<HTMLButtonElement>("menuitem", { name: item });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    await user.click(button);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+
+  // A step up goes past the row above on the page, not to the archived one between them.
+  await choose("Actions for Books", "Move up");
+  await waitFor(() => expect(rows().slice(0, 3)).toEqual(["Essential", "Books", "Groceries"]));
+  await choose("Actions for the group Essential", "Move down");
+  await waitFor(() => expect(rows()).toEqual(["Work", EMPTY, "Essential", "Books", "Groceries"]));
+
+  const [category] = backend.sent("PUT /categories/{category_id}/place");
+  expect(category?.body).toEqual({ group_id: "g1", before_id: "c1" });
+  const [group] = backend.sent("PUT /category-groups/{group_id}/place");
+  expect([group?.path, group?.body]).toEqual([{ group_id: "g1" }, { before_id: null }]);
+});
+
+it("drags a group by its heading, whatever row of the other one it is dropped on", async () => {
+  await startApp("/categories", arranged());
+  const held = await pickUp("rowheader", "Work");
+  expect(held.dropOn("cell", "Groceries", "top")).toBe(true);
+  await waitFor(() => expect(rows()).toEqual(["Work", EMPTY, "Essential", "Groceries", "Books"]));
+
+  // And below it on the lower half.
+  const again = await pickUp("rowheader", "Work");
+  expect(again.dropOn("cell", "Groceries", "bottom")).toBe(true);
+  await waitFor(() => expect(rows()).toEqual(["Essential", "Groceries", "Books", "Work", EMPTY]));
+});
+
+it("puts a dragged Category back and says why when it could not be moved", async () => {
+  await startApp("/categories", {
+    ...arranged(),
+    "PUT /categories/{category_id}/place": () => refusal(422, "place_not_found"),
+  });
+  const held = await pickUp("cell", "Groceries");
+  await screen.findByRole("rowheader", { name: "Without a group" });
+  held.dropOn("rowheader", "Work");
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Could not change the order");
+  expect(rows()).toEqual(["Essential", "Groceries", "Books", "Work", EMPTY]);
 });

@@ -14,6 +14,7 @@ import {
 } from "@mantine/core";
 import { useState } from "react";
 import { ErrorText, useMessages } from "../../i18n";
+import { after, MoveItems, placed, staysAt, useDragging } from "../arranging";
 import { LoadFailed } from "../LoadFailed";
 import { WIDE, whole } from "../tables";
 import { UploadStatement } from "../uploads/UploadStatement";
@@ -27,27 +28,38 @@ import {
   useBalances,
   useInstitutions,
   useLeftToFileCounts,
+  usePlaceAccount,
   useUpdateAccount,
 } from "./queries";
 
 /** The User's Accounts: the list, and the panels that add, edit and delete. */
 export function AccountsPage() {
-  const { accounts: text, deleteAccount, leftToFile } = useMessages();
+  const { arranging, accounts: text, deleteAccount, leftToFile } = useMessages();
   const accounts = useAccounts();
   const balances = useBalances();
   const counts = useLeftToFileCounts();
   const institutions = useInstitutions();
   const setActive = useUpdateAccount();
+  const place = usePlaceAccount();
+  const { dragged, source, target } = useDragging<Account>(!place.isPending);
   const [showClosed, setShowClosed] = useState(false);
   const form = usePanel<Account | null>(null);
   const deletion = usePanel<Account | null>(null);
   const uploading = usePanel<Account | null>(null);
 
-  // A refusal to close is about that attempt: the next action dismisses it.
-  function openPanel(panel: typeof form, account: Account | null) {
+  // A refusal to close or to move one is about that attempt: the next action
+  // dismisses it.
+  function forgetRefusals() {
     if (setActive.isError) {
       setActive.reset();
     }
+    if (place.isError) {
+      place.reset();
+    }
+  }
+
+  function openPanel(panel: typeof form, account: Account | null) {
+    forgetRefusals();
     panel.open(account);
   }
 
@@ -66,8 +78,22 @@ export function AccountsPage() {
     );
   }
 
-  const all = accounts.data;
+  // What is moved is shown in its new place while that is being saved, and goes
+  // back by itself if it is refused.
+  const moved = place.isPending && accounts.data.find((each) => each.id === place.variables.id);
+  const all = moved ? placed(accounts.data, moved, place.variables.before_id) : accounts.data;
   const shown = showClosed ? all : all.filter((account) => account.is_active);
+  function putBefore(account: Account, beforeId: string | null) {
+    forgetRefusals();
+    place.mutate({ id: account.id, before_id: beforeId });
+  }
+  const landingOn = (row: Account) =>
+    target(row.id, (account, half) => {
+      const beforeId = half === "top" ? row.id : after(all, row.id);
+      return staysAt(all, account.id, beforeId)
+        ? null
+        : { at: half, drop: () => putBefore(account, beforeId) };
+    });
   const bankName = (account: Account) =>
     institutions.data?.find((each) => each.institution === account.institution)?.name ??
     account.institution;
@@ -100,6 +126,12 @@ export function AccountsPage() {
           onClose={() => setActive.reset()}
         >
           <ErrorText of={setActive.error} />
+        </Alert>
+      )}
+
+      {place.error && (
+        <Alert color="red" title={arranging.failed} withCloseButton onClose={() => place.reset()}>
+          <ErrorText of={place.error} />
         </Alert>
       )}
 
@@ -155,6 +187,20 @@ export function AccountsPage() {
                   }
                   leftToFile={counts.error ? undefined : counts.data?.get(account.id)}
                   switching={setActive.isPending && setActive.variables.id === account.id}
+                  drag={
+                    shown.length > 1
+                      ? source(account, account.name, dragged?.id === account.id)
+                      : null
+                  }
+                  landing={landingOn(account)}
+                  moveItems={
+                    <MoveItems
+                      rows={all}
+                      shown={shown}
+                      id={account.id}
+                      onPlace={place.isPending ? null : (beforeId) => putBefore(account, beforeId)}
+                    />
+                  }
                   onUpload={() => openPanel(uploading, account)}
                   onEdit={() => openPanel(form, account)}
                   onSetActive={() =>

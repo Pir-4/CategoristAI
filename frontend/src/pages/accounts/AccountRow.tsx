@@ -10,12 +10,16 @@ import {
   Table,
   Text,
 } from "@mantine/core";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useFormat, useMessages } from "../../i18n";
+import { Grip, type useDragging } from "../arranging";
 import { WIDE, whole } from "../tables";
 import { BalanceFigures } from "./BalanceFigures";
 import { leftToFilePath } from "./leftToFileView";
 import type { Account, Balance } from "./queries";
+
+type Dragging = ReturnType<typeof useDragging<Account>>;
 
 interface AccountRowProps {
   account: Account;
@@ -26,6 +30,11 @@ interface AccountRowProps {
   leftToFile: number | undefined;
   /** Being closed or reopened. */
   switching: boolean;
+  /** Null when there is nowhere to drag it. */
+  drag: ReturnType<Dragging["source"]> | null;
+  landing: ReturnType<Dragging["target"]>;
+  /** The menu's way to move it up and down. */
+  moveItems: ReactNode;
   onUpload: () => void;
   onEdit: () => void;
   onSetActive: () => void;
@@ -39,6 +48,9 @@ export function AccountRow({
   balance,
   leftToFile,
   switching,
+  drag,
+  landing,
+  moveItems,
   onUpload,
   onEdit,
   onSetActive,
@@ -47,10 +59,18 @@ export function AccountRow({
   const { accounts: text, leftToFile: labels } = useMessages();
   const format = useFormat();
   return (
-    <Table.Tr>
+    <Table.Tr {...drag} {...landing} style={{ ...drag?.style, ...landing.style }}>
       <Table.Td>
         <Group gap="xs">
-          <Anchor component={Link} to={`/accounts/${account.id}`} inherit fw={500}>
+          {drag && <Grip />}
+          {/* A link is dragged by itself, as an address, unless told not to. */}
+          <Anchor
+            component={Link}
+            to={`/accounts/${account.id}`}
+            inherit
+            fw={500}
+            draggable={false}
+          >
             {account.name}
           </Anchor>
           {!account.is_active && (
@@ -106,6 +126,7 @@ export function AccountRow({
             </Menu.Target>
             <Menu.Dropdown>
               <Menu.Item onClick={onEdit}>{text.editAction}</Menu.Item>
+              {moveItems}
               <Menu.Item onClick={onSetActive}>
                 {account.is_active ? text.closeAction : text.reopenAction}
               </Menu.Item>

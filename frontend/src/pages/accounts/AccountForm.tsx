@@ -1,24 +1,12 @@
-import {
-  Alert,
-  Button,
-  Group,
-  Input,
-  Select,
-  Stack,
-  Switch,
-  TagsInput,
-  Text,
-  TextInput,
-} from "@mantine/core";
+import { Alert, Button, Group, Select, Stack, Switch, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { type ReactNode, useRef, useState } from "react";
-import { fieldErrors, type Schemas } from "../../api";
+import { useRef, useState } from "react";
+import type { Schemas } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { AmountInput } from "../AmountInput";
 import { placeError } from "../formErrors";
 import { readAmount } from "../uploads/money";
-import { AliasEffect } from "./AliasEffect";
-import { AliasOffers } from "./AliasOffers";
+import { AliasesInput, FilingStartInput, NameInput } from "./accountFields";
 import { type Account, type Institution, useCreateAccount, useUpdateAccount } from "./queries";
 import { useAliasChange } from "./useAliasChange";
 
@@ -47,21 +35,6 @@ const FIELDS = [
   "opening_balance",
   "opening_balance_date",
 ] as const;
-
-/** A bank's `alias_pattern`, filled in. */
-function fillPattern(pattern: string, currency: string, name: string): string {
-  // Functions, so that a `$&` in a name stays what the User typed.
-  return pattern.replace("{currency}", () => currency).replace("{name}", () => name);
-}
-
-/** One line of a field's description. A span: the description is a `<p>`, which holds no list. */
-function Example({ children }: { children: ReactNode }) {
-  return (
-    <Text span inherit display="block" my={4}>
-      • {children}
-    </Text>
-  );
-}
 
 interface AccountFormProps {
   /** The Account being edited, or null to add one. */
@@ -127,22 +100,8 @@ export function AccountForm({
   const { values } = form;
   const name = values.name.trim();
   const bank = institutions.find((each) => each.institution === values.institution);
-  const product = bank?.products.find((each) => each.name === values.product);
-  const bankPattern = bank?.products.find((each) => each.alias_pattern !== null)?.alias_pattern;
-
-  const nameTaken = accounts.some(
-    (each) =>
-      each.is_active &&
-      each.id !== account?.id &&
-      each.name.trim().toLowerCase() === name.toLowerCase(),
-  );
-  const guess =
-    bank && product?.alias_pattern && name !== "" && values.currency !== null
-      ? { bank: bank.name, alias: fillPattern(product.alias_pattern, values.currency, name) }
-      : null;
 
   const aliasChange = useAliasChange(account, values.aliases);
-  const aliasRefused = fieldErrors(aliasChange.error).aliases;
 
   function submit({ institution, product, currency, ...rest }: AccountValues) {
     // A click on Save takes in a name still being typed: what it does has to
@@ -215,14 +174,13 @@ export function AccountForm({
             <ErrorText of={formError} />
           </Alert>
         )}
-        <TextInput
-          label={labels.name}
-          description={text.nameHint}
-          withAsterisk
+        <NameInput
+          account={account}
+          accounts={accounts}
           data-autofocus
           {...form.getInputProps("name")}
+          value={values.name}
         />
-        {nameTaken && <Alert color="yellow">{text.nameTaken(name)}</Alert>}
         <Select
           label={labels.bank}
           description={text.fixed}
@@ -257,55 +215,22 @@ export function AccountForm({
           data={bank?.currencies ?? []}
           {...form.getInputProps("currency")}
         />
-        <TextInput
-          ref={filingStart}
-          type="date"
-          label={text.filingStart}
-          description={text.filingStartHint}
-          rightSection={
-            (values.filing_start !== "" || form.errors.filing_start) && (
-              <Input.ClearButton
-                aria-label={text.filingStartClear}
-                onClick={() => {
-                  if (filingStart.current) {
-                    // Half a date is the browser's own, not in the form's values.
-                    filingStart.current.value = "";
-                    filingStart.current.focus();
-                  }
-                  form.setFieldValue("filing_start", "");
-                }}
-              />
-            )
-          }
+        <FilingStartInput
+          field={filingStart}
+          onClear={() => form.setFieldValue("filing_start", "")}
           {...form.getInputProps("filing_start")}
+          value={values.filing_start}
         />
-        <TagsInput
-          label={text.aliases}
-          description={
-            <>
-              {text.aliasesHint}
-              {bank && bankPattern && (
-                <Example>
-                  {text.pocketExample(bank.name, fillPattern(bankPattern, "GBP", "Savings"))}
-                </Example>
-              )}
-              <Example>{text.personalExample}</Example>
-              <Example>{text.jointExample}</Example>
-              {text.aliasesSaved}
-            </>
-          }
-          // Enter ends an alias, a comma does not: a bank's label may hold one.
-          splitChars={[]}
-          {...form.getInputProps("aliases")}
-          {...(aliasRefused && { error: <ErrorText of={aliasRefused} /> })}
-        />
-        {aliasChange.changed && !aliasRefused && <AliasEffect {...aliasChange.effect} />}
-        <AliasOffers
+        <AliasesInput
           account={account}
           accountName={name}
+          bank={bank}
+          product={values.product}
+          currency={values.currency}
+          change={aliasChange}
+          error={form.errors.aliases}
           aliases={values.aliases}
-          guess={guess}
-          onAdd={(alias) => form.setFieldValue("aliases", [...values.aliases, alias])}
+          onAliases={(aliases) => form.setFieldValue("aliases", aliases)}
         />
         {account === null && (
           <Switch

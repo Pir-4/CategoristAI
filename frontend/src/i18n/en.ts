@@ -90,10 +90,18 @@ export const en = {
     missingWhy: "It was deleted, or the link is wrong.",
     pendingWhy: (pending: string, booked: string) =>
       `This already counts pending payments: ${pending}. The bank has not booked them yet. Without them it would be ${booked}.`,
+    rename: "Rename",
+    edit: "Edit",
+    editAliases: "Edit aliases",
+    noAliases: "None yet.",
     draftApart: "A statement is waiting to be confirmed. Its transactions are not here yet.",
     transactions: "Transactions",
     loadFailed: "Could not load the transactions",
     none: "No confirmed transactions yet.",
+    reconciliationLoadFailed: "Could not load the last check against the bank",
+    agreed: (day: string) => `Checked against your banking app on ${day}: the figures agreed.`,
+    disagreed: (day: string, reported: string, computed: string, difference: string) =>
+      `Checked against your banking app on ${day}: it showed ${reported}, and here it was ${computed}. Difference: ${difference}.`,
   },
 
   /** The Transactions that still need a Category: their number, and the switch that shows them. */
@@ -221,6 +229,12 @@ export const en = {
     confirm: "Delete",
   },
 
+  arranging: {
+    up: "Move up",
+    down: "Move down",
+    failed: "Could not change the order",
+  },
+
   categories: {
     title: "Categories",
     add: "Add category",
@@ -239,6 +253,8 @@ export const en = {
     actionsFor: (name: string) => `Actions for ${name}`,
     archived: "Archived",
     editAction: "Edit",
+    moveAction: "Move to a group",
+    moveFailed: "Could not move the category",
     archiveAction: "Archive",
     bringBackAction: "Bring back",
     addGroup: "Add group",
@@ -248,7 +264,7 @@ export const en = {
     deleteGroupAction: "Delete",
     /** The heading over the categories that are in no group, here and in the picker. */
     noGroup: "Without a group",
-    emptyGroup: "No categories here yet. Choose this group when you add or edit a category.",
+    emptyGroup: "No categories here yet. Drag one here, or move it from its menu.",
     archivedGroup: "All categories of this group are archived.",
   },
 
@@ -263,6 +279,13 @@ export const en = {
     bringBackWhy:
       "You can bring the archived one back as it was, with everything filed there, instead of choosing another name. What you typed here will not be saved.",
     bringBack: (name: string) => `Bring back “${name}”`,
+  },
+
+  moveCategory: {
+    title: "Move to a group",
+    which: (name: string) => `Where to list “${name}”`,
+    noGroups: "You have no groups yet. Add one, then move the category there.",
+    confirm: "Move",
   },
 
   archiveCategory: {
@@ -331,7 +354,9 @@ export const en = {
     appFigure: "Balance in the banking app",
     appFigureMissing: "Enter the figure your app shows",
     differenceWhy:
-      "Calculated minus what the app shows. You can confirm anyway: the difference will be recorded.",
+      "Calculated minus what the app shows. The balance here does not change by it: the difference is only recorded, and you can confirm anyway.",
+    differenceIs: (merchant: string) =>
+      `This is exactly the pending payment “${merchant}”, which this statement does not have. Say above what became of it, and the figures will agree.`,
     confirmFigure: "Confirm with this figure",
     back: "Back",
     confirmFailed: "Could not confirm the statement",
@@ -351,6 +376,24 @@ export const en = {
     discardWarning: (account: string) =>
       `This statement and its transactions will be removed from “${account}”. Everything confirmed earlier stays. This cannot be undone.`,
     discardFailed: "Could not discard the draft",
+  },
+
+  missingPayments: {
+    title: "Pending payments this statement does not have",
+    why: "The statement covers their days but does not list them, and they still count in the balance. What became of each? Nothing changes in the account until you confirm the statement.",
+    loadFailed: "Could not load the pending payments",
+    which: (merchant: string, amount: string, day: string) => `“${merchant}”, ${amount}, ${day}`,
+    same: "It is another transaction",
+    sameWhy:
+      "The bank changed its amount or time. One transaction will be left, with your category and note.",
+    noCandidates: "There is no transaction like it near that day.",
+    choose: "Which one",
+    choosePlaceholder: "Choose a transaction",
+    cancelled: "The bank cancelled it",
+    cancelledWhy: "It stays in the history but no longer counts in the balance.",
+    stillPending: "Still pending",
+    stillPendingWhy: "It goes on counting in the balance.",
+    notSaved: "Could not save the answer",
   },
 
   rowReport: {
@@ -391,6 +434,7 @@ export const en = {
     category: "Category",
     fee: (amount: string) => `fee ${amount}`,
     wasPending: "Was pending",
+    nameBefore: (merchant: string) => `was “${merchant}”`,
   },
 
   transactionCategory: {

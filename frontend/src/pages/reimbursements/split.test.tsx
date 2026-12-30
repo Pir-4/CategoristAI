@@ -65,6 +65,7 @@ function splitInto(
 function openLeftToFile(stored: () => Reimbursement | null, routes: Routes = {}) {
   const row = () => stored()?.transfers[0] ?? TRANSFER;
   return startApp("/accounts/a1?show=left-to-file", {
+    "GET /accounts/{account_id}/reconciliations": () => [],
     "GET /accounts": () => [ACCOUNT],
     "GET /accounts/balances": () => [],
     "GET /accounts/left-to-file": () => [

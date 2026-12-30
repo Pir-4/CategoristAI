@@ -20,7 +20,10 @@ export const ACCOUNTS = ["accounts"];
  */
 export const BATCHES = ["batches"];
 
-/** Every Account of the User, closed ones included, in the backend's order. */
+/**
+ * Every Account of the User, closed ones included, in the order the User put
+ * them in; until then the main ones come before the savings.
+ */
 export function useAccounts() {
   return useQuery({
     queryKey: ACCOUNTS,
@@ -56,6 +59,24 @@ export function useAccountHistory(id: string) {
           params: { path: { account_id: id } },
         }),
       ),
+  });
+}
+
+/**
+ * What the last confirmed statement was compared with, and how far apart the
+ * two were. Null for an Account that has none.
+ */
+export function useLastReconciliation(id: string) {
+  return useQuery({
+    queryKey: [...CONFIRMED, "reconciliations", id],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/accounts/{account_id}/reconciliations", {
+          params: { path: { account_id: id } },
+        }),
+      ),
+    // The newest first.
+    select: ([last = null]) => last,
   });
 }
 
@@ -308,6 +329,21 @@ function editAccount({ id, ...edit }: AccountEdit) {
 
 export function useUpdateAccount() {
   return useAccountWrite(editAccount);
+}
+
+/** Puts an Account before another, or last. Only the order of the list changes. */
+export function usePlaceAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: Schemas["Place"] & { id: string }) =>
+      unwrap(
+        api.PUT("/api/v1/accounts/{account_id}/place", {
+          params: { path: { account_id: id } },
+          body,
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS }),
+  });
 }
 
 /**
