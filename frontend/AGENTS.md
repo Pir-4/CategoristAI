@@ -134,6 +134,12 @@ Groups: one order everywhere, those in no group last.
 
 A Drawer or a Modal about one row of a list is kept by `usePanel`.
 
+A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
+`SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
+Reimbursement. It is created by its first purchase and goes with its last one: an empty one
+would keep the transfer from being filed. A purchase is no Transaction, so its writes change
+only the rows of the transfers (`changeRows`), the Reimbursements and the counts.
+
 Whatever changes an Account's Aliases goes through `useAliasChange`
 (`src/pages/accounts/`), which ties together the preview of what that does to
 saved transfers, the User's agreement and the save. `TransferNames` beside it

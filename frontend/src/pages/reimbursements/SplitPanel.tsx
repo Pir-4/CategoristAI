@@ -1,5 +1,5 @@
 import { Alert, Button, Center, Divider, Group, List, Loader, Stack, Text } from "@mantine/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Schemas } from "../../api";
 import { ErrorText, useFormat, useMessages } from "../../i18n";
 import { useUpdateTransaction } from "../accounts/queries";
@@ -124,6 +124,7 @@ function Split({ saved, transfers, purchases, currency, onDone }: SplitProps) {
   const [edited, setEdited] = useState<string | null>(null);
   // A new form for each purchase added.
   const [added, setAdded] = useState(0);
+  const amount = useRef<HTMLInputElement>(null);
 
   const total =
     saved?.transfers_total ?? transfers.reduce((sum, t) => subtract(sum, t.amount), "0");
@@ -184,6 +185,8 @@ function Split({ saved, transfers, purchases, currency, onDone }: SplitProps) {
                   of={saved}
                   takesFocus={edited === each.id}
                   onEdit={() => setEditing(each.id)}
+                  // Its buttons are gone. A form that was not there takes the focus itself.
+                  onDeleted={() => amount.current?.focus()}
                 />
               )}
             </List.Item>
@@ -194,7 +197,13 @@ function Split({ saved, transfers, purchases, currency, onDone }: SplitProps) {
       {editing === null && !settled && (
         <>
           <Divider />
-          <PurchaseForm key={added} {...form} purchase={null} onSaved={() => setAdded(added + 1)} />
+          <PurchaseForm
+            key={added}
+            ref={amount}
+            {...form}
+            purchase={null}
+            onSaved={() => setAdded(added + 1)}
+          />
         </>
       )}
       {settled && editing === null && (
@@ -217,9 +226,16 @@ interface PurchaseRowProps {
   of: Reimbursement;
   takesFocus: boolean;
   onEdit: () => void;
+  onDeleted: () => void;
 }
 
-function PurchaseRow({ purchase, of: reimbursement, takesFocus, onEdit }: PurchaseRowProps) {
+function PurchaseRow({
+  purchase,
+  of: reimbursement,
+  takesFocus,
+  onEdit,
+  onDeleted,
+}: PurchaseRowProps) {
   const { split: text } = useMessages();
   const format = useFormat();
   const categories = useCategories();
@@ -233,10 +249,13 @@ function PurchaseRow({ purchase, of: reimbursement, takesFocus, onEdit }: Purcha
 
   function deleteIt() {
     if (reimbursement.purchases.length > 1) {
-      remove.mutate({ reimbursementId: reimbursement.id, id: purchase.id });
+      remove.mutate(
+        { reimbursementId: reimbursement.id, id: purchase.id },
+        { onSuccess: onDeleted },
+      );
     } else {
       // Without a purchase it would only stand in the way of filing the transfer.
-      dissolve.mutate(reimbursement);
+      dissolve.mutate(reimbursement, { onSuccess: onDeleted });
     }
   }
 

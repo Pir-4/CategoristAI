@@ -30,6 +30,18 @@ describe("fieldErrors", () => {
     });
   });
 
+  it("names a field inside a list by its own name, and an item of one by the list's", () => {
+    const error = validationError([
+      { type: "a", loc: ["body", "purchases", 0, "amount"], msg: "Nested" },
+      { type: "b", loc: ["body", "aliases", 1], msg: "Item" },
+    ]);
+
+    expect(fieldErrors(error)).toMatchObject({
+      amount: { msg: "Nested" },
+      aliases: { msg: "Item" },
+    });
+  });
+
   it("keeps the first rule when a field broke two rules", () => {
     const error = validationError([
       { type: "a", loc: ["body", "password"], msg: "First" },

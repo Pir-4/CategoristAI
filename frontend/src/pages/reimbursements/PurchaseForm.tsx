@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Input, NumberInput, Stack, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { useRef, useState } from "react";
+import { type Ref, useRef, useState } from "react";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { CategoryPicker } from "../categories/CategoryPicker";
 import { placeError } from "../formErrors";
@@ -24,6 +24,8 @@ interface PurchaseFormProps {
   onSaved: () => void;
   /** Without it there is nothing to go back to. */
   onCancel?: () => void;
+  /** Its first field. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 /** Adds a purchase that a transfer paid for, or corrects one. */
@@ -34,6 +36,7 @@ export function PurchaseForm({
   day,
   onSaved,
   onCancel,
+  ref,
 }: PurchaseFormProps) {
   const { cancel, split: text } = useMessages();
   const dayField = useRef<HTMLInputElement>(null);
@@ -109,6 +112,7 @@ export function PurchaseForm({
           </Alert>
         )}
         <NumberInput
+          ref={ref}
           label={text.amount}
           withAsterisk
           autoFocus
@@ -125,6 +129,13 @@ export function PurchaseForm({
           labelElement="div"
           withAsterisk
           error={form.errors.category_id}
+          // It chooses in the list. After a misspelt name there is nothing to
+          // choose, and it would send the form with the Category chosen before.
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+            }
+          }}
         >
           <CategoryPicker
             label={text.category}

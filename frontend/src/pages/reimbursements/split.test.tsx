@@ -249,6 +249,9 @@ it("corrects a purchase, and undoes the split with the last one deleted", async 
   await user.clear(amount);
   await user.type(amount, "50");
   await user.clear(panel.getByRole("textbox", { name: /Shop/ }));
+  // Enter after a misspelt Category must not send it with the old one.
+  await user.click(panel.getByRole("combobox", { name: "Category" }));
+  await user.keyboard("Grocreies{Enter}");
   await user.click(panel.getByRole("button", { name: "Save" }));
 
   // Then that is sent, and what is left follows.
@@ -262,6 +265,7 @@ it("corrects a purchase, and undoes the split with the last one deleted", async 
   await user.click(await panel.findByRole("button", { name: "Delete Groceries, £50.00" }));
   await panel.findByText("Left to account for: £100.00 of £100.00");
   expect(backend.sent("DELETE /reimbursements/{reimbursement_id}")).toHaveLength(1);
+  expect(document.activeElement).toBe(panel.getByRole("textbox", { name: "Amount" }));
   expect(screen.getByRole("combobox", { name: "Category of Sam Example" })).toBeDefined();
 });
 
