@@ -127,7 +127,8 @@ panel `Switches`) too, which a list the page reads elsewhere has to be narrowed 
 `LeftToFile` is. Another period is a link made by `periodPath`, from a day the backend named
 and with the other choices kept, so Back returns from it; a choice about the same period
 replaces the address instead, through `choose`, once per click. A period and its columns are
-named by `periodNames.ts`. All its queries are under
+named by `periodNames.ts`. What a month is compared to (`MonthComparison`) is a query of its own, so
+that its failure leaves the rest of the page. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on

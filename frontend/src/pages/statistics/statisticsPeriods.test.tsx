@@ -3,7 +3,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { startApp } from "../../testing/app";
-import { STATISTICS } from "../../testing/fixtures";
+import { COMPARISON, STATISTICS } from "../../testing/fixtures";
 
 const LINE = { figures: ["7.00", "5.00"], total: "12.00" };
 
@@ -42,6 +42,7 @@ async function start(address: string) {
     "GET /institutions": () => [],
     "GET /categories": () => [],
     "GET /category-groups": () => [],
+    "GET /statistics/comparison": () => COMPARISON,
     "GET /statistics": ({ query }) =>
       ({ year: STATISTICS, month: MONTH, week: WEEK })[query.get("scale") ?? "year"] ?? STATISTICS,
   });
@@ -61,8 +62,13 @@ async function start(address: string) {
 // Spaces around the dash of a range come and go with the version of the browser.
 const THE_WEEK = /^6\s?–\s?12 Apr 2026$/;
 
+/** The table of the figures: a month has one of what differs, too. */
+function theTable() {
+  return screen.getByRole("table", { name: /^Income, spending and savings/ });
+}
+
 function headings() {
-  return within(screen.getByRole("table"))
+  return within(theTable())
     .getAllByRole("columnheader")
     .slice(1, -1)
     .map((heading) => heading.textContent?.replace(/\s–\s/, "–"));
@@ -74,7 +80,7 @@ it("opens a month from the year and a week from the month, and Back returns", as
   await screen.findByRole("heading", { name: "2026" });
 
   // Then only the months with something in them open.
-  const table = screen.getByRole("table");
+  const table = theTable();
   const months = within(table).getAllByRole("link");
   expect(months.map((month) => month.textContent)).toEqual(["Mar", "Apr", "May"]);
 
@@ -88,7 +94,7 @@ it("opens a month from the year and a week from the month, and Back returns", as
   await asked({ scale: "week", day: "2026-04-06", currency: "GBP" });
   // A day opens nothing.
   expect(headings()).toEqual(["Wed 1", "Mon 6"]);
-  expect(within(screen.getByRole("table")).queryAllByRole("link")).toEqual([]);
+  expect(within(theTable()).queryAllByRole("link")).toEqual([]);
 
   // And a reload keeps the week, and Back returns to the month and the year.
   await reload();

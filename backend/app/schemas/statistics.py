@@ -4,7 +4,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core import Currency, Scale
+from app.core import (
+    CategoryKind,
+    ComparedTo,
+    Currency,
+    LeftOutReason,
+    Scale,
+)
 
 
 class StatisticsSwitches(BaseModel):
@@ -58,11 +64,64 @@ class StatisticsQuery(StatisticsSwitches):
     )
 
 
+class ComparisonQuery(StatisticsSwitches):
+    """What a comparison is asked for."""
+
+    day: date | None = Field(
+        default=None,
+        description=(
+            "Any day of the month. Without one, or with one still to come, "
+            "the current month."
+        ),
+    )
+    currency: Currency | None = Field(
+        default=None, description="As for the figures of a period."
+    )
+
+
 class SpanResponse(BaseModel):
     """Whole days, both ends included."""
 
     first: date
     last: date
+
+    @classmethod
+    def of(cls, span, /) -> SpanResponse:
+        return cls(first=span.first, last=span.last)
+
+
+class NamedAccountResponse(BaseModel):
+    account_id: UUID
+    name: str
+
+    @classmethod
+    def of(cls, account, /) -> NamedAccountResponse:
+        return cls(account_id=account.id, name=account.name)
+
+
+class DataThroughResponse(BaseModel):
+    """How far the data goes, of the Accounts shown that have something to
+    file. A closed one is waited for by nobody."""
+
+    day: date | None = Field(
+        description=(
+            "The last day every one of them is reconciled through. Null when "
+            "one has nothing booked, or none has anything to file."
+        )
+    )
+    behind: list[NamedAccountResponse] = Field(
+        description=(
+            "Those whose statements end there while another's go further; "
+            "with a null day, those with nothing booked."
+        )
+    )
+
+    @classmethod
+    def of(cls, through, /) -> DataThroughResponse:
+        return cls(
+            day=through.day,
+            behind=[NamedAccountResponse.of(each) for each in through.behind],
+        )
 
 
 class PeriodResponse(SpanResponse):
@@ -239,6 +298,7 @@ class StatisticsResponse(BaseModel):
     )
     not_filed: NotFiledResponse
     what_is_left: WhatIsLeftResponse
+    data_through: DataThroughResponse
 
     @classmethod
     def of(cls, statistics) -> StatisticsResponse:
@@ -272,4 +332,128 @@ class StatisticsResponse(BaseModel):
                 money_out=LineResponse.of(figures.not_filed.money_out),
             ),
             what_is_left=WhatIsLeftResponse.of(figures.what_is_left),
+            data_through=DataThroughResponse.of(statistics.data_through),
+        )
+
+
+class LeftOutMonthResponse(SpanResponse):
+    """A month that is over and not full."""
+
+    reason: LeftOutReason
+    accounts: list[NamedAccountResponse] = Field(
+        description="Those it is because of."
+    )
+
+
+class DifferenceResponse(BaseModel):
+    """A figure of the month against what is usual, signed as in the table."""
+
+    amount: Decimal
+    usual: Decimal
+    difference: Decimal = Field(description="`amount` less `usual`.")
+
+    @staticmethod
+    def values(difference) -> dict:
+        """The fields of a `Difference`, for this shape and those that extend
+        it."""
+        return {
+            "amount": difference.amount,
+            "usual": difference.usual,
+            "difference": difference.difference,
+        }
+
+
+class CategoryChangeResponse(DifferenceResponse):
+    category_id: UUID
+    name: str
+    kind: CategoryKind
+
+
+class ComparisonResponse(BaseModel):
+    """One month against what is usual."""
+
+    month: SpanResponse
+    currency: Currency | None = Field(
+        description="What every figure is in; null for a User with no Account."
+    )
+    compared_to: ComparedTo = Field(
+        description=(
+            "`typical_month`: the median of the full months, once there are "
+            "three; until then `previous_month`. `nothing` when there is none "
+            "either, or the data does not reach this month."
+        )
+    )
+    compared_with: list[SpanResponse] = Field(
+        description="The months that say what is usual."
+    )
+    through: date | None = Field(
+        description=(
+            "The last day compared, here and as many days into the other "
+            "months. The month's own last day when it is over; null when "
+            "compared to nothing."
+        )
+    )
+    full_months: list[SpanResponse]
+    left_out: list[LeftOutMonthResponse] = Field(
+        description=(
+            "The months that are over and not full, with the reason. The "
+            "current month is in neither list."
+        )
+    )
+    spending: DifferenceResponse | None = Field(
+        description=(
+            "All of the spending. Its usual is the median of the totals, not "
+            "the sum of the Categories'. Null when compared to nothing."
+        )
+    )
+    changes: list[CategoryChangeResponse] = Field(
+        description=(
+            "The Categories, of every Kind, that differ from usual: the "
+            "largest difference first."
+        )
+    )
+
+    @classmethod
+    def of(cls, answer, /) -> ComparisonResponse:
+        """Build from the service's `MonthComparison`."""
+        comparison = answer.comparison
+        return cls(
+            month=SpanResponse.of(comparison.month),
+            currency=answer.currency,
+            compared_to=comparison.compared_to,
+            compared_with=[
+                SpanResponse.of(each) for each in comparison.compared_with
+            ],
+            through=comparison.through,
+            full_months=[
+                SpanResponse.of(each) for each in comparison.full_months
+            ],
+            left_out=[
+                LeftOutMonthResponse(
+                    first=each.month.first,
+                    last=each.month.last,
+                    reason=each.reason,
+                    accounts=[
+                        NamedAccountResponse.of(account)
+                        for account in each.accounts
+                    ],
+                )
+                for each in comparison.left_out
+            ],
+            spending=(
+                DifferenceResponse(
+                    **DifferenceResponse.values(comparison.spending)
+                )
+                if comparison.spending
+                else None
+            ),
+            changes=[
+                CategoryChangeResponse(
+                    **DifferenceResponse.values(each.difference),
+                    category_id=each.category.id,
+                    name=each.category.name,
+                    kind=each.category.kind,
+                )
+                for each in comparison.changes
+            ],
         )

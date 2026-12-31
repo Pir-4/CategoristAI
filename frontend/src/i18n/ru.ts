@@ -7,7 +7,8 @@ import type { Messages } from "./en";
 // Category — категория, Category Group — группа, Note — заметка,
 // Spread Payment — платёж за несколько месяцев,
 // Category Kind (spending, income, savings) — расходы, доходы, сбережения,
-// Net Income — чистый доход, Savings Rate — норма сбережений.
+// Net Income — чистый доход, Savings Rate — норма сбережений,
+// Typical Month — обычный месяц.
 // A bank's own names (“Current”, “GBP Savings”) stay as the bank writes them:
 // they are matched by letter.
 export const ru: Messages = {
@@ -566,6 +567,36 @@ export const ru: Messages = {
     switchesFailed: "Не удалось загрузить категории и счета",
     partial: "Часть категорий или счетов скрыта",
     showEverything: "Показать всё",
+    dataThrough: (day) => `Данные есть по ${day} включительно.`,
+    behind: (accounts) => `Более поздней выписки пока нет: ${accounts}.`,
+    dataUnknown: (accounts) =>
+      `Пока неизвестно, по какой день есть данные. Банк ещё ничего не провёл: ${accounts}.`,
+  },
+
+  comparison: {
+    title: "Что отличается от обычного",
+    loadFailed: "Не удалось сравнить этот месяц с другими",
+    typical: (month, count) =>
+      `Сравниваются ${month} и обычный месяц — середина (медиана) полных месяцев, пока их ${count}. У итога своя середина, поэтому категории в сумме её не дают.`,
+    previous: (month, other, count) =>
+      `Сравниваются ${month} и ${other} — обычный месяц появится, когда будет три полных месяца; пока их ${count}.`,
+    nothing: (month) =>
+      `Пока ${month} сравнить не с чем. Нужен целый месяц до него и выписки, которые до него доходят.`,
+    sameDays: (days) => `Учтены только ${days} и столько же дней любого другого месяца.`,
+    asUsual: "Ни одна категория не отличается.",
+    thisMonth: "Этот месяц",
+    against: { typical_month: "Обычно", previous_month: "Предыдущий месяц" },
+    difference: "Разница",
+    beside: {
+      typical_month: (amount) => `обычно ${amount}`,
+      previous_month: (amount) => `в предыдущем ${amount}`,
+    },
+    leftOut: "Неполные месяцы, которые не вошли в обычный:",
+    reasons: {
+      filed_from_later: (accounts) => `операции распределяются с более позднего дня: ${accounts}`,
+      data_ends_earlier: (accounts) => `выписки не доходят до конца месяца: ${accounts}`,
+      not_filed: (accounts) => `есть операции без категории: ${accounts}`,
+    },
   },
 
   transactionTypes: {

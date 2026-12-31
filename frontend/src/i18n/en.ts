@@ -593,6 +593,42 @@ export const en = {
     switchesFailed: "Could not load your categories and accounts",
     partial: "Some categories or accounts are hidden",
     showEverything: "Show everything",
+    /** How far the statements go, and the accounts that hold the rest back. */
+    dataThrough: (day: string) => `Data through ${day}.`,
+    behind: (accounts: string) => `No later statement yet: ${accounts}.`,
+    dataUnknown: (accounts: string) =>
+      `It is not known yet how far the data goes. Nothing booked by the bank: ${accounts}.`,
+  },
+
+  /** A month beside a Typical Month. Its months are written as the language writes them. */
+  comparison: {
+    title: "What differs from usual",
+    loadFailed: "Could not compare this month with the others",
+    typical: (month: string, count: string) =>
+      `${month} is compared with a typical month: the middle value of the full months, ${count} so far. The total has a middle value of its own, so the categories do not add up to it.`,
+    previous: (month: string, other: string, count: string) =>
+      `${month} is compared with ${other}. There is no typical month until three months are full; full so far: ${count}.`,
+    nothing: (month: string) =>
+      `There is nothing to compare ${month} with yet. It takes a whole month before it, and statements that reach it.`,
+    /** For a month the data does not cover to its end. */
+    sameDays: (days: string) => `Only ${days} is counted, and as many days of any other month.`,
+    asUsual: "No category differs.",
+    thisMonth: "This month",
+    /** The column of what the month is compared to. */
+    against: { typical_month: "Usual", previous_month: "Previous month" },
+    difference: "Difference",
+    /** The same on a phone, after the month's own figure. */
+    beside: {
+      typical_month: (amount: string) => `usually ${amount}`,
+      previous_month: (amount: string) => `previously ${amount}`,
+    },
+    leftOut: "Months that are not full, and are left out of the typical month:",
+    reasons: {
+      filed_from_later: (accounts: string) => `filed only from a later day: ${accounts}`,
+      data_ends_earlier: (accounts: string) =>
+        `statements do not reach the end of the month: ${accounts}`,
+      not_filed: (accounts: string) => `some transactions have no category: ${accounts}`,
+    } satisfies Record<Schemas["LeftOutReason"], (accounts: string) => string>,
   },
 
   transactionTypes: {

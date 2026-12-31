@@ -54,7 +54,7 @@ def year_of(day: date) -> Period:
     return Period(
         scale=Scale.YEAR,
         columns=tuple(
-            _month(date(day.year, month, 1)) for month in range(1, 13)
+            month_span(date(day.year, month, 1)) for month in range(1, 13)
         ),
     )
 
@@ -62,7 +62,7 @@ def year_of(day: date) -> Period:
 def month_of(day: date) -> Period:
     """The calendar month this day is in, by weeks. Those at its edges are cut
     there, so that the weeks add up to the month."""
-    month = _month(day)
+    month = month_span(day)
     weeks = []
     first = month.first
     while first <= month.last:
@@ -83,7 +83,8 @@ def week_of(day: date) -> Period:
     )
 
 
-def _month(day: date) -> Span:
+def month_span(day: date) -> Span:
+    """The whole calendar month this day is in."""
     return Span(
         first=day.replace(day=1),
         last=day.replace(day=monthrange(day.year, day.month)[1]),

@@ -11,7 +11,9 @@ import {
 import { Link } from "react-router";
 import { useMessages } from "../../i18n";
 import { LoadFailed } from "../LoadFailed";
+import { DataThrough } from "./DataThrough";
 import { LeftToFile } from "./LeftToFile";
+import { MonthComparison } from "./MonthComparison";
 import { PeriodBar } from "./PeriodBar";
 import { useStatistics } from "./queries";
 import { StatisticsSummary } from "./StatisticsSummary";
@@ -81,10 +83,12 @@ export function StatisticsPage() {
       {data?.anything_filed && (
         <Stack aria-busy={statistics.isPlaceholderData}>
           <PeriodBar period={data.period} />
+          <DataThrough through={data.data_through} />
           <StatisticsSummary statistics={data} />
           <StatisticsTable statistics={data} />
         </Stack>
       )}
+      {data?.anything_filed && view.scale === "month" && <MonthComparison view={view} />}
       {data?.currency && (
         <LeftToFile
           currency={data.currency}

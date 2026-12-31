@@ -62,10 +62,13 @@ export function createFormat(language: Language) {
     timeZone: "UTC",
   });
 
+  const lists = new Intl.ListFormat(locale, { type: "unit" });
   const counts = new Intl.NumberFormat(locale);
   const shares = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
   return {
+    /** “Everyday, Joint”. */
+    list: (names: string[]) => lists.format(names),
     count: (value: number) => counts.format(value),
     money: (amount: string, currency: string) => money(amount, currency),
     /** Without the currency, for a table that says it once. */
