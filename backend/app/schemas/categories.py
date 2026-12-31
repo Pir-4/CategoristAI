@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.core import CategoryKind
 from app.schemas.partial_update import PartialUpdate
 from app.schemas.text import Storable
 
@@ -29,6 +30,11 @@ CategoryDescription = Annotated[
         ),
     ),
 ]
+KIND_MEANING = (
+    "What the money in the Category is: spending, income, or savings (put "
+    "aside where none of your Accounts holds it, and taken back from there). "
+    "Statistics count it by this, not by what the bank calls a Transaction."
+)
 
 
 class CategoryCreate(BaseModel):
@@ -37,6 +43,9 @@ class CategoryCreate(BaseModel):
     name: CategoryName
     description: CategoryDescription | None = None
     group_id: UUID | None = None
+    kind: CategoryKind = Field(
+        default=CategoryKind.SPENDING, description=KIND_MEANING
+    )
 
 
 class CategoryUpdate(PartialUpdate):
@@ -44,9 +53,9 @@ class CategoryUpdate(PartialUpdate):
 
     `null` means different things per field, by what the column can hold:
     `description` and `group_id` are optional, so an explicit `null` clears
-    them; `name` and `is_active` always hold a value, so `null` there changes
-    nothing, as on the other update endpoints. `is_active: false` archives
-    the Category, `true` brings it back.
+    them; `name`, `kind` and `is_active` always hold a value, so `null` there
+    changes nothing, as on the other update endpoints. `is_active: false`
+    archives the Category, `true` brings it back.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -58,6 +67,13 @@ class CategoryUpdate(PartialUpdate):
         description=(
             "The group to put the Category into; null takes it out of the "
             "one it is in."
+        ),
+    )
+    kind: CategoryKind | None = Field(
+        default=None,
+        description=(
+            f"{KIND_MEANING} Changing it moves no Transaction, on an archived "
+            "Category neither."
         ),
     )
     is_active: bool | None = Field(
@@ -79,5 +95,6 @@ class CategoryResponse(BaseModel):
     name: str
     description: str | None
     group_id: UUID | None
+    kind: CategoryKind
     is_active: bool
     created_at: datetime

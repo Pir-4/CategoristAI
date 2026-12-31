@@ -244,7 +244,7 @@ export const en = {
     bringBackFailed: "Could not bring the category back",
     none: "No categories yet",
     noneHint:
-      "A category says what money went on: groceries, rent, travel. You file transactions under your own categories to see where the money goes. Create the first one.",
+      "A category says what money was for: groceries, rent, your salary. You file transactions under your own categories to see where the money goes. Create the first one.",
     allArchived: "All your categories are archived",
     allArchivedHint: "Turn on “Show archived” to see them or bring one back.",
     name: "Name",
@@ -252,6 +252,8 @@ export const en = {
     actions: "Actions",
     actionsFor: (name: string) => `Actions for ${name}`,
     archived: "Archived",
+    /** The Category Kinds, in the form and beside a category that is not spending. */
+    kinds: { spending: "Spending", income: "Income", savings: "Savings" },
     editAction: "Edit",
     moveAction: "Move to a group",
     moveFailed: "Could not move the category",
@@ -273,6 +275,11 @@ export const en = {
     save: "Save",
     nameHint: "Your own word for it. Renaming keeps everything filed there.",
     nameMissing: "Enter a name",
+    kind: "What its money is",
+    kindHint:
+      "Statistics count it by this, whatever the bank calls a payment. You can change it at any time.",
+    savingsHint:
+      "Put aside somewhere that is not one of your accounts here, such as with a broker. What you take back belongs here too.",
     descriptionHint: "What belongs here, to tell two close categories apart. Optional.",
     group: "Group",
     groupHint: "The heading it is listed under. Optional.",
@@ -449,7 +456,12 @@ export const en = {
   categoryPicker: {
     choose: "Choose a category",
     clear: "No category",
-    create: (name: string) => `Create “${name}”`,
+    /** Spending is the usual case, so it is not said. */
+    create: {
+      spending: (name: string) => `Create “${name}”`,
+      income: (name: string) => `Create “${name}” as income`,
+      savings: (name: string) => `Create “${name}” as savings`,
+    },
     none: "No categories yet. Type a name to create the first one.",
     archivedHint: "Bring it back on the Categories page, or use another name.",
   },

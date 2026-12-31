@@ -188,9 +188,52 @@ it("creates a missing Category from the picker and files the Transaction there",
       { path: { transaction_id: "t1" }, body: { category_id: "c3" } },
     ]),
   );
-  expect(backend.sent("POST /categories").map((each) => each.body)).toEqual([{ name: "Lunch" }]);
+  expect(backend.sent("POST /categories").map((each) => each.body)).toEqual([
+    { name: "Lunch", kind: "spending" },
+  ]);
   expect(picker.value).toBe("Lunch");
   expect(document.activeElement).toBe(await pickerOf("Example Cafe"));
+});
+
+it("creates a Category of another Kind from the picker, in the same row", async () => {
+  // Given a salary to file, and no Category for it.
+  let categories = [GROCERIES];
+  const salary = { ...TRANSACTION, merchant: "Example Employer", amount: "1000.00" };
+  const { user, backend } = await openAccount(() => [salary], {
+    "GET /categories": () => categories,
+    "POST /categories": ({ body }) => {
+      const created = { ...GROCERIES, id: "c3", ...body } as typeof GROCERIES;
+      categories = [...categories, created];
+      return created;
+    },
+    "PATCH /transactions/{transaction_id}": ({ body }) => ({
+      ...salary,
+      category_id: body.category_id ?? null,
+    }),
+  });
+  const picker = await pickerOf("Example Employer");
+  await waitFor(() => expect(picker.disabled).toBe(false));
+
+  // When the User types its name and takes the second offer.
+  await user.click(picker);
+  await user.keyboard("Salary");
+  expect((await screen.findAllByRole("option")).map((each) => each.textContent)).toEqual([
+    "Create “Salary”",
+    "Create “Salary” as income",
+    "Create “Salary” as savings",
+  ]);
+  await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+
+  // Then it is made as income, and the salary is filed there.
+  await waitFor(() =>
+    expect(backend.sent("PATCH /transactions/{transaction_id}")).toMatchObject([
+      { body: { category_id: "c3" } },
+    ]),
+  );
+  expect(backend.sent("POST /categories").map((each) => each.body)).toEqual([
+    { name: "Salary", kind: "income" },
+  ]);
+  expect(picker.value).toBe("Salary");
 });
 
 it("shows an archived Category in its row and does not offer it", async () => {

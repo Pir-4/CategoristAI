@@ -1,6 +1,6 @@
 """The /categories endpoints end to end: name uniqueness across archived
-Categories, owner isolation, and the archive lifecycle. The name cases live
-in `tests/test_data/category_cases.py`.
+Categories, owner isolation, the archive lifecycle and the Category Kind. The
+name cases live in `tests/test_data/category_cases.py`.
 
 Every failure is pinned by its `code`, not by its status alone. The second
 user is registered through the real endpoint and creates their own Category,
@@ -10,7 +10,7 @@ so "another user's Category" is genuinely another user's.
 import pytest
 from httpx import AsyncClient
 
-from app.core import ErrorCode
+from app.core import CategoryKind, ErrorCode
 from tests.helpers import RegisteredUser, auto_test_name, error_envelope
 from tests.test_data.category_cases import NAME_CASES, NameCase, spelled
 
@@ -159,3 +159,58 @@ async def test_archiving_hides_a_category_from_the_picker_until_unarchived(
     assert restored.json()["name"] == category["name"]
     assert restored.json()["description"] is None
     assert category["id"] in await listed_ids()
+
+
+async def test_a_category_is_spending_unless_it_is_said_otherwise(
+    auth_client: AsyncClient,
+):
+    """Statistics count a Category by its Kind, so there is always one: the
+    common case asks for no thought, and a Kind that was chosen is stored.
+    """
+    # When one Category is created without a Kind and one with.
+    unsaid = await create_category(auth_client)
+    savings = await create_category(auth_client, kind="savings")
+
+    # Then the list has the first as spending and the second as chosen.
+    listed = await auth_client.get("/categories")
+    assert listed.status_code == 200, listed.text
+    kinds = {row["id"]: row["kind"] for row in listed.json()}
+    assert kinds == {
+        unsaid["id"]: CategoryKind.SPENDING,
+        savings["id"]: CategoryKind.SAVINGS,
+    }
+
+
+async def test_changing_the_kind_of_an_archived_category_refiles_nothing(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """A wrong first choice costs nothing, however late it is noticed: the
+    Kind changes on an archived Category too, which stays archived, and what
+    is filed under it is untouched.
+    """
+    # Given an archived Category with a Transaction filed under it. The
+    # factory names no Kind, so this one has the database's default, as every
+    # Category from before there were Kinds.
+    user: RegisteredUser = await register_user()
+    client.headers.update(user.headers)
+    category = await category_factory(user.user_id)
+    transaction = await transaction_factory(user.user_id)
+    category_url = f"/categories/{category.id}"
+    transaction_url = f"/transactions/{transaction.id}"
+    filed = await client.patch(
+        transaction_url, json={"category_id": str(category.id)}
+    )
+    assert filed.status_code == 200, filed.text
+    archived = await client.patch(category_url, json={"is_active": False})
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["kind"] == CategoryKind.SPENDING
+
+    # When its Kind is changed.
+    changed = await client.patch(category_url, json={"kind": "income"})
+
+    # Then nothing else about it is, and the Transaction is as it was.
+    assert changed.status_code == 200, changed.text
+    assert changed.json() == {**archived.json(), "kind": CategoryKind.INCOME}
+    listed = await client.get("/transactions")
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == [filed.json()]

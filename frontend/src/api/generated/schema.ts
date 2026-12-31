@@ -1220,6 +1220,11 @@ export interface components {
             description?: string | null;
             /** Group Id */
             group_id?: string | null;
+            /**
+             * @description What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction.
+             * @default spending
+             */
+            kind: components["schemas"]["CategoryKind"];
             /** Category name */
             name: string;
         };
@@ -1247,6 +1252,15 @@ export interface components {
             /** Category group name */
             name: string;
         };
+        /**
+         * CategoryKind
+         * @description What the money in a Category is to its owner (GLOSSARY: Category Kind).
+         *
+         *     This, and not the bank's `TransactionType`, decides whether money counts
+         *     as income (ADR-0008).
+         * @enum {string}
+         */
+        CategoryKind: "spending" | "income" | "savings";
         /** CategoryPlace */
         CategoryPlace: {
             /**
@@ -1278,6 +1292,7 @@ export interface components {
             id: string;
             /** Is Active */
             is_active: boolean;
+            kind: components["schemas"]["CategoryKind"];
             /** Name */
             name: string;
         };
@@ -1287,9 +1302,9 @@ export interface components {
          *
          *     `null` means different things per field, by what the column can hold:
          *     `description` and `group_id` are optional, so an explicit `null` clears
-         *     them; `name` and `is_active` always hold a value, so `null` there changes
-         *     nothing, as on the other update endpoints. `is_active: false` archives
-         *     the Category, `true` brings it back.
+         *     them; `name`, `kind` and `is_active` always hold a value, so `null` there
+         *     changes nothing, as on the other update endpoints. `is_active: false`
+         *     archives the Category, `true` brings it back.
          */
         CategoryUpdate: {
             /** Description */
@@ -1304,6 +1319,8 @@ export interface components {
              * @description false archives the Category: it is no longer offered for picking, and everything already filed under it stays there. true unarchives it.
              */
             is_active?: boolean | null;
+            /** @description What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction. Changing it moves no Transaction, on an archived Category neither. */
+            kind?: components["schemas"]["CategoryKind"] | null;
             /** Name */
             name?: string | null;
         };

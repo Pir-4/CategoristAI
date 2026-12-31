@@ -254,6 +254,11 @@ function CategoryRow({
           <Text inherit fw={500}>
             {category.name}
           </Text>
+          {category.kind !== "spending" && (
+            <Badge variant="light" size="sm" miw="max-content">
+              {text.kinds[category.kind]}
+            </Badge>
+          )}
           {!category.is_active && (
             <Badge color="gray" variant="light" size="sm" miw="max-content">
               {text.archived}
