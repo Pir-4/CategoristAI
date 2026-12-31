@@ -2,11 +2,17 @@ import { Combobox, Loader, ScrollArea, TextInput, useCombobox } from "@mantine/c
 import { type Ref, useEffect, useState } from "react";
 import { ApiError, fieldErrors } from "../../api";
 import { ErrorText, useMessages } from "../../i18n";
-import { underGroups, useCategories, useCategoryGroups, useCreateCategory } from "./queries";
+import {
+  type Category,
+  KINDS,
+  underGroups,
+  useCategories,
+  useCategoryGroups,
+  useCreateCategory,
+} from "./queries";
 
-// What the list offers besides Categories; their own ids are UUIDs.
+// What the list offers besides Categories, whose own ids are UUIDs.
 const CLEAR = "clear";
-const CREATE = "create";
 
 interface CategoryPickerProps {
   /** What is chosen now, by id. An archived Category shows its name too. */
@@ -27,8 +33,9 @@ interface CategoryPickerProps {
 
 /**
  * Chooses one of the User's Categories by searching for its name, or makes the
- * one that is missing. Not Mantine's Select: that marks its first option on
- * every search, so Enter after a misspelt name would make a new Category.
+ * one that is missing: offered once for each Kind, as spending first. Not
+ * Mantine's Select: that marks its first option on every search, so Enter after
+ * a misspelt name would make a new Category.
  */
 export function CategoryPicker({
   value,
@@ -67,7 +74,7 @@ export function CategoryPicker({
   const hasGroups = groups.data !== undefined && groups.data.length > 0;
   const missing = typed !== "" && !active.some((each) => sameCase(each.name) === sameCase(typed));
 
-  // Enter takes the first Category found, and never the offer to make one:
+  // Enter takes the first Category found, and never an offer to make one:
   // that takes an arrow or a click.
   const marksFirst = typed !== "" && found.length > 0;
   const { selectFirstOption, resetSelectedOption } = store;
@@ -81,10 +88,11 @@ export function CategoryPicker({
 
   function choose(option: string) {
     store.closeDropdown();
-    if (option === CREATE) {
+    const kind = KINDS.find((each) => option === createOption(each));
+    if (kind) {
       // The promise and not `onSuccess`: that is not called once the picker is
       // gone, as on a page of the list the User has left meanwhile.
-      create.mutateAsync({ name: typed }).then(
+      create.mutateAsync({ name: typed, kind }).then(
         (created) => onChange(created.id),
         () => {}, // Shown from `create.error`.
       );
@@ -156,7 +164,12 @@ export function CategoryPicker({
                     options
                   );
                 })}
-                {missing && <Combobox.Option value={CREATE}>{text.create(typed)}</Combobox.Option>}
+                {missing &&
+                  KINDS.map((kind) => (
+                    <Combobox.Option key={kind} value={createOption(kind)}>
+                      {text.create[kind](typed)}
+                    </Combobox.Option>
+                  ))}
                 {active.length === 0 && !missing && <Combobox.Empty>{text.none}</Combobox.Empty>}
               </>
             )}
@@ -165,6 +178,11 @@ export function CategoryPicker({
       </Combobox.Dropdown>
     </Combobox>
   );
+}
+
+/** The offer to make a Category of this Kind. */
+function createOption(kind: Category["kind"]) {
+  return `create-${kind}`;
 }
 
 /** Names are one name whatever their case, as the backend compares them. */

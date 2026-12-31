@@ -3,6 +3,9 @@ import { api, type Schemas, unwrap } from "../../api";
 
 export type Category = Schemas["CategoryResponse"];
 
+/** What the money in a Category is (GLOSSARY: Category Kind), the usual one first. */
+export const KINDS = ["spending", "income", "savings"] as const satisfies Category["kind"][];
+
 export type CategoryGroup = Schemas["CategoryGroupResponse"];
 
 const CATEGORIES = ["categories"];
@@ -77,7 +80,7 @@ export function useCreateCategory() {
 
 /**
  * Renames, describes, archives (`is_active: false`) or brings back a Category,
- * or puts it into a group and out of it (`group_id: null`).
+ * changes its Kind, or puts it into a group and out of it (`group_id: null`).
  */
 export function useUpdateCategory() {
   return useCategoryWrite(({ id, ...body }: Schemas["CategoryUpdate"] & { id: string }) =>

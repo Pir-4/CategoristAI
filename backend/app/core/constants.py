@@ -216,6 +216,20 @@ rule lives: assigning a Category checks `in`, and the uncategorised filter
 and the Reimbursement rules read the same set (`.in_()` in SQL)."""
 
 
+class CategoryKind(StrEnum):
+    """What the money in a Category is to its owner (GLOSSARY: Category Kind).
+
+    This, and not the bank's `TransactionType`, decides whether money counts
+    as income (ADR-0008).
+    """
+
+    SPENDING = auto()
+    INCOME = auto()
+    SAVINGS = auto()
+    """Put aside where no tracked Account holds it, such as at a broker, and
+    taken back from there: one Category, both directions."""
+
+
 class BatchStatus(StrEnum):
     """An Upload Batch is a Draft until it is confirmed."""
 

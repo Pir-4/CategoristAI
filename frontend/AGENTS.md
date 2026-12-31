@@ -132,9 +132,9 @@ there.
 `useCategories` (`src/pages/categories/queries.ts`) reads the archived Categories
 too: a row filed under one still shows its name. What offers Categories to choose
 from leaves out those that are not `is_active`. `CategoryPicker` beside it does that,
-wherever a Category is chosen: it searches, clears and creates, and holds no choice of
-its own. Wherever Categories are listed, `underGroups` puts them under their Category
-Groups: one order everywhere, those in no group last.
+wherever a Category is chosen: it searches, clears and creates one of any Kind, and holds
+no choice of its own. Wherever Categories are listed, `underGroups` puts them under their
+Category Groups: one order everywhere, those in no group last.
 
 The order of the Accounts, the Category Groups and the Categories in one is the User's, and
 the backend's to keep: a page lists what it was given and sorts nothing itself.

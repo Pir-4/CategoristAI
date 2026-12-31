@@ -875,6 +875,11 @@
             ],
             "title": "Group Id"
           },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind",
+            "default": "spending",
+            "description": "What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction."
+          },
           "name": {
             "maxLength": 30,
             "minLength": 1,
@@ -939,6 +944,16 @@
         ],
         "title": "CategoryGroupUpdate",
         "type": "object"
+      },
+      "CategoryKind": {
+        "description": "What the money in a Category is to its owner (GLOSSARY: Category Kind).\n\nThis, and not the bank's `TransactionType`, decides whether money counts\nas income (ADR-0008).",
+        "enum": [
+          "spending",
+          "income",
+          "savings"
+        ],
+        "title": "CategoryKind",
+        "type": "string"
       },
       "CategoryPlace": {
         "additionalProperties": false,
@@ -1016,6 +1031,9 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1026,6 +1044,7 @@
           "name",
           "description",
           "group_id",
+          "kind",
           "is_active",
           "created_at"
         ],
@@ -1034,7 +1053,7 @@
       },
       "CategoryUpdate": {
         "additionalProperties": false,
-        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` and `group_id` are optional, so an explicit `null` clears\nthem; `name` and `is_active` always hold a value, so `null` there changes\nnothing, as on the other update endpoints. `is_active: false` archives\nthe Category, `true` brings it back.",
+        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` and `group_id` are optional, so an explicit `null` clears\nthem; `name`, `kind` and `is_active` always hold a value, so `null` there\nchanges nothing, as on the other update endpoints. `is_active: false`\narchives the Category, `true` brings it back.",
         "properties": {
           "description": {
             "anyOf": [
@@ -1074,6 +1093,17 @@
             ],
             "description": "false archives the Category: it is no longer offered for picking, and everything already filed under it stays there. true unarchives it.",
             "title": "Is Active"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoryKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction. Changing it moves no Transaction, on an archived Category neither."
           },
           "name": {
             "anyOf": [

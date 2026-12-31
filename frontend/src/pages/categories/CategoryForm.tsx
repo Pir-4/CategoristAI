@@ -1,10 +1,26 @@
-import { Alert, Button, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Radio,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+} from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useState } from "react";
 import { ApiError } from "../../api";
 import { ErrorText, Message, useMessages } from "../../i18n";
 import { placeError } from "../formErrors";
-import { type Category, type CategoryGroup, useCreateCategory, useUpdateCategory } from "./queries";
+import {
+  type Category,
+  type CategoryGroup,
+  KINDS,
+  useCreateCategory,
+  useUpdateCategory,
+} from "./queries";
 
 // An option of its own: a cross that empties the field is out of a keyboard's reach.
 const NO_GROUP = "";
@@ -27,7 +43,7 @@ function archivedHolder(error: Error): string | null {
   return typeof id === "string" ? id : null;
 }
 
-/** Adds a Category, or renames and describes one and puts it into a group. */
+/** Adds a Category, or renames and describes one, says its Kind and puts it into a group. */
 export function CategoryForm({
   category,
   categories,
@@ -39,6 +55,7 @@ export function CategoryForm({
   const form = useForm({
     initialValues: {
       name: category?.name ?? "",
+      kind: category?.kind ?? KINDS[0],
       description: category?.description ?? "",
       group_id: category?.group_id ?? NO_GROUP,
     },
@@ -73,6 +90,7 @@ export function CategoryForm({
     forgetRefusal();
     const body = {
       name: values.name,
+      kind: values.kind,
       // Emptied, it is cleared: the backend takes no empty text.
       description: values.description.trim() || null,
       group_id: groupId === NO_GROUP ? null : groupId,
@@ -82,7 +100,7 @@ export function CategoryForm({
     const callbacks = {
       onSuccess: onSaved,
       onError: (error: Error) => {
-        const { byField, alert } = placeError(error, ["name", "description", "group_id"], {
+        const { byField, alert } = placeError(error, ["name", "kind", "description", "group_id"], {
           category_name_already_taken: "name",
           category_name_taken_by_archived: "name",
           category_group_reference_not_found: "group_id",
@@ -97,6 +115,7 @@ export function CategoryForm({
       // be old by now: sent back, it would undo a change made in another tab.
       const changed = {
         ...(form.isDirty("name") && { name: body.name }),
+        ...(form.isDirty("kind") && { kind: body.kind }),
         ...(form.isDirty("description") && { description: body.description }),
         ...(form.isDirty("group_id") && { group_id: body.group_id }),
       };
@@ -142,6 +161,18 @@ export function CategoryForm({
             </Stack>
           </Alert>
         )}
+        <Radio.Group label={text.kind} description={text.kindHint} {...form.getInputProps("kind")}>
+          <Stack gap="xs" mt="xs">
+            {KINDS.map((kind) => (
+              <Radio
+                key={kind}
+                value={kind}
+                label={labels.kinds[kind]}
+                description={kind === "savings" && text.savingsHint}
+              />
+            ))}
+          </Stack>
+        </Radio.Group>
         <Textarea
           label={labels.description}
           description={text.descriptionHint}

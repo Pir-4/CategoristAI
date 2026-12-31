@@ -140,6 +140,7 @@ async def create_category(
         name=data.name,
         has_description=data.description is not None,
         has_group=data.group_id is not None,
+        kind=str(data.kind),
     )
 
     if data.group_id is not None:
@@ -150,6 +151,7 @@ async def create_category(
         name=data.name,
         description=data.description,
         group_id=data.group_id,
+        kind=data.kind,
     )
     session.add(category)
     try:

@@ -41,6 +41,7 @@ export const GROCERIES: Schemas["CategoryResponse"] = {
   name: "Groceries",
   description: null,
   group_id: null,
+  kind: "spending",
   is_active: true,
   created_at: "2026-12-30T10:00:00Z",
 };
