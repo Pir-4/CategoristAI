@@ -6,7 +6,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
-import { changeRows, readAgain, refreshLeftToFile } from "../accounts/queries";
+import { changeRows, refreshLeftToFile } from "../accounts/queries";
+import { readAgain } from "../lists";
+import { changeEntries, type StatisticsEntry } from "../statistics/refresh";
+import { subtract } from "../uploads/money";
 
 export type Reimbursement = Schemas["ReimbursementResponse"];
 export type Purchase = Schemas["PurchaseResponse"];
@@ -30,15 +33,19 @@ export function useReimbursements() {
  * Puts what a write left behind into the lists already read: `transfers` as
  * they stand now, and the Reimbursements changed the same way. A purchase is
  * no Transaction (ADR-0005): it is in no history and no Balance, so only the
- * rows of the transfers change, and what is left to file.
+ * rows of the transfers change, and what is left to file. Only where a figure
+ * of the Statistics is taken apart is a purchase listed: `changeEntry` is for that.
  */
 function show(
   queryClient: QueryClient,
   transfers: Transaction[],
   change: (all: Reimbursement[]) => Reimbursement[],
+  changeEntry: (entry: StatisticsEntry) => StatisticsEntry | null,
 ) {
   // Together, or the panel would for a moment show the one without the other.
   notifyManager.batch(() => {
+    // Before the rows: a transfer taken out no longer says which split it was in.
+    changeEntries(queryClient, changeEntry);
     queryClient.setQueryData<Reimbursement[]>(REIMBURSEMENTS, (all) => all && change(all));
     for (const accountId of new Set(transfers.map((each) => each.account_id))) {
       changeRows(queryClient, accountId, (row) => {
@@ -62,15 +69,49 @@ function ordinary(transfer: Transaction): Transaction {
 
 /** Shows a Reimbursement as a write left it, with the transfers it no longer has. */
 function showSaved(queryClient: QueryClient, saved: Reimbursement, freed: Transaction[] = []) {
-  show(queryClient, [...saved.transfers, ...freed.map(ordinary)], (all) => [
-    saved,
-    ...all.filter((each) => each.id !== saved.id),
-  ]);
+  show(
+    queryClient,
+    [...saved.transfers, ...freed.map(ordinary)],
+    (all) => [saved, ...all.filter((each) => each.id !== saved.id)],
+    (entry) => {
+      if (entry.transaction.reimbursement_id !== saved.id) {
+        return entry;
+      }
+      const [transaction = entry.transaction] = saved.transfers;
+      if (entry.purchase === null) {
+        return { ...entry, transaction, amount: saved.remainder };
+      }
+      const purchase = saved.purchases.find((each) => each.id === entry.purchase?.id);
+      // Below zero where the figure is of what came in.
+      const sign = entry.amount.startsWith("-") ? "-" : "";
+      return purchase
+        ? {
+            ...entry,
+            transaction,
+            purchase,
+            day: purchase.date,
+            amount: `${sign}${purchase.amount}`,
+          }
+        : null;
+    },
+  );
 }
 
 function showDissolved(queryClient: QueryClient, gone: Reimbursement) {
-  show(queryClient, gone.transfers.map(ordinary), (all) =>
-    all.filter((each) => each.id !== gone.id),
+  show(
+    queryClient,
+    gone.transfers.map(ordinary),
+    (all) => all.filter((each) => each.id !== gone.id),
+    (entry) => {
+      if (entry.transaction.reimbursement_id !== gone.id) {
+        return entry;
+      }
+      const { amount, fee } = entry.transaction;
+      // The transfer itself is left to file, all of it, in place of the rest.
+      return entry.purchase === null
+        ? { ...entry, kind: "transaction", amount: subtract(fee, amount) }
+        : null;
+    },
   );
 }
 

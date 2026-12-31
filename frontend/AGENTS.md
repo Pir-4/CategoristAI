@@ -101,18 +101,19 @@ feature's list included: `ACCOUNTS`, `BATCHES` when the type of a saved row can
 move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
 internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
-`Paged` shows a long list a page at a time. Transactions have two tables, over shared cells
-(`transactionCells.tsx`): `HistoryTable`, an Account's by Purchase Day with its time
-(`format.moment`), with the User's Category (`TransactionCategory`) and Note
-(`TransactionNote`), and `StatementTable`, the rows of one file by the day the bank booked
+`Paged` shows a long list a page at a time. Transactions have three tables, over shared cells
+(`transactionCells.tsx`): `Entries`, what a figure of the Statistics is made of (below),
+`HistoryTable`, an Account's by Purchase Day with its time
+(`format.moment`), with the User's Category (`TransactionCategory`), Note
+(`TransactionNote`) and the months it covers (`TransactionSpread`), and `StatementTable`, the rows of one file by the day the bank booked
 them. What a row of the history offers is in `accounts/filing.ts`. Every change of a saved Transaction
 goes through `useUpdateTransaction`: the history is long, so what was sent is taken from
 the answer into the row instead of all of it being read again.
 
 What is left to file is a list of an Account (`useLeftToFile`) and a number beside each
 (`useLeftToFileCounts`); the backend has the one rule for both. Every write that can change
-it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers again and
-never the list: a filed row keeps its place until the list is opened again. So that list is
+it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers again
+and never the list: a filed row keeps its place until the list is opened again. So that list is
 read once each time it is shown, not on coming back to the window, and is not kept after.
 Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
 A confirmed Draft leads there too (`StatementSaved`): it says at once that the statement is
@@ -120,21 +121,61 @@ saved, and asks only with a number read after the confirmation.
 A row that need not be filed, from before the Account's Filing Start or reverted by the
 bank, keeps its picker, which then shows a dash instead of asking to choose.
 
+The Statistics page (`src/pages/statistics/`) shows what the backend computed, dates and
+totals included, and adds nothing up. What the User chose to see is in its address
+(`view.ts`) and is sent with every request of the page: what is switched off (`Hidden`, the
+panel `Switches`) too, which a list the page reads elsewhere has to be narrowed by itself, as
+`LeftToFile` is. Another period is a link made by `periodPath`, from a day the backend named
+and with the other choices kept, so Back returns from it; a choice about the same period
+replaces the address instead, through `choose`, once per click. A period and its columns are
+named by `periodNames.ts`. Payments that cover several months are read "as paid" or, with
+`spread` in the address, by their parts: that choice is there also when the page has nothing to
+show, as there may be something only when it is spread. What a month is compared to (`MonthComparison`) is a query of its own, so
+that its failure leaves the rest of the page. Both are under
+`STATISTICS` (`refresh.ts`), the lists behind the figures are not (below): a write that can change a figure calls `refreshStatistics`,
+which every write reaches through `refreshLeftToFile` except those of Categories and of the
+order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
+a phone, with the names in place (`stickyName` in `src/pages/tables.ts`). A period opens on
+its last column with data, on the edge of a column, as a figure half under the names reads
+as a smaller one; the answer to a switch moves nothing.
+
+Its charts (`charts/`, `@mantine/charts` over recharts) draw the figures the table has;
+`PaceLines` alone has days of its own, so `MonthPace` has them in a table under it too, and says
+in words what it comes to.
+`charts/index.ts` is the one door to the library, which weighs half as much as the whole app:
+`ChartFrame.tsx` alone imports it, lazily, so that no other screen loads it. A new chart is a
+component in `charts/`, exported from both, and shown inside a `ChartFrame`, which stands in
+for it until it is loaded and when it cannot be. The colours are in `colours.ts`: a group has a
+hue, by its place in the User's order, and its Categories are shades of it. It is given all the
+Categories, not only those shown, so that switching one off recolours nothing. recharts reads a
+dot in a series' name as a path, so a series is named by an id and has its name as the `label`.
+`react-is` is in `package.json` only as recharts' peer: it goes with the version of React.
+
+A figure with something behind it is a `FigureButton` and opens `Entries`, the list of what it is
+made of. That list has a key of its own (`STATISTICS_ENTRIES`) and is read once each time it is
+opened, so a row filed there keeps its place while the figures are read again. The parts of a
+payment are one row there: the backend adds them up, and the picker files the payment. `changeRows`
+changes its rows where they stand, and `changeEntries` (`refresh.ts`) does it for a write to a split, whose
+purchases no other list has.
+
 A form that edits sends only what was changed in it: what it was opened with may be old by
 now, and would take back a change made in another tab.
 
 A choice in a row moves the focus to the next row with a picker, and at the end of a page
-to the button of the next one; `Paged` tells its list when a page was turned by keyboard.
+to the button of the next one (`usePickers`, `src/pages/accounts/`); `Paged` tells its list when a page was turned by keyboard.
 On a touch screen the field is left instead: the next one would bring up the keyboard.
+Under a figure of the Statistics that is only so where the money is not filed yet: elsewhere
+one row is corrected and the focus stays. A row there says when its Category is no longer in
+the figure (`hasInside`, `src/pages/statistics/cells.ts`).
 A field that closes when its save is answered takes the focus only if the User is still
 there.
 
 `useCategories` (`src/pages/categories/queries.ts`) reads the archived Categories
 too: a row filed under one still shows its name. What offers Categories to choose
 from leaves out those that are not `is_active`. `CategoryPicker` beside it does that,
-wherever a Category is chosen: it searches, clears and creates, and holds no choice of
-its own. Wherever Categories are listed, `underGroups` puts them under their Category
-Groups: one order everywhere, those in no group last.
+wherever a Category is chosen: it searches, clears and creates one of any Kind, and holds
+no choice of its own. Wherever Categories are listed, `underGroups` puts them under their
+Category Groups: one order everywhere, those in no group last.
 
 The order of the Accounts, the Category Groups and the Categories in one is the User's, and
 the backend's to keep: a page lists what it was given and sorts nothing itself.
@@ -143,10 +184,11 @@ menu. Whatever dragging does, a menu does too (`MoveItems`, `MoveCategory`), for
 and a phone. Tests drag with `pickUp` (`src/testing/dragging.ts`).
 
 A Drawer or a Modal about one row of a list is kept by `usePanel`; `ConfirmAction` is the
-body of one that asks before it does something.
+body of one that asks before it does something. One that opens over another shares a
+`Drawer.Stack` with it, and both return the focus by hand (`Entries`, `SplitDrawer`).
 
 A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
-`SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
+`SplitPanel` it opens in a `SplitDrawer`; `src/pages/reimbursements/`). On the screen it is a "split", in code a
 Reimbursement. It is created by its first purchase and goes with its last one, which the
 answer to deleting it tells and not the page: an empty one would keep the transfer from being
 filed. Other transfers join it from any Account

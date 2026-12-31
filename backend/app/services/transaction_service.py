@@ -1,5 +1,6 @@
 import time
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import UUID
 
 import structlog
@@ -14,12 +15,13 @@ from app.core import (
 from app.core.exceptions import (
     AppError,
     DuplicateTransactionError,
+    SpreadWithoutCategoryError,
     TransactionCategoryNotFoundError,
     TransactionInReimbursementError,
     TransactionPersistError,
     TransactionTypeNotCategorisableError,
 )
-from app.models import Transaction, UploadBatch, User
+from app.models import Spread, Transaction, UploadBatch, User
 from app.schemas import TransactionUpdate
 from app.schemas.upload import UploadIssue
 from app.services import reimbursement_service
@@ -133,6 +135,24 @@ async def _check_assignable(
     await usable_category(session, user, category_id)
 
 
+def _spread_after(
+    transaction: Transaction, changes: dict[str, Any]
+) -> Spread | None:
+    """The months the Transaction covers once `changes` are applied: those it
+    has, unless others were sent, and none without a Category."""
+    if changes.get("category_id", transaction.category_id) is None:
+        if changes.get("spread") is not None:
+            raise SpreadWithoutCategoryError(transaction_id=str(transaction.id))
+        return None
+    if "spread" not in changes:
+        return transaction.spread
+    sent = changes["spread"]
+    if sent is None:
+        return None
+    paid_in = transaction.start_date.date().replace(day=1)
+    return Spread(sent["months"], sent.get("first_month") or paid_in)
+
+
 async def update_transaction(
     session: AsyncSession,
     user: User,
@@ -144,6 +164,7 @@ async def update_transaction(
 
     Sending `category_id` files the Transaction (or clears it, as null) and
     moves its Status with it: the Status is never written by the client.
+    The months it covers (GLOSSARY: Spread Payment) go with the Category.
     A transfer in a Reimbursement takes its Status from the group, and an
     edit to it runs the settlement check first (ADR-0005).
     """
@@ -177,6 +198,8 @@ async def update_transaction(
     if category_id is not None and category_id != transaction.category_id:
         await _check_assignable(session, user, transaction, category_id)
 
+    spread = _spread_after(transaction, changes)
+
     if transaction.reimbursement_id is not None:
         # Before anything is written: refused if the new amount is not
         # outgoing, or would leave the purchases above the transfers;
@@ -192,7 +215,7 @@ async def update_transaction(
             changes.get("amount", transaction.amount),
         )
 
-    for key, value in changes.items():
+    for key, value in {**changes, "spread": spread}.items():
         setattr(transaction, key, value)
     if "category_id" in changes and transaction.reimbursement_id is None:
         # Derived from what was sent, not only from what changed, so a row

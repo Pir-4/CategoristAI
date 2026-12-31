@@ -233,6 +233,8 @@ def _hand_over(payment: Transaction, same: Transaction) -> None:
         same.status = status_of(
             has_category=same.category_id is not None, settled=False
         )
+    if same.category_id is not None and same.spread is None:
+        same.spread = payment.spread
     if same.note is None:
         same.note = payment.note
 

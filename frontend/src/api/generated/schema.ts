@@ -587,6 +587,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Statistics
+         * @description What was earned, spent and put aside in a year, a month or a week, by
+         *     Category and by the months, weeks or days in it, and what is left of it,
+         *     in one currency.
+         */
+        get: operations["get_statistics_api_v1_statistics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/statistics/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Comparison
+         * @description What differs in a month from a Typical Month, by Category, and which
+         *     months the Typical Month is made of.
+         */
+        get: operations["get_comparison_api_v1_statistics_comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/statistics/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Statistics Entries
+         * @description What one figure of the page is made of, the newest first. It adds up to
+         *     the figure, asked for with the same currency and the same things hidden.
+         *     Nothing for a row that is not on the page.
+         */
+        get: operations["get_statistics_entries_api_v1_statistics_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -1193,6 +1258,8 @@ export interface components {
              * @description Position in the batch's file, counting data rows from 1. Absent for a row imported before positions were kept.
              */
             row_number: number | null;
+            /** @description The months this payment covers, if you said it covers several. Only one with a Category does. */
+            spread: components["schemas"]["SpreadResponse"] | null;
             /**
              * Start Date
              * Format: date-time
@@ -1212,12 +1279,37 @@ export interface components {
             /** Upload File */
             upload_file: string;
         };
+        /** CategoryChangeResponse */
+        CategoryChangeResponse: {
+            /** Amount */
+            amount: string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Difference
+             * @description `amount` less `usual`.
+             */
+            difference: string;
+            kind: components["schemas"]["CategoryKind"];
+            /** Name */
+            name: string;
+            /** Usual */
+            usual: string;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Description */
             description?: string | null;
             /** Group Id */
             group_id?: string | null;
+            /**
+             * @description What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction.
+             * @default spending
+             */
+            kind: components["schemas"]["CategoryKind"];
             /** Category name */
             name: string;
         };
@@ -1244,6 +1336,35 @@ export interface components {
         CategoryGroupUpdate: {
             /** Category group name */
             name: string;
+        };
+        /**
+         * CategoryKind
+         * @description What the money in a Category is to its owner (GLOSSARY: Category Kind).
+         *
+         *     This, and not the bank's `TransactionType`, decides whether money counts
+         *     as income (ADR-0008).
+         * @enum {string}
+         */
+        CategoryKind: "spending" | "income" | "savings";
+        /** CategoryLineResponse */
+        CategoryLineResponse: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
+             */
+            figures: (string | null)[];
+            /** Name */
+            name: string;
+            /**
+             * Total
+             * @description Of the whole period; null when every figure is.
+             */
+            total: string | null;
         };
         /** CategoryPlace */
         CategoryPlace: {
@@ -1276,6 +1397,7 @@ export interface components {
             id: string;
             /** Is Active */
             is_active: boolean;
+            kind: components["schemas"]["CategoryKind"];
             /** Name */
             name: string;
         };
@@ -1285,9 +1407,9 @@ export interface components {
          *
          *     `null` means different things per field, by what the column can hold:
          *     `description` and `group_id` are optional, so an explicit `null` clears
-         *     them; `name` and `is_active` always hold a value, so `null` there changes
-         *     nothing, as on the other update endpoints. `is_active: false` archives
-         *     the Category, `true` brings it back.
+         *     them; `name`, `kind` and `is_active` always hold a value, so `null` there
+         *     changes nothing, as on the other update endpoints. `is_active: false`
+         *     archives the Category, `true` brings it back.
          */
         CategoryUpdate: {
             /** Description */
@@ -1302,8 +1424,86 @@ export interface components {
              * @description false archives the Category: it is no longer offered for picking, and everything already filed under it stays there. true unarchives it.
              */
             is_active?: boolean | null;
+            /** @description What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction. Changing it moves no Transaction, on an archived Category neither. */
+            kind?: components["schemas"]["CategoryKind"] | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * ColumnResponse
+         * @description A month of the year, a week of the month or a day of the week. Its
+         *     first day as `day` opens it at the next scale.
+         */
+        ColumnResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Has Data
+             * @description Whether there is anything to say about these days. False before the Filing Start, for days to come, and past "data through" unless there is money all the same: empty, which is not zero.
+             */
+            has_data: boolean;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+        };
+        /**
+         * ComparedTo
+         * @description What a month is compared to on the Statistics page.
+         * @enum {string}
+         */
+        ComparedTo: "typical_month" | "previous_month" | "nothing";
+        /**
+         * ComparisonResponse
+         * @description One month against what is usual.
+         */
+        ComparisonResponse: {
+            /**
+             * Changes
+             * @description The Categories, of every Kind, that differ from usual: the largest difference first.
+             */
+            changes: components["schemas"]["CategoryChangeResponse"][];
+            /** @description `typical_month`: the median of the other full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month. */
+            compared_to: components["schemas"]["ComparedTo"];
+            /**
+             * Compared With
+             * @description The months that say what is usual.
+             */
+            compared_with: components["schemas"]["SpanResponse"][];
+            /** @description What every figure is in; null for a User with no Account. */
+            currency: components["schemas"]["Currency"] | null;
+            /**
+             * Full Months
+             * @description Those there are to compare it with: never this month.
+             */
+            full_months: components["schemas"]["SpanResponse"][];
+            /**
+             * Left Out
+             * @description The months that are over and not full, with the reason. The current month is in neither list.
+             */
+            left_out: components["schemas"]["LeftOutMonthResponse"][];
+            month: components["schemas"]["SpanResponse"];
+            /**
+             * Pace
+             * @description How spending got there, day by day: from the 1st to `through`, where it is the figures of `spending`. A shorter month stays at its end; the last day of a month that is over has the whole of a longer one. Empty when compared to nothing.
+             */
+            pace: components["schemas"]["PaceDayResponse"][];
+            /** @description All of the spending. Its usual is the median of the totals, not the sum of the Categories'. Null when compared to nothing. */
+            spending: components["schemas"]["DifferenceResponse"] | null;
+            /**
+             * Through
+             * @description The last day compared, here and as many days into the other months. The month's own last day when it is over; null when compared to nothing.
+             */
+            through: string | null;
+            /**
+             * Waits For Data
+             * @description With `nothing`: whether that is only because the data does not reach this month yet, and there are months to compare it with.
+             */
+            waits_for_data: boolean;
         };
         /**
          * ConfirmBatchRequest
@@ -1326,6 +1526,38 @@ export interface components {
          * @enum {string}
          */
         Currency: "GBP" | "EUR" | "USD";
+        /**
+         * DataThroughResponse
+         * @description How far the data goes, of the Accounts shown that have something to
+         *     file. A closed one is waited for by nobody.
+         */
+        DataThroughResponse: {
+            /**
+             * Behind
+             * @description Those whose statements end there while another's go further; with a null day, those with nothing booked.
+             */
+            behind: components["schemas"]["NamedAccountResponse"][];
+            /**
+             * Day
+             * @description The last day every one of them is reconciled through. Null when one has nothing booked, or none has anything to file.
+             */
+            day: string | null;
+        };
+        /**
+         * DifferenceResponse
+         * @description A figure of the month against what is usual, signed as in the table.
+         */
+        DifferenceResponse: {
+            /** Amount */
+            amount: string;
+            /**
+             * Difference
+             * @description `amount` less `usual`.
+             */
+            difference: string;
+            /** Usual */
+            usual: string;
+        };
         /** DiscardBatchResponse */
         DiscardBatchResponse: {
             /**
@@ -1410,11 +1642,17 @@ export interface components {
             reported_booked?: string | null;
         };
         /**
+         * EntryKind
+         * @description What one piece of the money behind a figure is.
+         * @enum {string}
+         */
+        EntryKind: "transaction" | "purchase" | "remainder" | "part";
+        /**
          * ErrorCode
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "missing_payment_not_found" | "same_payment_not_found" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "place_not_found" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "missing_payment_not_found" | "same_payment_not_found" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "spread_without_category" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "place_not_found" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.
@@ -1435,6 +1673,31 @@ export interface components {
             message: string;
             /** Request Id */
             request_id: string | null;
+        };
+        /**
+         * GroupLineResponse
+         * @description A Category Group and its Categories of one Kind.
+         */
+        GroupLineResponse: {
+            /** Categories */
+            categories: components["schemas"]["CategoryLineResponse"][];
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
+             */
+            figures: (string | null)[];
+            /**
+             * Group Id
+             * @description Null for the Categories in no group, which come last.
+             */
+            group_id: string | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Total
+             * @description Of the whole period; null when every figure is.
+             */
+            total: string | null;
         };
         /**
          * Institution
@@ -1459,6 +1722,53 @@ export interface components {
             products: components["schemas"]["ProductResponse"][];
         };
         /**
+         * KindLinesResponse
+         * @description All the Categories of one Kind: their total and, in the owner's order,
+         *     their groups.
+         */
+        KindLinesResponse: {
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
+             */
+            figures: (string | null)[];
+            /** Groups */
+            groups: components["schemas"]["GroupLineResponse"][];
+            /**
+             * Total
+             * @description Of the whole period; null when every figure is.
+             */
+            total: string | null;
+        };
+        /**
+         * LeftOutMonthResponse
+         * @description A month that is over and not full.
+         */
+        LeftOutMonthResponse: {
+            /**
+             * Accounts
+             * @description Those it is because of.
+             */
+            accounts: components["schemas"]["NamedAccountResponse"][];
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            reason: components["schemas"]["LeftOutReason"];
+        };
+        /**
+         * LeftOutReason
+         * @description Why a month that is over is not full, so not in the Typical Month.
+         * @enum {string}
+         */
+        LeftOutReason: "filed_from_later" | "data_ends_earlier" | "not_filed";
+        /**
          * LeftToFileResponse
          * @description How many of an account's transactions still need a category. Not a
          *     field of the account, so that filing one reads only the numbers again.
@@ -1471,6 +1781,22 @@ export interface components {
             account_id: string;
             /** Count */
             count: number;
+        };
+        /**
+         * LineResponse
+         * @description One row of figures, one per column.
+         */
+        LineResponse: {
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
+             */
+            figures: (string | null)[];
+            /**
+             * Total
+             * @description Of the whole period; null when every figure is.
+             */
+            total: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1502,6 +1828,24 @@ export interface components {
             same_as_id: string | null;
             transaction: components["schemas"]["TransactionResponse"];
         };
+        /** NamedAccountResponse */
+        NamedAccountResponse: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * NotFiledResponse
+         * @description Money without a Category, in no total. Both are positive.
+         */
+        NotFiledResponse: {
+            money_in: components["schemas"]["LineResponse"];
+            money_out: components["schemas"]["LineResponse"];
+        };
         /**
          * OutsideNameUpdate
          * @description What you say about one name. It changes no transfer.
@@ -1517,6 +1861,48 @@ export interface components {
              * @description The whole name, as the list of names spells it.
              */
             name: string;
+        };
+        /**
+         * PaceDayResponse
+         * @description Spending from the 1st of the month through a day.
+         */
+        PaceDayResponse: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Spent */
+            spent: string;
+            /**
+             * Usual
+             * @description By the same day of the months compared with; the median of theirs for a Typical Month.
+             */
+            usual: string;
+        };
+        /** PeriodResponse */
+        PeriodResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /**
+             * Next
+             * @description The `day` to ask for to see the period after; null in the current one.
+             */
+            next: string | null;
+            /**
+             * Previous
+             * @description The `day` to ask for to see the period before; null in the one the User files from.
+             */
+            previous: string | null;
+            scale: components["schemas"]["Scale"];
         };
         /**
          * Place
@@ -1717,6 +2103,13 @@ export interface components {
             transaction_id: string;
         };
         /**
+         * Scale
+         * @description What one page of Statistics covers. A year is shown by months, a month
+         *     by weeks and a week by days.
+         * @enum {string}
+         */
+        Scale: "year" | "month" | "week";
+        /**
          * SkipReason
          * @description Deliberate, expected reasons to leave a row out of the import.
          *
@@ -1726,6 +2119,111 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "pending_refund" | "foreign_product";
+        /**
+         * SpanResponse
+         * @description Whole days, both ends included.
+         */
+        SpanResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+        };
+        /** SpreadResponse */
+        SpreadResponse: {
+            /**
+             * First Month
+             * Format: date
+             * @description The first day of that month.
+             */
+            first_month: string;
+            /** Months */
+            months: number;
+        };
+        /**
+         * SpreadUpdate
+         * @description The months a payment covers, sent whole: it replaces what was said
+         *     before, the first month included.
+         */
+        SpreadUpdate: {
+            /**
+             * First Month
+             * @description The first of them, by any of its days. Left out or null, the month the payment was made in.
+             */
+            first_month?: string | null;
+            /** Months */
+            months: number;
+        };
+        /**
+         * StatisticsEntryResponse
+         * @description One piece of the money behind a figure.
+         */
+        StatisticsEntryResponse: {
+            /**
+             * Amount
+             * @description What it adds to the figure, the fee included, with the sign the figure has: the entries add up to it.
+             */
+            amount: string;
+            /**
+             * Day
+             * Format: date
+             * @description The day it counts on; for a `part`, the last of its days in the figure.
+             */
+            day: string;
+            /** @description A `transaction`, whole; a `purchase` its transfers were split into; the `remainder`, what these have not accounted for yet; or the `part` of a payment that covers several months. */
+            kind: components["schemas"]["EntryKind"];
+            /** @description Of a `purchase` alone. */
+            purchase: components["schemas"]["PurchaseResponse"] | null;
+            /** @description The Transaction it is in: for a `purchase` and a `remainder` the earliest transfer of their Reimbursement. */
+            transaction: components["schemas"]["TransactionResponse"];
+            /**
+             * Whole
+             * @description Of a `part` alone: the whole payment, with the same sign. The months it covers are in the Transaction's `spread`.
+             */
+            whole: string | null;
+        };
+        /** StatisticsResponse */
+        StatisticsResponse: {
+            /**
+             * Anything Filed
+             * @description Whether any money that counts has a Category, in any period and currency. While false there is nothing to show.
+             */
+            anything_filed: boolean;
+            /** Columns */
+            columns: components["schemas"]["ColumnResponse"][];
+            /**
+             * Currencies
+             * @description Those of the User's Accounts, to choose from.
+             */
+            currencies: components["schemas"]["Currency"][];
+            /** @description What every figure is in; null for a User with no Account. */
+            currency: components["schemas"]["Currency"] | null;
+            data_through: components["schemas"]["DataThroughResponse"];
+            /** @description Money in is positive. The total has the interest too, which is in none of the groups. */
+            income: components["schemas"]["KindLinesResponse"];
+            /** @description Income without a Category: it is never filed. */
+            interest: components["schemas"]["LineResponse"];
+            not_filed: components["schemas"]["NotFiledResponse"];
+            period: components["schemas"]["PeriodResponse"];
+            /** @description What was put aside; below zero when more was taken back. Neither spending nor income. */
+            savings: components["schemas"]["KindLinesResponse"];
+            /** @description Money out is positive; refunds larger than the purchases make a negative figure. */
+            spending: components["schemas"]["KindLinesResponse"];
+            what_is_left: components["schemas"]["WhatIsLeftResponse"];
+        };
+        /**
+         * StatisticsRow
+         * @description The rows of the Statistics page that have figures. The first three take
+         *     more to name: which Category, which group of which Kind, which Kind.
+         * @enum {string}
+         */
+        StatisticsRow: "category" | "group" | "kind" | "interest" | "not_filed_in" | "not_filed_out";
         /**
          * TokenResponse
          * @description What a page may hold: the short-lived access token, nothing more.
@@ -1796,6 +2294,8 @@ export interface components {
             reimbursement_id: string | null;
             /** Reported Balance */
             reported_balance: string | null;
+            /** @description The months this payment covers, if you said it covers several. Only one with a Category does. */
+            spread: components["schemas"]["SpreadResponse"] | null;
             /**
              * Start Date
              * Format: date-time
@@ -1823,10 +2323,10 @@ export interface components {
          * @description What the owner may correct on a transaction, draft or confirmed.
          *
          *     A partial update: a field left out stays as it is. `null` means
-         *     different things per field, by what the column can hold: `category_id`
-         *     and `note` are optional, so an explicit `null` clears them; `merchant`,
-         *     `amount` and `fee` always hold a value, so `null` there changes nothing,
-         *     as on the other update endpoints.
+         *     different things per field, by what the column can hold: `category_id`,
+         *     `note` and `spread` are optional, so an explicit `null` clears them;
+         *     `merchant`, `amount` and `fee` always hold a value, so `null` there
+         *     changes nothing, as on the other update endpoints.
          *
          *     `amount` and `fee` are editable because correcting them is the entire
          *     point of a draft: the owner compares the figure the import produced
@@ -1861,6 +2361,8 @@ export interface components {
              * @description Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.
              */
             note?: string | null;
+            /** @description The months this payment covers. Refused without a Category; clearing the Category clears it. null takes it back. Left out, it stays as it is. */
+            spread?: components["schemas"]["SpreadUpdate"] | null;
         };
         /**
          * TransferNameResponse
@@ -2063,6 +2565,33 @@ export interface components {
             login?: string | null;
             /** User password */
             password?: string | null;
+        };
+        /**
+         * WhatIsLeftResponse
+         * @description What the whole period comes to. The figures are null in a period
+         *     without data.
+         */
+        WhatIsLeftResponse: {
+            /**
+             * From Earlier Money
+             * @description The part of the savings that was more than Net Income, so came from money the User already had. Null when there is none.
+             */
+            from_earlier_money: string | null;
+            /**
+             * Net Income
+             * @description Income less spending. What was put aside is part of it.
+             */
+            net_income: string | null;
+            /**
+             * Provisional
+             * @description Whether money of this period has no Category yet, so is in no total.
+             */
+            provisional: boolean;
+            /**
+             * Savings Rate
+             * @description Net Income as a share of income: 0.25 is a quarter, and below zero spending was above income. Null without income, and for a week.
+             */
+            savings_rate: string | null;
         };
     };
     responses: never;
@@ -3271,6 +3800,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReimbursementResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_statistics_api_v1_statistics_get: {
+        parameters: {
+            query?: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
+                /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
+                hidden_category_id?: string[];
+                /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
+                hidden_account_id?: string[];
+                /** @description Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day. */
+                spread?: boolean;
+                /** @description How long a period: a year by months, a month by weeks or a week by days. */
+                scale?: components["schemas"]["Scale"];
+                /** @description Any day of the period. Without one, or with one still to come, the current period. */
+                day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_comparison_api_v1_statistics_comparison_get: {
+        parameters: {
+            query?: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
+                /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
+                hidden_category_id?: string[];
+                /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
+                hidden_account_id?: string[];
+                /** @description Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day. */
+                spread?: boolean;
+                /** @description Any day of the month. Without one, or with one still to come, the current month. */
+                day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_statistics_entries_api_v1_statistics_entries_get: {
+        parameters: {
+            query: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
+                /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
+                hidden_category_id?: string[];
+                /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
+                hidden_account_id?: string[];
+                /** @description Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day. */
+                spread?: boolean;
+                /** @description The first day of the figure's column or, for a total, of the period. */
+                first: string;
+                /** @description The last one. */
+                last: string;
+                /** @description The row the figure is in: a Category by its `category_id`, a group by its `kind` and `group_id`, the total of a `kind`; the others need no more. */
+                row: components["schemas"]["StatisticsRow"];
+                /** @description For a `group` and a `kind`. */
+                kind?: components["schemas"]["CategoryKind"] | null;
+                /** @description For a `group`. Without one, the Categories in no group. */
+                group_id?: string | null;
+                /** @description For a `category`. */
+                category_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsEntryResponse"][];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

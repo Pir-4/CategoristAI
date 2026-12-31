@@ -69,6 +69,7 @@ class ErrorCode(StrEnum):
     TRANSACTION_CATEGORY_NOT_FOUND = auto()
     TRANSACTION_TYPE_NOT_CATEGORISABLE = auto()
     TRANSACTION_IN_REIMBURSEMENT = auto()
+    SPREAD_WITHOUT_CATEGORY = auto()
 
     # --- categories ---
     CATEGORY_NOT_FOUND = auto()
@@ -214,6 +215,82 @@ Opening Balance is an anchor figure, and interest is kept out of Category
 totals; filing any of them would distort every total. The one place this
 rule lives: assigning a Category checks `in`, and the uncategorised filter
 and the Reimbursement rules read the same set (`.in_()` in SQL)."""
+
+
+class CategoryKind(StrEnum):
+    """What the money in a Category is to its owner (GLOSSARY: Category Kind).
+
+    This, and not the bank's `TransactionType`, decides whether money counts
+    as income (ADR-0008).
+    """
+
+    SPENDING = auto()
+    INCOME = auto()
+    SAVINGS = auto()
+    """Put aside where no tracked Account holds it, such as at a broker, and
+    taken back from there: one Category, both directions."""
+
+
+class Scale(StrEnum):
+    """What one page of Statistics covers. A year is shown by months, a month
+    by weeks and a week by days."""
+
+    YEAR = auto()
+    MONTH = auto()
+    WEEK = auto()
+
+
+class StatisticsRow(StrEnum):
+    """The rows of the Statistics page that have figures. The first three take
+    more to name: which Category, which group of which Kind, which Kind."""
+
+    CATEGORY = auto()
+    GROUP = auto()
+    """The Categories of one Kind in a group, or in none."""
+
+    KIND = auto()
+    INTEREST = auto()
+    NOT_FILED_IN = auto()
+    NOT_FILED_OUT = auto()
+
+
+class EntryKind(StrEnum):
+    """What one piece of the money behind a figure is."""
+
+    TRANSACTION = auto()
+    """A Transaction, whole."""
+
+    PURCHASE = auto()
+    """A Reimbursed Purchase (GLOSSARY)."""
+
+    REMAINDER = auto()
+    """What the transfers of a Reimbursement have not accounted for yet."""
+
+    PART = auto()
+    """What falls on the days of the figure of a Spread Payment (GLOSSARY)."""
+
+
+class ComparedTo(StrEnum):
+    """What a month is compared to on the Statistics page."""
+
+    TYPICAL_MONTH = auto()
+    PREVIOUS_MONTH = auto()
+    """Until there is a Typical Month."""
+
+    NOTHING = auto()
+
+
+class LeftOutReason(StrEnum):
+    """Why a month that is over is not full, so not in the Typical Month."""
+
+    FILED_FROM_LATER = auto()
+    """An Account is filed from a day after its first."""
+
+    DATA_ENDS_EARLIER = auto()
+    """The statements of an Account do not reach its last day."""
+
+    NOT_FILED = auto()
+    """Some of its money has no Category yet."""
 
 
 class BatchStatus(StrEnum):

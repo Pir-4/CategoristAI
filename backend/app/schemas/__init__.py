@@ -51,6 +51,15 @@ from app.schemas.reimbursements import (
     ReimbursementResponse,
     ReimbursementTransferAdd,
 )
+from app.schemas.statistics import (
+    ComparisonQuery,
+    ComparisonResponse,
+    StatisticsEntriesQuery,
+    StatisticsEntryResponse,
+    StatisticsQuery,
+    StatisticsResponse,
+    StatisticsSwitches,
+)
 from app.schemas.transactions import TransactionResponse, TransactionUpdate
 from app.schemas.upload import (
     UploadCounters,
@@ -113,4 +122,11 @@ __all__ = [
     "PurchaseCreate",
     "PurchaseResponse",
     "PurchaseUpdate",
+    "StatisticsEntriesQuery",
+    "StatisticsEntryResponse",
+    "ComparisonQuery",
+    "ComparisonResponse",
+    "StatisticsQuery",
+    "StatisticsResponse",
+    "StatisticsSwitches",
 ]

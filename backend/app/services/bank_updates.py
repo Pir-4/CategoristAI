@@ -41,7 +41,8 @@ in its own file. They move because banks book card payments many to a second:
 the chain is then in the order of the file that booked them, and the place
 the payment had while pending says nothing about it.
 
-Not the owner's own work: a Category or a Note stays."""
+Not the owner's own work: a Category, the months it covers or a Note
+stays."""
 
 
 def is_news(stored: BankState, reported: BankState) -> bool:

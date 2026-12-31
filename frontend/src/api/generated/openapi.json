@@ -792,6 +792,17 @@
             "description": "Position in the batch's file, counting data rows from 1. Absent for a row imported before positions were kept.",
             "title": "Row Number"
           },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The months this payment covers, if you said it covers several. Only one with a Category does."
+          },
           "start_date": {
             "format": "date-time",
             "title": "Start Date",
@@ -826,6 +837,7 @@
           "reported_balance",
           "transaction_type",
           "note",
+          "spread",
           "created_at",
           "row_number"
         ],
@@ -844,6 +856,48 @@
           "upload_file"
         ],
         "title": "Body_upload_batch_api_v1_uploads_post",
+        "type": "object"
+      },
+      "CategoryChangeResponse": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "difference": {
+            "description": "`amount` less `usual`.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Difference",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "usual": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Usual",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "usual",
+          "difference",
+          "category_id",
+          "name",
+          "kind"
+        ],
+        "title": "CategoryChangeResponse",
         "type": "object"
       },
       "CategoryCreate": {
@@ -874,6 +928,11 @@
               }
             ],
             "title": "Group Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind",
+            "default": "spending",
+            "description": "What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction."
           },
           "name": {
             "maxLength": 30,
@@ -938,6 +997,66 @@
           "name"
         ],
         "title": "CategoryGroupUpdate",
+        "type": "object"
+      },
+      "CategoryKind": {
+        "description": "What the money in a Category is to its owner (GLOSSARY: Category Kind).\n\nThis, and not the bank's `TransactionType`, decides whether money counts\nas income (ADR-0008).",
+        "enum": [
+          "spending",
+          "income",
+          "savings"
+        ],
+        "title": "CategoryKind",
+        "type": "string"
+      },
+      "CategoryLineResponse": {
+        "properties": {
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "figures": {
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when every figure is.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total",
+          "category_id",
+          "name"
+        ],
+        "title": "CategoryLineResponse",
         "type": "object"
       },
       "CategoryPlace": {
@@ -1016,6 +1135,9 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1026,6 +1148,7 @@
           "name",
           "description",
           "group_id",
+          "kind",
           "is_active",
           "created_at"
         ],
@@ -1034,7 +1157,7 @@
       },
       "CategoryUpdate": {
         "additionalProperties": false,
-        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` and `group_id` are optional, so an explicit `null` clears\nthem; `name` and `is_active` always hold a value, so `null` there changes\nnothing, as on the other update endpoints. `is_active: false` archives\nthe Category, `true` brings it back.",
+        "description": "A partial update. A field left out stays as it is.\n\n`null` means different things per field, by what the column can hold:\n`description` and `group_id` are optional, so an explicit `null` clears\nthem; `name`, `kind` and `is_active` always hold a value, so `null` there\nchanges nothing, as on the other update endpoints. `is_active: false`\narchives the Category, `true` brings it back.",
         "properties": {
           "description": {
             "anyOf": [
@@ -1075,6 +1198,17 @@
             "description": "false archives the Category: it is no longer offered for picking, and everything already filed under it stays there. true unarchives it.",
             "title": "Is Active"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoryKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the money in the Category is: spending, income, or savings (put aside where none of your Accounts holds it, and taken back from there). Statistics count it by this, not by what the bank calls a Transaction. Changing it moves no Transaction, on an archived Category neither."
+          },
           "name": {
             "anyOf": [
               {
@@ -1091,6 +1225,150 @@
           }
         },
         "title": "CategoryUpdate",
+        "type": "object"
+      },
+      "ColumnResponse": {
+        "description": "A month of the year, a week of the month or a day of the week. Its\nfirst day as `day` opens it at the next scale.",
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "has_data": {
+            "description": "Whether there is anything to say about these days. False before the Filing Start, for days to come, and past \"data through\" unless there is money all the same: empty, which is not zero.",
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "has_data"
+        ],
+        "title": "ColumnResponse",
+        "type": "object"
+      },
+      "ComparedTo": {
+        "description": "What a month is compared to on the Statistics page.",
+        "enum": [
+          "typical_month",
+          "previous_month",
+          "nothing"
+        ],
+        "title": "ComparedTo",
+        "type": "string"
+      },
+      "ComparisonResponse": {
+        "description": "One month against what is usual.",
+        "properties": {
+          "changes": {
+            "description": "The Categories, of every Kind, that differ from usual: the largest difference first.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryChangeResponse"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "compared_to": {
+            "$ref": "#/components/schemas/ComparedTo",
+            "description": "`typical_month`: the median of the other full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month."
+          },
+          "compared_with": {
+            "description": "The months that say what is usual.",
+            "items": {
+              "$ref": "#/components/schemas/SpanResponse"
+            },
+            "title": "Compared With",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What every figure is in; null for a User with no Account."
+          },
+          "full_months": {
+            "description": "Those there are to compare it with: never this month.",
+            "items": {
+              "$ref": "#/components/schemas/SpanResponse"
+            },
+            "title": "Full Months",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "The months that are over and not full, with the reason. The current month is in neither list.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutMonthResponse"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "month": {
+            "$ref": "#/components/schemas/SpanResponse"
+          },
+          "pace": {
+            "description": "How spending got there, day by day: from the 1st to `through`, where it is the figures of `spending`. A shorter month stays at its end; the last day of a month that is over has the whole of a longer one. Empty when compared to nothing.",
+            "items": {
+              "$ref": "#/components/schemas/PaceDayResponse"
+            },
+            "title": "Pace",
+            "type": "array"
+          },
+          "spending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifferenceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All of the spending. Its usual is the median of the totals, not the sum of the Categories'. Null when compared to nothing."
+          },
+          "through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day compared, here and as many days into the other months. The month's own last day when it is over; null when compared to nothing.",
+            "title": "Through"
+          },
+          "waits_for_data": {
+            "description": "With `nothing`: whether that is only because the data does not reach this month yet, and there are months to compare it with.",
+            "title": "Waits For Data",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month",
+          "currency",
+          "compared_to",
+          "compared_with",
+          "waits_for_data",
+          "through",
+          "full_months",
+          "left_out",
+          "spending",
+          "pace",
+          "changes"
+        ],
+        "title": "ComparisonResponse",
         "type": "object"
       },
       "ConfirmBatchRequest": {
@@ -1126,6 +1404,66 @@
         ],
         "title": "Currency",
         "type": "string"
+      },
+      "DataThroughResponse": {
+        "description": "How far the data goes, of the Accounts shown that have something to\nfile. A closed one is waited for by nobody.",
+        "properties": {
+          "behind": {
+            "description": "Those whose statements end there while another's go further; with a null day, those with nothing booked.",
+            "items": {
+              "$ref": "#/components/schemas/NamedAccountResponse"
+            },
+            "title": "Behind",
+            "type": "array"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day every one of them is reconciled through. Null when one has nothing booked, or none has anything to file.",
+            "title": "Day"
+          }
+        },
+        "required": [
+          "day",
+          "behind"
+        ],
+        "title": "DataThroughResponse",
+        "type": "object"
+      },
+      "DifferenceResponse": {
+        "description": "A figure of the month against what is usual, signed as in the table.",
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "difference": {
+            "description": "`amount` less `usual`.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Difference",
+            "type": "string"
+          },
+          "usual": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Usual",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "usual",
+          "difference"
+        ],
+        "title": "DifferenceResponse",
+        "type": "object"
       },
       "DiscardBatchResponse": {
         "properties": {
@@ -1302,6 +1640,17 @@
         "title": "DraftBalance",
         "type": "object"
       },
+      "EntryKind": {
+        "description": "What one piece of the money behind a figure is.",
+        "enum": [
+          "transaction",
+          "purchase",
+          "remainder",
+          "part"
+        ],
+        "title": "EntryKind",
+        "type": "string"
+      },
       "ErrorCode": {
         "description": "Stable machine-readable ids returned to the client and logged.",
         "enum": [
@@ -1342,6 +1691,7 @@
           "transaction_category_not_found",
           "transaction_type_not_categorisable",
           "transaction_in_reimbursement",
+          "spread_without_category",
           "category_not_found",
           "category_name_already_taken",
           "category_name_taken_by_archived",
@@ -1418,6 +1768,80 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "GroupLineResponse": {
+        "description": "A Category Group and its Categories of one Kind.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryLineResponse"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "figures": {
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the Categories in no group, which come last.",
+            "title": "Group Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when every figure is.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total",
+          "group_id",
+          "name",
+          "categories"
+        ],
+        "title": "GroupLineResponse",
+        "type": "object"
+      },
       "Institution": {
         "enum": [
           "revolut"
@@ -1461,6 +1885,98 @@
         "title": "InstitutionResponse",
         "type": "object"
       },
+      "KindLinesResponse": {
+        "description": "All the Categories of one Kind: their total and, in the owner's order,\ntheir groups.",
+        "properties": {
+          "figures": {
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupLineResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when every figure is.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total",
+          "groups"
+        ],
+        "title": "KindLinesResponse",
+        "type": "object"
+      },
+      "LeftOutMonthResponse": {
+        "description": "A month that is over and not full.",
+        "properties": {
+          "accounts": {
+            "description": "Those it is because of.",
+            "items": {
+              "$ref": "#/components/schemas/NamedAccountResponse"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "reason",
+          "accounts"
+        ],
+        "title": "LeftOutMonthResponse",
+        "type": "object"
+      },
+      "LeftOutReason": {
+        "description": "Why a month that is over is not full, so not in the Typical Month.",
+        "enum": [
+          "filed_from_later",
+          "data_ends_earlier",
+          "not_filed"
+        ],
+        "title": "LeftOutReason",
+        "type": "string"
+      },
       "LeftToFileResponse": {
         "description": "How many of an account's transactions still need a category. Not a\nfield of the account, so that filing one reads only the numbers again.",
         "properties": {
@@ -1479,6 +1995,46 @@
           "count"
         ],
         "title": "LeftToFileResponse",
+        "type": "object"
+      },
+      "LineResponse": {
+        "description": "One row of figures, one per column.",
+        "properties": {
+          "figures": {
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when every figure is.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total"
+        ],
+        "title": "LineResponse",
         "type": "object"
       },
       "LoginRequest": {
@@ -1551,6 +2107,42 @@
         "title": "MissingPaymentResponse",
         "type": "object"
       },
+      "NamedAccountResponse": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "name"
+        ],
+        "title": "NamedAccountResponse",
+        "type": "object"
+      },
+      "NotFiledResponse": {
+        "description": "Money without a Category, in no total. Both are positive.",
+        "properties": {
+          "money_in": {
+            "$ref": "#/components/schemas/LineResponse"
+          },
+          "money_out": {
+            "$ref": "#/components/schemas/LineResponse"
+          }
+        },
+        "required": [
+          "money_in",
+          "money_out"
+        ],
+        "title": "NotFiledResponse",
+        "type": "object"
+      },
       "OutsideNameUpdate": {
         "additionalProperties": false,
         "description": "What you say about one name. It changes no transfer.",
@@ -1572,6 +2164,86 @@
           "is_outside"
         ],
         "title": "OutsideNameUpdate",
+        "type": "object"
+      },
+      "PaceDayResponse": {
+        "description": "Spending from the 1st of the month through a day.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "spent": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Spent",
+            "type": "string"
+          },
+          "usual": {
+            "description": "By the same day of the months compared with; the median of theirs for a Typical Month.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Usual",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "spent",
+          "usual"
+        ],
+        "title": "PaceDayResponse",
+        "type": "object"
+      },
+      "PeriodResponse": {
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `day` to ask for to see the period after; null in the current one.",
+            "title": "Next"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `day` to ask for to see the period before; null in the one the User files from.",
+            "title": "Previous"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/Scale"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "scale",
+          "previous",
+          "next"
+        ],
+        "title": "PeriodResponse",
         "type": "object"
       },
       "Place": {
@@ -2063,6 +2735,16 @@
         "title": "ReimbursementTransferAdd",
         "type": "object"
       },
+      "Scale": {
+        "description": "What one page of Statistics covers. A year is shown by months, a month\nby weeks and a week by days.",
+        "enum": [
+          "year",
+          "month",
+          "week"
+        ],
+        "title": "Scale",
+        "type": "string"
+      },
       "SkipReason": {
         "description": "Deliberate, expected reasons to leave a row out of the import.\n\nKept separate from ErrorCode on purpose: a skip is not an error, and\na closed enum makes \"I don't know what this is\" impossible to express\nas a skip.",
         "enum": [
@@ -2070,6 +2752,228 @@
           "foreign_product"
         ],
         "title": "SkipReason",
+        "type": "string"
+      },
+      "SpanResponse": {
+        "description": "Whole days, both ends included.",
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "title": "SpanResponse",
+        "type": "object"
+      },
+      "SpreadResponse": {
+        "properties": {
+          "first_month": {
+            "description": "The first day of that month.",
+            "format": "date",
+            "title": "First Month",
+            "type": "string"
+          },
+          "months": {
+            "title": "Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "months",
+          "first_month"
+        ],
+        "title": "SpreadResponse",
+        "type": "object"
+      },
+      "SpreadUpdate": {
+        "additionalProperties": false,
+        "description": "The months a payment covers, sent whole: it replaces what was said\nbefore, the first month included.",
+        "properties": {
+          "first_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first of them, by any of its days. Left out or null, the month the payment was made in.",
+            "title": "First Month"
+          },
+          "months": {
+            "maximum": 60.0,
+            "minimum": 2.0,
+            "title": "Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "SpreadUpdate",
+        "type": "object"
+      },
+      "StatisticsEntryResponse": {
+        "description": "One piece of the money behind a figure.",
+        "properties": {
+          "amount": {
+            "description": "What it adds to the figure, the fee included, with the sign the figure has: the entries add up to it.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "day": {
+            "description": "The day it counts on; for a `part`, the last of its days in the figure.",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind",
+            "description": "A `transaction`, whole; a `purchase` its transfers were split into; the `remainder`, what these have not accounted for yet; or the `part` of a payment that covers several months."
+          },
+          "purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a `purchase` alone."
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionResponse",
+            "description": "The Transaction it is in: for a `purchase` and a `remainder` the earliest transfer of their Reimbursement."
+          },
+          "whole": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a `part` alone: the whole payment, with the same sign. The months it covers are in the Transaction's `spread`.",
+            "title": "Whole"
+          }
+        },
+        "required": [
+          "kind",
+          "day",
+          "amount",
+          "whole",
+          "transaction",
+          "purchase"
+        ],
+        "title": "StatisticsEntryResponse",
+        "type": "object"
+      },
+      "StatisticsResponse": {
+        "properties": {
+          "anything_filed": {
+            "description": "Whether any money that counts has a Category, in any period and currency. While false there is nothing to show.",
+            "title": "Anything Filed",
+            "type": "boolean"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnResponse"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "currencies": {
+            "description": "Those of the User's Accounts, to choose from.",
+            "items": {
+              "$ref": "#/components/schemas/Currency"
+            },
+            "title": "Currencies",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What every figure is in; null for a User with no Account."
+          },
+          "data_through": {
+            "$ref": "#/components/schemas/DataThroughResponse"
+          },
+          "income": {
+            "$ref": "#/components/schemas/KindLinesResponse",
+            "description": "Money in is positive. The total has the interest too, which is in none of the groups."
+          },
+          "interest": {
+            "$ref": "#/components/schemas/LineResponse",
+            "description": "Income without a Category: it is never filed."
+          },
+          "not_filed": {
+            "$ref": "#/components/schemas/NotFiledResponse"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodResponse"
+          },
+          "savings": {
+            "$ref": "#/components/schemas/KindLinesResponse",
+            "description": "What was put aside; below zero when more was taken back. Neither spending nor income."
+          },
+          "spending": {
+            "$ref": "#/components/schemas/KindLinesResponse",
+            "description": "Money out is positive; refunds larger than the purchases make a negative figure."
+          },
+          "what_is_left": {
+            "$ref": "#/components/schemas/WhatIsLeftResponse"
+          }
+        },
+        "required": [
+          "period",
+          "columns",
+          "currency",
+          "currencies",
+          "anything_filed",
+          "spending",
+          "income",
+          "interest",
+          "savings",
+          "not_filed",
+          "what_is_left",
+          "data_through"
+        ],
+        "title": "StatisticsResponse",
+        "type": "object"
+      },
+      "StatisticsRow": {
+        "description": "The rows of the Statistics page that have figures. The first three take\nmore to name: which Category, which group of which Kind, which Kind.",
+        "enum": [
+          "category",
+          "group",
+          "kind",
+          "interest",
+          "not_filed_in",
+          "not_filed_out"
+        ],
+        "title": "StatisticsRow",
         "type": "string"
       },
       "TokenResponse": {
@@ -2240,6 +3144,17 @@
             ],
             "title": "Reported Balance"
           },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The months this payment covers, if you said it covers several. Only one with a Category does."
+          },
           "start_date": {
             "format": "date-time",
             "title": "Start Date",
@@ -2268,6 +3183,7 @@
           "reported_balance",
           "transaction_type",
           "note",
+          "spread",
           "created_at"
         ],
         "title": "TransactionResponse",
@@ -2298,7 +3214,7 @@
       },
       "TransactionUpdate": {
         "additionalProperties": false,
-        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`\nand `note` are optional, so an explicit `null` clears them; `merchant`,\n`amount` and `fee` always hold a value, so `null` there changes nothing,\nas on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
+        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`,\n`note` and `spread` are optional, so an explicit `null` clears them;\n`merchant`, `amount` and `fee` always hold a value, so `null` there\nchanges nothing, as on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
         "properties": {
           "amount": {
             "anyOf": [
@@ -2366,6 +3282,17 @@
             ],
             "description": "Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.",
             "title": "Note"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The months this payment covers. Refused without a Category; clearing the Category clears it. null takes it back. Left out, it stays as it is."
           }
         },
         "title": "TransactionUpdate",
@@ -2782,6 +3709,63 @@
           }
         },
         "title": "UserUpdate",
+        "type": "object"
+      },
+      "WhatIsLeftResponse": {
+        "description": "What the whole period comes to. The figures are null in a period\nwithout data.",
+        "properties": {
+          "from_earlier_money": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of the savings that was more than Net Income, so came from money the User already had. Null when there is none.",
+            "title": "From Earlier Money"
+          },
+          "net_income": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Income less spending. What was put aside is part of it.",
+            "title": "Net Income"
+          },
+          "provisional": {
+            "description": "Whether money of this period has no Category yet, so is in no total.",
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "savings_rate": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Net Income as a share of income: 0.25 is a quarter, and below zero spending was above income. Null without income, and for a week.",
+            "title": "Savings Rate"
+          }
+        },
+        "required": [
+          "net_income",
+          "savings_rate",
+          "from_earlier_money",
+          "provisional"
+        ],
+        "title": "WhatIsLeftResponse",
         "type": "object"
       }
     },
@@ -4665,6 +5649,452 @@
         "summary": "Remove Reimbursement Transfer",
         "tags": [
           "reimbursements"
+        ]
+      }
+    },
+    "/api/v1/statistics": {
+      "get": {
+        "description": "What was earned, spent and put aside in a year, a month or a week, by\nCategory and by the months, weeks or days in it, and what is left of it,\nin one currency.",
+        "operationId": "get_statistics_api_v1_statistics_get",
+        "parameters": [
+          {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          },
+          {
+            "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+            "in": "query",
+            "name": "hidden_category_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Category Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+            "in": "query",
+            "name": "hidden_account_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Account Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+            "in": "query",
+            "name": "spread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+              "title": "Spread",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "How long a period: a year by months, a month by weeks or a week by days.",
+            "in": "query",
+            "name": "scale",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Scale",
+              "default": "year",
+              "description": "How long a period: a year by months, a month by weeks or a week by days."
+            }
+          },
+          {
+            "description": "Any day of the period. Without one, or with one still to come, the current period.",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any day of the period. Without one, or with one still to come, the current period.",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Statistics",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/statistics/comparison": {
+      "get": {
+        "description": "What differs in a month from a Typical Month, by Category, and which\nmonths the Typical Month is made of.",
+        "operationId": "get_comparison_api_v1_statistics_comparison_get",
+        "parameters": [
+          {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          },
+          {
+            "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+            "in": "query",
+            "name": "hidden_category_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Category Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+            "in": "query",
+            "name": "hidden_account_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Account Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+            "in": "query",
+            "name": "spread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+              "title": "Spread",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Any day of the month. Without one, or with one still to come, the current month.",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any day of the month. Without one, or with one still to come, the current month.",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Comparison",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/statistics/entries": {
+      "get": {
+        "description": "What one figure of the page is made of, the newest first. It adds up to\nthe figure, asked for with the same currency and the same things hidden.\nNothing for a row that is not on the page.",
+        "operationId": "get_statistics_entries_api_v1_statistics_entries_get",
+        "parameters": [
+          {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          },
+          {
+            "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+            "in": "query",
+            "name": "hidden_category_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Category Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+            "in": "query",
+            "name": "hidden_account_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Account Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+            "in": "query",
+            "name": "spread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+              "title": "Spread",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The first day of the figure's column or, for a total, of the period.",
+            "in": "query",
+            "name": "first",
+            "required": true,
+            "schema": {
+              "description": "The first day of the figure's column or, for a total, of the period.",
+              "format": "date",
+              "title": "First",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last one.",
+            "in": "query",
+            "name": "last",
+            "required": true,
+            "schema": {
+              "description": "The last one.",
+              "format": "date",
+              "title": "Last",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The row the figure is in: a Category by its `category_id`, a group by its `kind` and `group_id`, the total of a `kind`; the others need no more.",
+            "in": "query",
+            "name": "row",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatisticsRow",
+              "description": "The row the figure is in: a Category by its `category_id`, a group by its `kind` and `group_id`, the total of a `kind`; the others need no more."
+            }
+          },
+          {
+            "description": "For a `group` and a `kind`.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CategoryKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a `group` and a `kind`.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "For a `group`. Without one, the Categories in no group.",
+            "in": "query",
+            "name": "group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a `group`. Without one, the Categories in no group.",
+              "title": "Group Id"
+            }
+          },
+          {
+            "description": "For a `category`.",
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a `category`.",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StatisticsEntryResponse"
+                  },
+                  "title": "Response Get Statistics Entries Api V1 Statistics Entries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Statistics Entries",
+        "tags": [
+          "statistics"
         ]
       }
     },

@@ -1,5 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
+import { changeLists, readAgain } from "../lists";
+import { changeEntries, refreshStatistics } from "../statistics/refresh";
 
 export type Account = Schemas["AccountResponse"];
 export type Balance = Schemas["BalanceResponse"];
@@ -132,30 +134,22 @@ export function useLeftToFileCounts() {
 }
 
 /**
- * Reads again, and drops an answer that is still on its way: it was asked for
- * before the change. Invalidating alone would wait for it when it is the first.
- */
-export async function readAgain(queryClient: QueryClient, queryKey: string[]) {
-  await queryClient.cancelQueries({ queryKey });
-  await queryClient.invalidateQueries({ queryKey });
-}
-
-/**
  * For every write that can change what is left to file: a Transaction filed,
- * the confirmed history changed, a transfer's type moved by an Alias. Only the
- * counts are read again. A list that is open keeps its rows, the filed ones
+ * the confirmed history changed, a transfer's type moved by an Alias. The counts
+ * are read again, and the Statistics, which the same writes change. A list that is open keeps its rows, the filed ones
  * included, until it is opened again.
  */
 export function refreshLeftToFile(queryClient: QueryClient) {
   // Not awaited by its callers: a write is done without waiting for the counts.
   void readAgain(queryClient, LEFT_TO_FILE_COUNTS);
+  void refreshStatistics(queryClient);
 }
 
 /**
- * Changes rows of an Account where they stand, in its history and in the list
- * of what is left to file, for a write whose answer says how they read now.
- * The lists are not read again: the one is long, and the other would lose the
- * rows. The counts are `refreshLeftToFile`'s.
+ * Changes rows of an Account where they stand, in its history, in the list
+ * of what is left to file and in that of what a figure is made of, for a write
+ * whose answer says how they read now. The lists are not read again: the one is
+ * long, and the others would lose the rows. The counts are `refreshLeftToFile`'s.
  */
 export function changeRows(
   queryClient: QueryClient,
@@ -163,18 +157,14 @@ export function changeRows(
   change: (row: Schemas["TransactionResponse"]) => Schemas["TransactionResponse"],
 ) {
   for (const queryKey of [historyOf(accountId), leftToFileOf(accountId)]) {
-    queryClient.setQueryData<Schemas["TransactionResponse"][]>(queryKey, (rows) =>
-      rows?.map(change),
-    );
-    if (queryClient.isFetching({ queryKey }) > 0) {
-      // It was asked for before the change was saved, and would take it back.
-      void readAgain(queryClient, queryKey);
-    }
+    changeLists<Schemas["TransactionResponse"]>(queryClient, queryKey, (rows) => rows.map(change));
   }
+  changeEntries(queryClient, (entry) => ({ ...entry, transaction: change(entry.transaction) }));
 }
 
 /**
- * The one write to a saved Transaction: its Category or its Note. The answer
+ * The one write to a saved Transaction: its Category, its Note or the
+ * months it covers. The answer
  * is the whole row as it was then, so only what was sent is taken from it: a
  * split has an answer of its own, and may have changed the rest meanwhile.
  */
@@ -187,7 +177,7 @@ export function useUpdateTransaction(id: string) {
     // Without a connection it fails at once. By default it would wait for one,
     // and the page would show as chosen what a closed tab loses.
     networkMode: "always",
-    mutationFn: (body: Pick<Schemas["TransactionUpdate"], "category_id" | "note">) =>
+    mutationFn: (body: Pick<Schemas["TransactionUpdate"], "category_id" | "note" | "spread">) =>
       unwrap(
         api.PATCH("/api/v1/transactions/{transaction_id}", {
           params: { path: { transaction_id: id } },
@@ -195,10 +185,12 @@ export function useUpdateTransaction(id: string) {
         }),
       ),
     onSuccess: (saved, sent) => {
-      const { note, category_id, status } = saved;
+      const { note, category_id, status, spread } = saved;
       const change = {
         ...("note" in sent && { note }),
-        ...("category_id" in sent && { category_id, status }),
+        ...("spread" in sent && { spread }),
+        // A cleared Category takes the months covered with it.
+        ...("category_id" in sent && { category_id, status, spread }),
       };
       changeRows(queryClient, saved.account_id, (row) =>
         row.id === saved.id ? { ...row, ...change } : row,
@@ -331,7 +323,10 @@ export function useUpdateAccount() {
   return useAccountWrite(editAccount);
 }
 
-/** Puts an Account before another, or last. Only the order of the list changes. */
+/**
+ * Puts an Account before another, or last. Only the order of the list changes,
+ * and with it the currency the Statistics start with: the first Account's.
+ */
 export function usePlaceAccount() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -342,7 +337,10 @@ export function usePlaceAccount() {
           body,
         }),
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS }),
+    onSettled: () => {
+      void refreshStatistics(queryClient);
+      return queryClient.invalidateQueries({ queryKey: ACCOUNTS });
+    },
   });
 }
 

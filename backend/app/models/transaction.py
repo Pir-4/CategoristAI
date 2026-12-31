@@ -1,4 +1,5 @@
 import datetime as dt
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core import (
     BankState,
     BatchStatus,
+    CategoryKind,
     Currency,
     Institution,
     MissingPaymentAnswer,
@@ -179,6 +181,12 @@ class Category(BaseModel):
     position: Mapped[int | None] = mapped_column()
     """Its place within its group, or among those in none; none until the
     owner arranges them (`services/arrangement.py`)."""
+    kind: Mapped[CategoryKind] = mapped_column(
+        StrEnumType(CategoryKind, 20), server_default=CategoryKind.SPENDING
+    )
+    """Whether its money is spending, income or savings (GLOSSARY: Category
+    Kind, ADR-0008). Read whenever a total is made and copied nowhere, so
+    changing it changes every total, past ones too, and no Transaction."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -292,6 +300,15 @@ rule cannot drift between them.
 """
 
 
+@dataclass(frozen=True, slots=True)
+class Spread:
+    """The months a Spread Payment covers (GLOSSARY: Spread Payment)."""
+
+    months: int
+    first_month: dt.date
+    """The first day of that month."""
+
+
 class Transaction(BaseModel):
     """A single imported transaction.
 
@@ -304,7 +321,13 @@ class Transaction(BaseModel):
     """
 
     __tablename__ = "transactions"
-    __table_args__ = (UniqueConstraint(*TRANSACTION_IDENTITY),)
+    __table_args__ = (
+        UniqueConstraint(*TRANSACTION_IDENTITY),
+        CheckConstraint(
+            "(spread_months IS NULL) = (spread_first_month IS NULL)",
+            name="ck_transactions_spread_whole",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
 
@@ -396,10 +419,34 @@ class Transaction(BaseModel):
     No statement writes it, and it is no part of the identity above. Never
     logged: it is private."""
 
+    spread_months: Mapped[int | None] = mapped_column()
+    """How many months the owner says this payment covers, or NULL when it is
+    no Spread Payment. Read and written as `spread`, together with the first
+    of them.
+
+    Only a Transaction with a Category has it: whatever clears the Category
+    clears this. No statement writes it, it is no part of the identity above,
+    and no Balance reads it."""
+
+    spread_first_month: Mapped[dt.date | None] = mapped_column(Date)
+    """The first day of the first month it covers. Often not the month it was
+    paid in: a year's rent can be paid ahead."""
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     raw_data: Mapped[dict] = mapped_column(JSON)
+
+    @property
+    def spread(self) -> Spread | None:
+        if self.spread_months is None or self.spread_first_month is None:
+            return None
+        return Spread(self.spread_months, self.spread_first_month)
+
+    @spread.setter
+    def spread(self, spread: Spread | None) -> None:
+        self.spread_months = None if spread is None else spread.months
+        self.spread_first_month = None if spread is None else spread.first_month
 
 
 class BankUpdate(BaseModel):

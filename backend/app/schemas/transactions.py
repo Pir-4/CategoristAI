@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -16,6 +16,7 @@ from app.core import (
     TransactionStatus,
     TransactionType,
 )
+from app.schemas.dates import SensibleDate
 from app.schemas.partial_update import PartialUpdate
 from app.schemas.text import Storable
 
@@ -30,6 +31,35 @@ TransactionNote = Annotated[
     | None,
     AfterValidator(lambda note: note or None),
 ]
+
+
+def _first_day(month: date) -> date:
+    return month.replace(day=1)
+
+
+class SpreadUpdate(BaseModel):
+    """The months a payment covers, sent whole: it replaces what was said
+    before, the first month included."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    months: int = Field(ge=2, le=60)
+    first_month: Annotated[SensibleDate, AfterValidator(_first_day)] | None = (
+        Field(
+            default=None,
+            description=(
+                "The first of them, by any of its days. Left out or null, the "
+                "month the payment was made in."
+            ),
+        )
+    )
+
+
+class SpreadResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    months: int
+    first_month: date = Field(description="The first day of that month.")
 
 
 class TransactionResponse(BaseModel):
@@ -52,6 +82,12 @@ class TransactionResponse(BaseModel):
     reported_balance: Decimal | None
     transaction_type: TransactionType
     note: str | None
+    spread: SpreadResponse | None = Field(
+        description=(
+            "The months this payment covers, if you said it covers several. "
+            "Only one with a Category does."
+        )
+    )
     created_at: datetime
 
 
@@ -59,10 +95,10 @@ class TransactionUpdate(PartialUpdate):
     """What the owner may correct on a transaction, draft or confirmed.
 
     A partial update: a field left out stays as it is. `null` means
-    different things per field, by what the column can hold: `category_id`
-    and `note` are optional, so an explicit `null` clears them; `merchant`,
-    `amount` and `fee` always hold a value, so `null` there changes nothing,
-    as on the other update endpoints.
+    different things per field, by what the column can hold: `category_id`,
+    `note` and `spread` are optional, so an explicit `null` clears them;
+    `merchant`, `amount` and `fee` always hold a value, so `null` there
+    changes nothing, as on the other update endpoints.
 
     `amount` and `fee` are editable because correcting them is the entire
     point of a draft: the owner compares the figure the import produced
@@ -101,4 +137,13 @@ class TransactionUpdate(PartialUpdate):
         ),
     )
 
-    clearable = frozenset({"category_id", "note"})
+    spread: SpreadUpdate | None = Field(
+        default=None,
+        description=(
+            "The months this payment covers. Refused without a Category; "
+            "clearing the Category clears it. null takes it back. Left out, "
+            "it stays as it is."
+        ),
+    )
+
+    clearable = frozenset({"category_id", "note", "spread"})

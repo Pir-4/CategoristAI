@@ -7,7 +7,7 @@ in conftest): no endpoint creates either for a user other than the caller, and
 are pinned by their `code`, never by status alone.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -426,6 +426,118 @@ async def _left_to_file(
     response = await client.get("/accounts/left-to-file", headers=user.headers)
     assert response.status_code == 200, response.text
     return {each["account_id"]: each["count"] for each in response.json()}
+
+
+async def test_a_payment_covers_several_months_while_it_has_a_category(
+    client: AsyncClient, register_user, category_factory, transaction_factory
+):
+    """The owner says a payment covers several months (GLOSSARY: Spread
+    Payment), changes it and takes it back. The mark needs a Category and goes
+    with it, survives every other edit, and moves no money.
+    """
+    # 1. Given a payment of March on an Account filed from years later.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    other = await category_factory(user.user_id)
+    transaction = await transaction_factory(
+        user.user_id, start_date=datetime(2026, 3, 31, 23, 50)
+    )
+    await _file_from(client, user, transaction.account_id, date(2030, 1, 1))
+
+    async def patch(body: dict):
+        return await client.patch(
+            f"/transactions/{transaction.id}", json=body, headers=user.headers
+        )
+
+    async def spread_after(body: dict) -> dict | None:
+        response = await patch(body)
+        assert response.status_code == 200, response.text
+        listed = await client.get("/transactions", headers=user.headers)
+        [row] = listed.json()
+        assert response.json() == row
+        return row["spread"]
+
+    async def balance() -> dict:
+        response = await client.get(
+            f"/accounts/{transaction.account_id}/balance", headers=user.headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    worth = await balance()
+
+    # 2. When it is marked without a Category, or while losing the one it
+    #    has, then it is refused by a code of its own and nothing changes.
+    year = {"spread": {"months": 12}}
+    unfiled = await patch(year)
+    assert unfiled.status_code == 409, unfiled.text
+    assert unfiled.json()["code"] == ErrorCode.SPREAD_WITHOUT_CATEGORY
+    assert unfiled.json()["details"] == {"transaction_id": str(transaction.id)}
+    assert await spread_after({"category_id": str(category.id)}) is None
+    losing_it = await patch({"category_id": None, **year})
+    assert losing_it.json()["code"] == ErrorCode.SPREAD_WITHOUT_CATEGORY
+
+    # 3. When it has a Category, it is marked from the month it was made in,
+    #    or from the month the owner names by any of its days.
+    march = {"months": 12, "first_month": "2026-03-01"}
+    assert await spread_after(year) == march
+    ahead = {"months": 2, "first_month": "2026-05-01"}
+    named = {"spread": {"months": 2, "first_month": "2026-05-17"}}
+    assert await spread_after(named) == ahead
+
+    # 4. When anything else is edited, the Category itself included, it stays.
+    assert await spread_after({"note": "Rent"}) == ahead
+    assert await spread_after({"category_id": str(other.id)}) == ahead
+
+    # 5. When it is taken back, the Category stays.
+    assert await spread_after({"spread": None}) is None
+    assert (await patch({})).json()["category_id"] == str(other.id)
+
+    # 6. When the Category is cleared, the mark goes, and does not come back
+    #    with another one.
+    assert await spread_after(year) == march
+    assert await spread_after({"category_id": None}) is None
+    assert await spread_after({"category_id": str(category.id)}) is None
+
+    # 7. And the Balance is what it was, marked too.
+    assert await spread_after(year) == march
+    assert await balance() == worth
+
+
+@pytest.mark.parametrize(
+    ("spread", "status_code"),
+    [
+        ({"months": 1}, 422),
+        ({"months": 2}, 200),
+        ({"months": 60}, 200),
+        ({"months": 61}, 422),
+        # Its last month would be past the last date there is.
+        ({"months": 60, "first_month": "9999-01-01"}, 422),
+    ],
+)
+async def test_a_payment_covers_from_two_to_sixty_months(
+    client: AsyncClient,
+    register_user,
+    category_factory,
+    transaction_factory,
+    spread: dict,
+    status_code: int,
+):
+    """One month is no spreading, and more than five years is a slip."""
+    # Given a payment with a Category.
+    user: RegisteredUser = await register_user()
+    category = await category_factory(user.user_id)
+    transaction = await transaction_factory(user.user_id)
+
+    # When it is marked as covering these months.
+    response = await client.patch(
+        f"/transactions/{transaction.id}",
+        json={"category_id": str(category.id), "spread": spread},
+        headers=user.headers,
+    )
+
+    # Then only what is within the limits is taken.
+    assert response.status_code == status_code, response.text
 
 
 # The setups that put the Transaction in a Reimbursement, as a transfer

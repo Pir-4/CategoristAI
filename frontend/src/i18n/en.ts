@@ -25,6 +25,7 @@ export const en = {
   shell: {
     accounts: "Accounts",
     categories: "Categories",
+    statistics: "Statistics",
     toggleNavigation: "Toggle navigation",
     signedInAs: (login: string) => `Signed in as ${login}`,
     logOut: "Log out",
@@ -244,7 +245,7 @@ export const en = {
     bringBackFailed: "Could not bring the category back",
     none: "No categories yet",
     noneHint:
-      "A category says what money went on: groceries, rent, travel. You file transactions under your own categories to see where the money goes. Create the first one.",
+      "A category says what money was for: groceries, rent, your salary. You file transactions under your own categories to see where the money goes. Create the first one.",
     allArchived: "All your categories are archived",
     allArchivedHint: "Turn on “Show archived” to see them or bring one back.",
     name: "Name",
@@ -252,6 +253,8 @@ export const en = {
     actions: "Actions",
     actionsFor: (name: string) => `Actions for ${name}`,
     archived: "Archived",
+    /** The Category Kinds, in the form and beside a category that is not spending. */
+    kinds: { spending: "Spending", income: "Income", savings: "Savings" },
     editAction: "Edit",
     moveAction: "Move to a group",
     moveFailed: "Could not move the category",
@@ -273,6 +276,11 @@ export const en = {
     save: "Save",
     nameHint: "Your own word for it. Renaming keeps everything filed there.",
     nameMissing: "Enter a name",
+    kind: "What its money is",
+    kindHint:
+      "Statistics count it by this, whatever the bank calls a payment. You can change it at any time.",
+    savingsHint:
+      "Put aside somewhere that is not one of your accounts here, such as with a broker. What you take back belongs here too.",
     descriptionHint: "What belongs here, to tell two close categories apart. Optional.",
     group: "Group",
     groupHint: "The heading it is listed under. Optional.",
@@ -449,7 +457,12 @@ export const en = {
   categoryPicker: {
     choose: "Choose a category",
     clear: "No category",
-    create: (name: string) => `Create “${name}”`,
+    /** Spending is the usual case, so it is not said. */
+    create: {
+      spending: (name: string) => `Create “${name}”`,
+      income: (name: string) => `Create “${name}” as income`,
+      savings: (name: string) => `Create “${name}” as savings`,
+    },
     none: "No categories yet. Type a name to create the first one.",
     archivedHint: "Bring it back on the Categories page, or use another name.",
   },
@@ -460,6 +473,19 @@ export const en = {
     add: "Add a note",
     edit: "Edit note",
     save: "Save",
+  },
+
+  /** A Spread Payment (GLOSSARY): one payment for several months. */
+  transactionSpread: {
+    add: "Covers several months",
+    edit: "Change months",
+    covers: (period: string) => `Covers ${period}`,
+    months: "How many months",
+    firstMonth: "First month",
+    limits: (min: number, max: number) => `From ${min} to ${max} months`,
+    needsCategory: "Choose a category first: only then can a payment cover several months.",
+    save: "Save",
+    remove: "Remove months",
   },
 
   /** A Reimbursement (GLOSSARY): on the screen it is a transfer that was split. */
@@ -521,6 +547,154 @@ export const en = {
     takeOut: "Take out",
     takeOutOf: (transfer: string) => `Take out ${transfer}`,
     takeOutFailed: "Could not take out the transfer",
+  },
+
+  statistics: {
+    title: "Statistics",
+    loadFailed: "Could not load the statistics",
+    currency: "Currency",
+    nothing: "Nothing to show yet",
+    nothingHint:
+      "Statistics are made of confirmed transactions that have a category. Upload a statement, create your categories, and give each transaction one. What was bought before the day an account is filed from does not count.",
+    /** The table's name, for a screen reader. */
+    table: (period: string, currency: string) =>
+      `Income, spending and savings for ${period}, ${currency}`,
+    scale: "Show by",
+    scales: { year: "Year", month: "Month", week: "Week" },
+    previous: { year: "Previous year", month: "Previous month", week: "Previous week" },
+    next: { year: "Next year", month: "Next month", week: "Next week" },
+    current: { year: "This year", month: "This month", week: "This week" },
+    category: "Category",
+    total: "Total",
+    income: "Income",
+    interest: "Interest",
+    spending: "Spending",
+    netIncome: "Net income",
+    savingsRate: "Savings rate",
+    putAside: "Put into savings",
+    /** When more was put into savings than Net Income. */
+    fromEarlier: (amount: string) =>
+      `You put aside ${amount} more than you had left, so that part came from earlier money.`,
+    provisional: "Provisional",
+    provisionalWhy:
+      "Some money in this period has no category yet and is in none of these figures.",
+    earned: "Total income",
+    spent: "Total spent",
+    saved: "Total put into savings",
+    notFiledIn: "Without a category, came in",
+    notFiledOut: "Without a category, went out",
+    /** Over the table, as the charts have a heading of their own. */
+    byCategory: "By category",
+    openHint: "Choose a figure to see what it is made of.",
+    /** What a figure is made of, in the panel it opens. */
+    entriesFailed: "Could not load what this figure is made of",
+    noEntries: "There is nothing behind this figure any more.",
+    /** Of a row that stays in the list after its category was changed. */
+    notHereAnyMore: "Not in this figure any more",
+    /** Under an amount the fee is part of. */
+    withFee: (amount: string) => `with a fee of ${amount}`,
+    /** The switch between two ways to count a payment for several months. */
+    payments: "Payments that cover several months",
+    asPaid: "As paid",
+    spread: "Spread",
+    spreadHint:
+      "A payment that covers several months is divided equally between them. Which months it covers is set in the history of its account.",
+    /** Of a payment for several months; no months when they were taken away since. */
+    partOf: (whole: string, months: string | null) =>
+      months === null ? `Part of ${whole}` : `Part of ${whole} for ${months}`,
+    /** A purchase of a split that says neither where nor what. */
+    purchase: "Purchase",
+    paidBack: (merchant: string | null) =>
+      merchant === null ? "Paid back by a transfer." : `Paid back to ${merchant}.`,
+    /** Before a link for each account that has some, whatever period the page shows. */
+    fileRest:
+      "Transactions without a category, in all periods together, are in no total. Give them one:",
+    leftOn: (account: string, count: string) => `${account} (${count})`,
+    /** The button and the panel of switches behind it. */
+    whatToShow: "What to show",
+    whatToShowHint:
+      "What you switch off is in no figure on this page. Transactions without a category go with their account.",
+    switchesFailed: "Could not load your categories and accounts",
+    partial: "Some categories or accounts are hidden",
+    showEverything: "Show everything",
+    /** How far the statements go, and the accounts that hold the rest back. */
+    dataThrough: (day: string) => `Data through ${day}.`,
+    behind: (accounts: string) => `No later statement yet: ${accounts}.`,
+    dataUnknown: (accounts: string) =>
+      `It is not known yet how far the data goes. Nothing booked by the bank: ${accounts}.`,
+    charts: {
+      title: "What spending is made of",
+      /** With the category group that is opened. */
+      titleOf: (group: string) => `What spending is made of: ${group}`,
+      parts: "Show spending by",
+      groups: "Groups",
+      categories: "Categories",
+      legend: "Colours",
+      ring: (period: string) => `Spending in ${period} by its parts`,
+      columns: (period: string) => `How spending changed in ${period}`,
+      /** Before the names and amounts of those that came out below zero. */
+      notInRing: "More was refunded than spent, so not in the ring:",
+      nothing: "Nothing was spent here in this period.",
+      listsFailed: "Could not load the categories for the charts",
+      failed: "Could not show the charts",
+      failedHint: "The table has the same figures. Reload the page to try again.",
+    },
+  },
+
+  /** A month beside a Typical Month. Its months are written as the language writes them. */
+  comparison: {
+    title: "What differs from usual",
+    loadFailed: "Could not compare this month with the others",
+    typical: (month: string, count: string) =>
+      `${month} is compared with a typical month: the middle value of the other full months, ${count} so far. The total has a middle value of its own, so the categories do not add up to it.`,
+    previous: (month: string, other: string, count: string) =>
+      `${month} is compared with ${other}. There is no typical month until three other months are full; full so far: ${count}.`,
+    nothing: (month: string) =>
+      `There is nothing to compare ${month} with yet. It takes a whole month before it, and statements that reach it.`,
+    /** When there are months to compare it with, but not all accounts have statements for it. */
+    waits: (month: string) =>
+      `The statements do not reach ${month} yet, so there is nothing to compare so far.`,
+    /** For a month the data does not cover to its end. */
+    sameDays: (days: string) => `Only ${days} is counted, and as many days of any other month.`,
+    /** Spending from the 1st of the month on, beside what the month is compared to. */
+    pace: {
+      lines: "Lines",
+      chart: (month: string) => `Spending from the start of the month, day by day: ${month}`,
+      /** Opens the same as a table. */
+      inFigures: "Spending from the start of the month, day by day, in figures",
+      day: "Day",
+      /** Of a month the data does not cover to its end; `how` is one of the three below. */
+      soFar: {
+        typical_month: (day: string, how: string) =>
+          `By ${day} you had spent ${how} by the same day of a typical month.`,
+        previous_month: (day: string, how: string) =>
+          `By ${day} you had spent ${how} by the same day of the previous month.`,
+      },
+      whole: {
+        typical_month: (how: string) => `Over the whole month you spent ${how} in a typical month.`,
+        previous_month: (how: string) =>
+          `Over the whole month you spent ${how} in the previous month.`,
+      },
+      more: (amount: string) => `${amount} more than`,
+      less: (amount: string) => `${amount} less than`,
+      same: "as much as",
+    },
+    asUsual: "No category differs.",
+    /** The column of what the month is compared to. */
+    against: { typical_month: "Usual", previous_month: "Previous month" },
+    difference: "Difference",
+    /** The same on a phone, after the month's own figure. */
+    beside: {
+      typical_month: (amount: string) => `usually ${amount}`,
+      previous_month: (amount: string) => `previously ${amount}`,
+    },
+    leftOut: "Months that are not full, and are left out of the typical month:",
+    reasons: {
+      filed_from_later: (accounts: string) => `filed only from a later day: ${accounts}`,
+      data_ends_earlier: (accounts: string) =>
+        `statements do not reach the end of the month: ${accounts}`,
+      not_filed: (accounts: string) => `some transactions have no category: ${accounts}`,
+    } satisfies Record<Schemas["LeftOutReason"], (accounts: string) => string>,
   },
 
   transactionTypes: {

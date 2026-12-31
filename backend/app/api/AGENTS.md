@@ -17,6 +17,8 @@ result into a response schema; it holds no business rule.
   The exception is `/auth/refresh` and `/auth/logout`: the httpOnly refresh
   cookie is their proof of the session, not the access token (ADR-0007), and
   the cookie is set and cleared only by `v1/auth.py`.
+- A handler that needs the current day takes `Depends(get_today)`, which a
+  test overrides; no service asks a clock for it.
 - Errors are raised by the services as typed `AppError`s; `errors.py` turns
   them into the one response envelope (`ErrorResponse`, declared on
   `v1_router` as every operation's `default` response) and logs them. A

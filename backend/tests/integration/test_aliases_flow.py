@@ -419,8 +419,9 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
     is cleared is what the preview listed. A transfer filed since then was
     never shown, so the agreement does not cover it.
     """
-    # 1. Given a transfer to a pocket filed under a Category and with a
-    #    Note, and another filed one that the alias does not name.
+    # 1. Given a transfer to a pocket filed under a Category, covering
+    #    several months and with a Note, and another filed one that the alias
+    #    does not name.
     user: RegisteredUser = await register_user()
     client.headers.update(user.headers)
     category = await category_factory(user.user_id)
@@ -436,9 +437,11 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
     await _file_under(client, unrelated, category.id)
     note = "For the holiday"
     noted = await client.patch(
-        f"/transactions/{shown['id']}", json={"note": note}
+        f"/transactions/{shown['id']}",
+        json={"note": note, "spread": {"months": 12}},
     )
     assert noted.status_code == 200, noted.text
+    assert noted.json()["spread"] is not None
 
     async def filed() -> set[str]:
         return {
@@ -473,15 +476,16 @@ async def test_agreeing_clears_the_categories_that_were_shown_and_no_others(
     assert await filed() == {shown["id"], late["id"], unrelated["id"]}
 
     # 3. When what is there now is agreed to, the alias applies, and takes
-    #    no Note with the Categories.
+    #    the months covered with the Categories, but no Note.
     saved = await _save_aliases(
         client, write, pocket, ["GBP Savings"], **await agreement()
     )
     assert saved.status_code == 200, saved.text
     named = _named(await _transactions(client), "GBP Savings")
     assert {
-        (t["transaction_type"], t["category_id"], t["status"]) for t in named
-    } == {(INTERNAL, None, TransactionStatus.UNCATEGORIZED)}
+        (t["transaction_type"], t["category_id"], t["status"], t["spread"])
+        for t in named
+    } == {(INTERNAL, None, TransactionStatus.UNCATEGORIZED, None)}
     assert await filed() == {unrelated["id"]}
     assert [t["note"] for t in named if t["note"] is not None] == [note]
 

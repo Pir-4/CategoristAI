@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from http.cookies import Morsel, SimpleCookie
 from uuid import UUID
 
+from httpx import AsyncClient
+
 from tests.test_data.users import REFRESH_COOKIE
 
 # Everything the suite creates carries this prefix, so any row that ever
@@ -89,3 +91,36 @@ class RegisteredUser:
     @property
     def headers(self) -> dict[str, str]:
         return auth_headers(self.access_token)
+
+
+async def create(
+    client: AsyncClient, user: RegisteredUser, path: str, **body
+) -> dict:
+    """What a POST of this user made."""
+    response = await client.post(path, json=body, headers=user.headers)
+    assert response.is_success, response.text
+    return response.json()
+
+
+async def create_account(
+    client: AsyncClient, user: RegisteredUser, **body
+) -> UUID:
+    """An Account of this user, where `account_factory` has the one of
+    `auth_client`. In pounds and without a Filing Start unless told."""
+    defaults = {
+        "name": auto_test_name(6),
+        "institution": "revolut",
+        "product": "Current",
+        "currency": "GBP",
+        "aliases": [],
+    }
+    account = await create(client, user, "/accounts", **{**defaults, **body})
+    return UUID(account["id"])
+
+
+async def create_category(
+    client: AsyncClient, user: RegisteredUser, **body
+) -> UUID:
+    defaults = {"name": auto_test_name(6)}
+    category = await create(client, user, "/categories", **{**defaults, **body})
+    return UUID(category["id"])
