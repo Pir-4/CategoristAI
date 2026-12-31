@@ -330,6 +330,19 @@ async def owned_reimbursement(
     return reimbursement
 
 
+def owned_purchases(user: User) -> Select[tuple[ReimbursedPurchase]]:
+    """A query over the purchases of every Reimbursement this user owns,
+    unexecuted, for the caller to narrow."""
+    return (
+        select(ReimbursedPurchase)
+        .join(
+            Reimbursement,
+            ReimbursedPurchase.reimbursement_id == Reimbursement.id,
+        )
+        .where(Reimbursement.user_id == user.id)
+    )
+
+
 async def owned_purchase(
     session: AsyncSession,
     user: User,
@@ -340,14 +353,10 @@ async def owned_purchase(
     ReimbursedPurchaseNotFoundError, also for a purchase of the user's own
     other Reimbursement: the path names both."""
     result = await session.execute(
-        owned_reimbursements(user)
-        .where(Reimbursement.id == reimbursement_id)
-        .join(
-            ReimbursedPurchase,
-            ReimbursedPurchase.reimbursement_id == Reimbursement.id,
+        owned_purchases(user).where(
+            Reimbursement.id == reimbursement_id,
+            ReimbursedPurchase.id == purchase_id,
         )
-        .where(ReimbursedPurchase.id == purchase_id)
-        .with_only_columns(ReimbursedPurchase)
     )
     purchase = result.scalar_one_or_none()
     logger.debug(

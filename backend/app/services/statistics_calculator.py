@@ -4,7 +4,8 @@
 period and today in; the columns, the rows and the totals out. Which money
 counts is decided before it gets here (`statistics_service`); what is not in
 `Shown` is in no figure, so leaving an Account or a Category out of it is how
-one is switched off.
+one is switched off. `read_entries` says what one of the figures is made of: a
+`Line` keeps the pieces it was added up from, so the two cannot disagree.
 
 Money comes in signed as the bank writes it. In a line that shows what went
 out, money out is positive, and a refund larger than the purchases leaves a
@@ -19,7 +20,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from uuid import UUID
 
-from app.core import CategoryKind, Scale
+from app.core import CategoryKind, EntryKind, Scale, StatisticsRow
 from app.models import Account, Category, CategoryGroup
 from app.services.statistics_periods import Period, Reach, Span
 
@@ -45,6 +46,15 @@ class Money:
     category_id: UUID | None
     """None: not filed yet, or interest."""
 
+    transaction_id: UUID
+    """The Transaction it is in. For what a Reimbursement was split into, the
+    transfer it follows: the earliest."""
+
+    kind: EntryKind = EntryKind.TRANSACTION
+
+    purchase_id: UUID | None = None
+    """The Reimbursed Purchase it is, if it is one."""
+
     is_interest: bool = False
     """Income by itself: it has no Category and is never asked for one."""
 
@@ -65,6 +75,17 @@ class Column:
     has_data: bool
 
 
+class Way(Enum):
+    """Which direction of money a line shows as positive."""
+
+    IN = auto()
+    OUT = auto()
+
+    def shown(self, amount: Decimal) -> Decimal:
+        # Subtracted, not negated by a multiplication, which makes "-0.00".
+        return amount if self is Way.IN else ZERO - amount
+
+
 @dataclass(frozen=True, slots=True)
 class Line:
     """One row of figures."""
@@ -74,6 +95,11 @@ class Line:
 
     total: Decimal | None
     """Of the whole period; None when no column has data."""
+
+    pieces: tuple[Money, ...]
+    """What the total is the sum of, in no order, as it came in."""
+
+    way: Way
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,13 +217,98 @@ def read_period(
         columns=columns,
         spending=spending,
         income=income,
-        interest=_line(interest, columns, _Way.IN),
+        interest=_line(interest, columns, Way.IN),
         savings=savings,
         not_filed=not_filed,
         what_is_left=_what_is_left(
             period, income.line, spending.line, savings.line, not_filed
         ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Cell:
+    """One figure of the page: a row, and the days of a column or, for a
+    total, of the whole period."""
+
+    row: StatisticsRow
+    span: Span
+    kind: CategoryKind | None = None
+    """Of a KIND and a GROUP."""
+
+    group_id: UUID | None = None
+    """Of a GROUP: None for the Categories in none."""
+
+    category_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """One piece of the money behind a figure."""
+
+    money: Money
+    amount: Decimal
+    """Signed as the figure is, so that the entries add up to it: in a line of
+    what went out, money out is positive."""
+
+
+def read_entries(
+    money: Iterable[Money],
+    shown: Shown,
+    cell: Cell,
+    today: date,
+    *,
+    filed_from: date | None = None,
+) -> list[Entry]:
+    """What one figure is made of, in no order. The arguments are those of
+    `read_period`. Nothing for a row that is not there: another user's
+    Category, or one that is switched off.
+
+    The figure is read again, as a period of one column, for the pieces its
+    line was added up from: there is no second rule of what is in a row.
+    """
+    # The scale decides about the Savings Rate alone, which has no entries.
+    days = Period(scale=Scale.WEEK, columns=(cell.span,))
+    page = read_period(money, shown, days, today, filed_from=filed_from)
+    line = _line_of(page, cell)
+    if line is None:
+        return []
+    return [
+        Entry(money=piece, amount=line.way.shown(piece.amount))
+        for piece in line.pieces
+    ]
+
+
+def _line_of(page: PeriodFigures, cell: Cell) -> Line | None:
+    kinds = {
+        CategoryKind.SPENDING: page.spending,
+        CategoryKind.INCOME: page.income,
+        CategoryKind.SAVINGS: page.savings,
+    }
+    match cell.row:
+        case StatisticsRow.INTEREST:
+            return page.interest
+        case StatisticsRow.NOT_FILED_IN:
+            return page.not_filed.money_in
+        case StatisticsRow.NOT_FILED_OUT:
+            return page.not_filed.money_out
+        case StatisticsRow.KIND:
+            return kinds[cell.kind].line if cell.kind else None
+        case StatisticsRow.GROUP:
+            lines = (
+                rows.line
+                for rows in (kinds[cell.kind].groups if cell.kind else ())
+                if (rows.group.id if rows.group else None) == cell.group_id
+            )
+        case StatisticsRow.CATEGORY:
+            lines = (
+                row.line
+                for kind in kinds.values()
+                for rows in kind.groups
+                for row in rows.categories
+                if row.category.id == cell.category_id
+            )
+    return next(lines, None)
 
 
 def read_reach(
@@ -258,14 +369,7 @@ def _columns(
     )
 
 
-class _Way(Enum):
-    """Which direction of money a line shows as positive."""
-
-    IN = auto()
-    OUT = auto()
-
-
-def _line(money: Iterable[Money], columns: Sequence[Column], way: _Way) -> Line:
+def _line(money: Sequence[Money], columns: Sequence[Column], way: Way) -> Line:
     """These pieces, added up by column. All of them fall in the period."""
     sums = [ZERO] * len(columns)
     for piece in money:
@@ -273,14 +377,17 @@ def _line(money: Iterable[Money], columns: Sequence[Column], way: _Way) -> Line:
             if piece.day <= column.span.last:
                 sums[index] += piece.amount
                 break
-    # Subtracted, not negated by a multiplication, which makes "-0.00".
-    signed = sums if way is _Way.IN else [ZERO - each for each in sums]
     figures = tuple(
-        each if column.has_data else None
-        for each, column in zip(signed, columns, strict=True)
+        way.shown(each) if column.has_data else None
+        for each, column in zip(sums, columns, strict=True)
     )
     known = [each for each in figures if each is not None]
-    return Line(figures=figures, total=sum(known, ZERO) if known else None)
+    return Line(
+        figures=figures,
+        total=sum(known, ZERO) if known else None,
+        pieces=tuple(money),
+        way=way,
+    )
 
 
 def _of_kind(
@@ -293,7 +400,7 @@ def _of_kind(
     """The rows of one Kind. An archived Category is there only where it has
     money; an active one always is, so that the owner finds it in its place.
     `without_category` is money of this Kind that is in its line alone."""
-    way = _Way.IN if kind is CategoryKind.INCOME else _Way.OUT
+    way = Way.IN if kind is CategoryKind.INCOME else Way.OUT
     by_category: dict[UUID, list[Money]] = {}
     for piece in money:
         if piece.category_id is not None:
@@ -346,12 +453,12 @@ def _not_filed(money: Sequence[Money], columns: Sequence[Column]) -> NotFiled:
         money_in=_line(
             [piece for piece in unfiled if piece.amount > ZERO],
             columns,
-            _Way.IN,
+            Way.IN,
         ),
         money_out=_line(
             [piece for piece in unfiled if piece.amount < ZERO],
             columns,
-            _Way.OUT,
+            Way.OUT,
         ),
     )
 

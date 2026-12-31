@@ -75,6 +75,7 @@ def money(
         amount=Decimal(amount),
         account_id=account_id,
         category_id=_BY_NAME[category].id if category else None,
+        transaction_id=uuid4(),
     )
 
 

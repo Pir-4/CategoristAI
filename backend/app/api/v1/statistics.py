@@ -10,6 +10,8 @@ from app.models import User
 from app.schemas import (
     ComparisonQuery,
     ComparisonResponse,
+    StatisticsEntriesQuery,
+    StatisticsEntryResponse,
     StatisticsQuery,
     StatisticsResponse,
 )
@@ -31,6 +33,24 @@ async def get_statistics(
     return StatisticsResponse.of(
         await statistics_service.read_statistics(session, user, query, today)
     )
+
+
+@router.get("/entries")
+async def get_statistics_entries(
+    query: Annotated[StatisticsEntriesQuery, Query()],
+    today: date = Depends(get_today),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[StatisticsEntryResponse]:
+    """What one figure of the page is made of, the newest first. It adds up to
+    the figure, asked for with the same currency and the same things hidden.
+    Nothing for a row that is not on the page."""
+    return [
+        StatisticsEntryResponse.of(entry)
+        for entry in await statistics_service.read_entries(
+            session, user, query, today
+        )
+    ]
 
 
 @router.get("/comparison")

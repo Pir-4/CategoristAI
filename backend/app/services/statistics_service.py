@@ -6,7 +6,7 @@ counts and who may see it is here, all arithmetic is there. Nothing is stored
 """
 
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -15,10 +15,24 @@ from uuid import UUID
 import structlog
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
-from app.core import Currency, Scale, TransactionType, elapsed_ms
-from app.models import Account, Transaction, User
-from app.schemas import ComparisonQuery, StatisticsQuery, StatisticsSwitches
+from app.core import (
+    Currency,
+    EntryKind,
+    Scale,
+    TransactionType,
+    elapsed_ms,
+)
+from app.models import Account, ReimbursedPurchase, Transaction, User
+from app.schemas import (
+    ComparisonQuery,
+    StatisticsEntriesQuery,
+    StatisticsQuery,
+    StatisticsSwitches,
+)
+from app.services import statistics_calculator
+from app.services.balance_calculator import newest_purchase_first
 from app.services.balance_service import reconciled_days
 from app.services.category_group_service import list_groups
 from app.services.category_service import list_categories
@@ -27,9 +41,14 @@ from app.services.filing_service import (
     money_that_counts,
     without_category,
 )
-from app.services.ownership import owned_accounts
+from app.services.ownership import (
+    owned_accounts,
+    owned_purchases,
+    owned_transactions,
+)
 from app.services.reimbursement_service import list_reimbursements
 from app.services.statistics_calculator import (
+    Cell,
     Money,
     PeriodFigures,
     Shown,
@@ -43,6 +62,7 @@ from app.services.statistics_comparison import (
     compare_month,
     read_data_through,
 )
+from app.services.statistics_periods import Span
 
 logger = structlog.get_logger(__name__)
 
@@ -121,6 +141,109 @@ async def read_statistics(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class EntryView:
+    """One piece of the money behind a figure, with the rows it was read
+    from."""
+
+    money: Money
+    amount: Decimal
+    """Signed as the figure is."""
+
+    transaction: Transaction
+    purchase: ReimbursedPurchase | None
+
+
+async def read_entries(
+    session: AsyncSession,
+    user: User,
+    query: StatisticsEntriesQuery,
+    today: date,
+) -> list[EntryView]:
+    """What one figure is made of, the newest first. Found among the same
+    money the figures are, and only then read as the rows they are."""
+    started = time.perf_counter()
+    accounts = await owned_accounts(session, user)
+    currency = _currency_shown(
+        query, list(dict.fromkeys(each.currency for each in accounts))
+    )
+    money = await _read_money(session, user, accounts)
+    entries = statistics_calculator.read_entries(
+        money,
+        await _read_shown(session, user, accounts, currency, query),
+        Cell(
+            row=query.row,
+            span=Span(first=query.first, last=query.last),
+            kind=query.kind,
+            group_id=query.group_id,
+            category_id=query.category_id,
+        ),
+        today,
+        filed_from=read_reach(accounts, money, today).first,
+    )
+    transactions = await _transactions(
+        session, user, {each.money.transaction_id for each in entries}
+    )
+    purchases = await _purchases(
+        session,
+        user,
+        {each.money.purchase_id for each in entries if each.money.purchase_id},
+    )
+    views = [
+        EntryView(
+            money=each.money,
+            amount=each.amount,
+            transaction=transactions[each.money.transaction_id],
+            purchase=(
+                purchases[each.money.purchase_id]
+                if each.money.purchase_id
+                else None
+            ),
+        )
+        for each in entries
+    ]
+    # Of one day, as an Account's history has them.
+    place = {id_: index for index, id_ in enumerate(transactions)}
+    views.sort(key=lambda each: place[each.transaction.id])
+    views.sort(key=lambda each: each.money.day, reverse=True)
+    logger.info(
+        "statistics.entries.listed",
+        row=str(query.row),
+        first=str(query.first),
+        last=str(query.last),
+        hidden_accounts=len(query.hidden_account_id),
+        hidden_categories=len(query.hidden_category_id),
+        count=len(views),
+        duration_ms=elapsed_ms(started),
+    )
+    return views
+
+
+async def _transactions(
+    session: AsyncSession, user: User, ids: Collection[UUID]
+) -> dict[UUID, Transaction]:
+    """By id, in the order of an Account's history."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        owned_transactions(user)
+        .where(Transaction.id.in_(ids))
+        .options(defer(Transaction.raw_data))
+    )
+    return {each.id: each for each in newest_purchase_first(rows.scalars())}
+
+
+async def _purchases(
+    session: AsyncSession, user: User, ids: Collection[UUID]
+) -> dict[UUID, ReimbursedPurchase]:
+    if not ids:
+        return {}
+    rows = await session.execute(
+        owned_purchases(user).where(ReimbursedPurchase.id.in_(ids))
+    )
+    return {each.id: each for each in rows.scalars()}
+
+
 async def read_comparison(
     session: AsyncSession, user: User, query: ComparisonQuery, today: date
 ) -> MonthComparison:
@@ -157,7 +280,7 @@ async def read_comparison(
 
 
 def _currency_shown(
-    query: StatisticsQuery | ComparisonQuery, currencies: Sequence[Currency]
+    query: StatisticsSwitches, currencies: Sequence[Currency]
 ) -> Currency | None:
     """The one asked for, or the first. One the user has no Account in is
     ignored: a bookmark outlives a deleted Account."""
@@ -255,24 +378,32 @@ async def _reimbursed(
     for view in await list_reimbursements(session, user):
         earliest = view.transfers[0]
         start = accounts[earliest.account_id].filing_start
-        pieces: list[tuple[date, Decimal, UUID | None]] = [
-            (each.date, each.amount, each.category_id)
+        # Costs are positive; money out is not.
+        pieces = [
+            Money(
+                day=each.date,
+                amount=-each.amount,
+                account_id=earliest.account_id,
+                category_id=each.category_id,
+                transaction_id=earliest.id,
+                kind=EntryKind.PURCHASE,
+                purchase_id=each.id,
+            )
             for each in view.purchases
         ]
         if not view.settlement.settled:
             pieces.append(
-                (earliest.start_date.date(), view.settlement.remainder, None)
+                Money(
+                    day=earliest.start_date.date(),
+                    amount=-view.settlement.remainder,
+                    account_id=earliest.account_id,
+                    category_id=None,
+                    transaction_id=earliest.id,
+                    kind=EntryKind.REMAINDER,
+                )
             )
         money += [
-            Money(
-                day=day,
-                # Both are costs, which are positive; money out is not.
-                amount=-cost,
-                account_id=earliest.account_id,
-                category_id=category_id,
-            )
-            for day, cost, category_id in pieces
-            if start is None or day >= start
+            piece for piece in pieces if start is None or piece.day >= start
         ]
     return money
 
@@ -287,6 +418,7 @@ async def _pieces(
     what it weighs. The fee is money spent, as in the Balance."""
     rows = await session.execute(
         transactions.with_only_columns(
+            Transaction.id,
             Transaction.start_date,
             Transaction.amount - Transaction.fee,
             Transaction.account_id,
@@ -299,7 +431,8 @@ async def _pieces(
             amount=amount,
             account_id=account_id,
             category_id=category_id,
+            transaction_id=id_,
             is_interest=is_interest,
         )
-        for start, amount, account_id, category_id in rows.tuples()
+        for id_, start, amount, account_id, category_id in rows.tuples()
     ]

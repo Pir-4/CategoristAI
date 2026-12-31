@@ -630,6 +630,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Statistics Entries
+         * @description What one figure of the page is made of, the newest first. It adds up to
+         *     the figure, asked for with the same currency and the same things hidden.
+         *     Nothing for a row that is not on the page.
+         */
+        get: operations["get_statistics_entries_api_v1_statistics_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -1612,6 +1634,12 @@ export interface components {
             reported_booked?: string | null;
         };
         /**
+         * EntryKind
+         * @description What one piece of the money behind a figure is.
+         * @enum {string}
+         */
+        EntryKind: "transaction" | "purchase" | "remainder";
+        /**
          * ErrorCode
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
@@ -2124,6 +2152,29 @@ export interface components {
             /** Months */
             months: number;
         };
+        /**
+         * StatisticsEntryResponse
+         * @description One piece of the money behind a figure.
+         */
+        StatisticsEntryResponse: {
+            /**
+             * Amount
+             * @description What it adds to the figure, the fee included, with the sign the figure has: the entries add up to it.
+             */
+            amount: string;
+            /**
+             * Day
+             * Format: date
+             * @description The day it counts on.
+             */
+            day: string;
+            /** @description A `transaction`, whole; a `purchase` its transfers were split into; or the `remainder`, what these have not accounted for yet. */
+            kind: components["schemas"]["EntryKind"];
+            /** @description Of a `purchase` alone. */
+            purchase: components["schemas"]["PurchaseResponse"] | null;
+            /** @description The Transaction it is in: for a `purchase` and a `remainder` the earliest transfer of their Reimbursement. */
+            transaction: components["schemas"]["TransactionResponse"];
+        };
         /** StatisticsResponse */
         StatisticsResponse: {
             /**
@@ -2153,6 +2204,13 @@ export interface components {
             spending: components["schemas"]["KindLinesResponse"];
             what_is_left: components["schemas"]["WhatIsLeftResponse"];
         };
+        /**
+         * StatisticsRow
+         * @description The rows of the Statistics page that have figures. The first three take
+         *     more to name: which Category, which group of which Kind, which Kind.
+         * @enum {string}
+         */
+        StatisticsRow: "category" | "group" | "kind" | "interest" | "not_filed_in" | "not_filed_out";
         /**
          * TokenResponse
          * @description What a page may hold: the short-lived access token, nothing more.
@@ -3745,6 +3803,8 @@ export interface operations {
     get_statistics_api_v1_statistics_get: {
         parameters: {
             query?: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
                 /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
                 hidden_category_id?: string[];
                 /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
@@ -3753,8 +3813,6 @@ export interface operations {
                 scale?: components["schemas"]["Scale"];
                 /** @description Any day of the period. Without one, or with one still to come, the current period. */
                 day?: string | null;
-                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
-                currency?: components["schemas"]["Currency"] | null;
             };
             header?: never;
             path?: never;
@@ -3785,14 +3843,14 @@ export interface operations {
     get_comparison_api_v1_statistics_comparison_get: {
         parameters: {
             query?: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
                 /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
                 hidden_category_id?: string[];
                 /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
                 hidden_account_id?: string[];
                 /** @description Any day of the month. Without one, or with one still to come, the current month. */
                 day?: string | null;
-                /** @description As for the figures of a period. */
-                currency?: components["schemas"]["Currency"] | null;
             };
             header?: never;
             path?: never;
@@ -3807,6 +3865,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComparisonResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_statistics_entries_api_v1_statistics_entries_get: {
+        parameters: {
+            query: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
+                /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
+                hidden_category_id?: string[];
+                /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
+                hidden_account_id?: string[];
+                /** @description The first day of the figure's column or, for a total, of the period. */
+                first: string;
+                /** @description The last one. */
+                last: string;
+                /** @description The row the figure is in: a Category by its `category_id`, a group by its `kind` and `group_id`, the total of a `kind`; the others need no more. */
+                row: components["schemas"]["StatisticsRow"];
+                /** @description For a `group` and a `kind`. */
+                kind?: components["schemas"]["CategoryKind"] | null;
+                /** @description For a `group`. Without one, the Categories in no group. */
+                group_id?: string | null;
+                /** @description For a `category`. */
+                category_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsEntryResponse"][];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

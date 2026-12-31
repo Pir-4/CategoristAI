@@ -5,7 +5,7 @@ import type { Format } from "../../i18n";
 import type { Column, Statistics } from "./queries";
 import type { Scale } from "./view";
 
-type Period = Statistics["period"];
+type Period = Pick<Statistics["period"], "scale" | "first" | "last">;
 
 /** “2026”, “March 2026”, “2–8 Mar 2026”. */
 export function periodName(period: Period, format: Format): string {
@@ -29,6 +29,14 @@ export function columnName(scale: Scale, column: Column, format: Format): string
     case "week":
       return format.weekday(column.first);
   }
+}
+
+/** A column by itself: “March 2026”, “2–8 Mar 2026”, “2 Mar 2026”. */
+export function columnFullName(scale: Scale, column: Column, format: Format): string {
+  const closer = COLUMN_SCALE[scale];
+  return closer === null
+    ? format.day(column.first)
+    : periodName({ ...column, scale: closer }, format);
 }
 
 /** What a column opens as. A day is the closest look there is. */

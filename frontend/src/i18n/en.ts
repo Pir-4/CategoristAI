@@ -583,6 +583,16 @@ export const en = {
     saved: "Total put into savings",
     notFiledIn: "Without a category, came in",
     notFiledOut: "Without a category, went out",
+    openHint: "Choose a figure in the table to see what it is made of.",
+    /** What a figure is made of, in the panel it opens. */
+    entriesFailed: "Could not load what this figure is made of",
+    noEntries: "There is nothing behind this figure any more.",
+    /** Under an amount the fee is part of. */
+    withFee: (amount: string) => `with a fee of ${amount}`,
+    /** A purchase of a split that says neither where nor what. */
+    purchase: "Purchase",
+    paidBack: (merchant: string | null) =>
+      merchant === null ? "Paid back by a transfer." : `Paid back to ${merchant}.`,
     /** Before a link for each account that has some. */
     fileRest: "Transactions without a category are in no total. Give them one:",
     leftOn: (account: string, count: string) => `${account} (${count})`,

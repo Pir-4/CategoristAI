@@ -559,6 +559,13 @@ export const ru: Messages = {
     saved: "Всего отложено",
     notFiledIn: "Без категории, пришло",
     notFiledOut: "Без категории, ушло",
+    openHint: "Нажмите на цифру в таблице, чтобы увидеть, из чего она складывается.",
+    entriesFailed: "Не удалось загрузить, из чего складывается эта цифра",
+    noEntries: "За этой цифрой больше ничего нет.",
+    withFee: (amount) => `с комиссией ${amount}`,
+    purchase: "Покупка",
+    paidBack: (merchant) =>
+      merchant === null ? "Возмещена переводом." : `Возмещена переводом: ${merchant}.`,
     fileRest: "Операции без категории не входят в итоги. Укажите им категорию:",
     leftOn: (account, count) => `${account} (${count})`,
     whatToShow: "Что показывать",
