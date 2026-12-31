@@ -124,7 +124,10 @@ The Statistics page (`src/pages/statistics/`) shows what the backend computed, d
 totals included, and adds nothing up. What the User chose to see is in its address
 (`view.ts`) and is sent with every request of the page: what is switched off (`Hidden`, the
 panel `Switches`) too, which a list the page reads elsewhere has to be narrowed by itself, as
-`LeftToFile` is. A new choice changes the address through `choose`, once per click. All its queries are under
+`LeftToFile` is. Another period is a link made by `periodPath`, from a day the backend named
+and with the other choices kept, so Back returns from it; a choice about the same period
+replaces the address instead, through `choose`, once per click. A period and its columns are
+named by `periodNames.ts`. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on

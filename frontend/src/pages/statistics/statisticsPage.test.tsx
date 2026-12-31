@@ -72,7 +72,7 @@ it("keeps a month without data empty, and leads from money not filed to filing i
 
   // When the User goes to file it, then the Account in this currency that has
   // some is offered, and opens on what is left there.
-  const links = within(screen.getByRole("main")).getAllByRole("link");
+  const links = within(screen.getByRole("main")).getAllByRole("link", { name: /\(/ });
   expect(links.map((link) => link.textContent)).toEqual(["Everyday (2)"]);
   await user.click(links[0] as HTMLElement);
   await screen.findByRole("radio", { name: "Without a category: 2", checked: true });

@@ -20,8 +20,8 @@ async def get_statistics(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> StatisticsResponse:
-    """What was spent, by Category and month of the current year, in one
-    currency."""
+    """What was spent in a year, a month or a week, by Category and by the
+    months, weeks or days in it, in one currency."""
     return StatisticsResponse.of(
         await statistics_service.read_statistics(session, user, query, today)
     )
