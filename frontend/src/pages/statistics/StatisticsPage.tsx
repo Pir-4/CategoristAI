@@ -14,6 +14,7 @@ import { LoadFailed } from "../LoadFailed";
 import { LeftToFile } from "./LeftToFile";
 import { PeriodBar } from "./PeriodBar";
 import { useStatistics } from "./queries";
+import { SpendingCharts } from "./SpendingCharts";
 import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTable } from "./StatisticsTable";
 import { Switches } from "./Switches";
@@ -82,6 +83,7 @@ export function StatisticsPage() {
         <Stack aria-busy={statistics.isPlaceholderData}>
           <PeriodBar period={data.period} />
           <StatisticsSummary statistics={data} />
+          <SpendingCharts statistics={data} />
           <StatisticsTable statistics={data} />
         </Stack>
       )}

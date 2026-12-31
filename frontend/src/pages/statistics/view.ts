@@ -28,6 +28,13 @@ export interface StatisticsView extends Hidden {
   currency?: Currency;
 }
 
+/**
+ * What the charts are made of: the Category Groups, every Category, or the
+ * Categories of one group (null for those in none). Kept apart from
+ * `StatisticsView`: the figures are the same, so it is not asked of the backend.
+ */
+export type Parts = "groups" | "categories" | { group: string | null };
+
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Anything the address has that is no choice is left out, not refused. */
@@ -42,6 +49,27 @@ function read(params: URLSearchParams): StatisticsView {
     hidden_category_id: ids("hidden_category_id"),
     hidden_account_id: ids("hidden_account_id"),
   };
+}
+
+const NO_GROUP = "no-group";
+
+function readParts(params: URLSearchParams): Parts {
+  const parts = params.get("parts");
+  if (parts === "categories") {
+    return parts;
+  }
+  if (parts === NO_GROUP) {
+    return { group: null };
+  }
+  return parts && ID.test(parts) ? { group: parts } : "groups";
+}
+
+function writeParts(params: URLSearchParams, parts: Parts) {
+  if (parts === "groups") {
+    params.delete("parts");
+  } else {
+    params.set("parts", parts === "categories" ? parts : (parts.group ?? NO_GROUP));
+  }
 }
 
 export function useStatisticsView() {
@@ -66,6 +94,14 @@ export function useStatisticsView() {
 
   return {
     view: read(params),
+    parts: readParts(params),
+    chooseParts: (parts: Parts) => choose((current) => writeParts(current, parts)),
+    /** Where the charts show these parts, for a link: opening a group is a step, as a period is. */
+    partsPath(parts: Parts): string {
+      const next = new URLSearchParams(params);
+      writeParts(next, parts);
+      return `?${next}`;
+    },
     chooseCurrency: (currency: string) => choose((current) => current.set("currency", currency)),
     chooseScale: (scale: Scale) => choose((current) => current.set("scale", scale)),
     /** Switches these on or off, all at once. */
