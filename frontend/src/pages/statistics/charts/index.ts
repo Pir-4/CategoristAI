@@ -3,5 +3,6 @@
 
 import "@mantine/charts/styles.css";
 
+export { PaceLines } from "./PaceLines";
 export { SpendingColumns } from "./SpendingColumns";
 export { SpendingRing } from "./SpendingRing";

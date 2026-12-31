@@ -369,6 +369,19 @@ class CategoryChangeResponse(DifferenceResponse):
     kind: CategoryKind
 
 
+class PaceDayResponse(BaseModel):
+    """Spending from the 1st of the month through a day."""
+
+    day: date
+    spent: Decimal
+    usual: Decimal = Field(
+        description=(
+            "By the same day of the months compared with; the median of "
+            "theirs for a Typical Month."
+        )
+    )
+
+
 class ComparisonResponse(BaseModel):
     """One month against what is usual."""
 
@@ -404,6 +417,14 @@ class ComparisonResponse(BaseModel):
         description=(
             "All of the spending. Its usual is the median of the totals, not "
             "the sum of the Categories'. Null when compared to nothing."
+        )
+    )
+    pace: list[PaceDayResponse] = Field(
+        description=(
+            "How spending got there, day by day: from the 1st to `through`, "
+            "where it is the figures of `spending`. A shorter month stays at "
+            "its end; the last day of a month that is over has the whole of "
+            "a longer one. Empty when compared to nothing."
         )
     )
     changes: list[CategoryChangeResponse] = Field(
@@ -447,6 +468,12 @@ class ComparisonResponse(BaseModel):
                 if comparison.spending
                 else None
             ),
+            pace=[
+                PaceDayResponse(
+                    day=each.day, spent=each.spent, usual=each.usual
+                )
+                for each in comparison.pace
+            ],
             changes=[
                 CategoryChangeResponse(
                     **DifferenceResponse.values(each.difference),

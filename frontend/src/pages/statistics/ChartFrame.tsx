@@ -4,6 +4,7 @@ import { useMessages } from "../../i18n";
 
 // The charts, each loaded when it is first shown inside a `ChartFrame`.
 const charts = () => import("./charts");
+export const PaceLines = lazy(async () => ({ default: (await charts()).PaceLines }));
 export const SpendingRing = lazy(async () => ({ default: (await charts()).SpendingRing }));
 export const SpendingColumns = lazy(async () => ({ default: (await charts()).SpendingColumns }));
 
