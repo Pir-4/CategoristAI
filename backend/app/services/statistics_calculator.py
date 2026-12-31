@@ -170,7 +170,7 @@ def read_period(
         for piece in money
         if piece.account_id in accounts and piece.day <= today
     ]
-    beginnings = _beginnings(come, shown.accounts, filed_from)
+    beginnings = beginnings_of(come, shown.accounts, filed_from)
     counted = [
         piece
         for piece in come
@@ -217,10 +217,10 @@ def read_reach(
     return Reach(first=first, last=today)
 
 
-def _beginnings(
+def beginnings_of(
     money: Iterable[Money],
     accounts: Iterable[Account],
-    filed_from: date | None,
+    filed_from: date | None = None,
 ) -> dict[UUID, date]:
     """The day each of the Accounts is counted from: its Filing Start, or,
     without one, the day of its first money that is filed or could be.

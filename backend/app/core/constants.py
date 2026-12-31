@@ -240,6 +240,29 @@ class Scale(StrEnum):
     WEEK = auto()
 
 
+class ComparedTo(StrEnum):
+    """What a month is compared to on the Statistics page."""
+
+    TYPICAL_MONTH = auto()
+    PREVIOUS_MONTH = auto()
+    """Until there is a Typical Month."""
+
+    NOTHING = auto()
+
+
+class LeftOutReason(StrEnum):
+    """Why a month that is over is not full, so not in the Typical Month."""
+
+    FILED_FROM_LATER = auto()
+    """An Account is filed from a day after its first."""
+
+    DATA_ENDS_EARLIER = auto()
+    """The statements of an Account do not reach its last day."""
+
+    NOT_FILED = auto()
+    """Some of its money has no Category yet."""
+
+
 class BatchStatus(StrEnum):
     """An Upload Batch is a Draft until it is confirmed."""
 

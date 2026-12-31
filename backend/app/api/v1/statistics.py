@@ -7,7 +7,12 @@ from fastapi.routing import APIRouter
 from app.api.dependencies import get_current_user, get_today
 from app.core import AsyncSession, get_session
 from app.models import User
-from app.schemas import StatisticsQuery, StatisticsResponse
+from app.schemas import (
+    ComparisonQuery,
+    ComparisonResponse,
+    StatisticsQuery,
+    StatisticsResponse,
+)
 from app.services import statistics_service
 
 router = APIRouter(prefix="/statistics", tags=["statistics"])
@@ -25,4 +30,18 @@ async def get_statistics(
     in one currency."""
     return StatisticsResponse.of(
         await statistics_service.read_statistics(session, user, query, today)
+    )
+
+
+@router.get("/comparison")
+async def get_comparison(
+    query: Annotated[ComparisonQuery, Query()],
+    today: date = Depends(get_today),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ComparisonResponse:
+    """What differs in a month from a Typical Month, by Category, and which
+    months the Typical Month is made of."""
+    return ComparisonResponse.of(
+        await statistics_service.read_comparison(session, user, query, today)
     )

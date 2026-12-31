@@ -42,6 +42,19 @@ def money_that_counts(
     payment counts, as the money is spent. Not made before its Account's
     Filing Start: by the Purchase Day, since the bank may book it days later.
     """
+    return _whenever_made(user, types).where(
+        # The day itself is in: compared with a moment, it is its midnight.
+        or_(
+            Account.filing_start.is_(None),
+            Transaction.start_date >= Account.filing_start,
+        )
+    )
+
+
+def _whenever_made(
+    user: User, types: Collection[TransactionType]
+) -> Select[tuple[Transaction]]:
+    """`money_that_counts`, that of before the Filing Start included."""
     return (
         owned_transactions(user)
         .outerjoin(UploadBatch, Transaction.batch_id == UploadBatch.id)
@@ -49,11 +62,6 @@ def money_that_counts(
             Transaction.transaction_type.in_(types),
             Transaction.bank_state != BankState.REVERTED,
             IS_CONFIRMED,
-            # The day itself is in: compared with a moment, it is its midnight.
-            or_(
-                Account.filing_start.is_(None),
-                Transaction.start_date >= Account.filing_start,
-            ),
         )
     )
 
@@ -63,6 +71,18 @@ def without_category(user: User) -> Select[tuple[Transaction]]:
     unexecuted, for the caller to say what of the transfers of a
     Reimbursement, which never have one."""
     return money_that_counts(user).where(Transaction.category_id.is_(None))
+
+
+async def fileable_accounts(session: AsyncSession, user: User) -> set[UUID]:
+    """The Accounts that have anything that can be filed, whenever it was made:
+    one whose statements end before its Filing Start is still to have more. By
+    the rows and not the Product, so a vault with only interest is not one."""
+    result = await session.execute(
+        _whenever_made(user, CATEGORISABLE_TYPES)
+        .with_only_columns(Transaction.account_id)
+        .distinct()
+    )
+    return set(result.scalars())
 
 
 async def left_to_file(
