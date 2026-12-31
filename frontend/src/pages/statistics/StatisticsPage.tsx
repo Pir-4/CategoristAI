@@ -15,12 +15,13 @@ import { LeftToFile } from "./LeftToFile";
 import { PeriodBar } from "./PeriodBar";
 import { useStatistics } from "./queries";
 import { StatisticsTable } from "./StatisticsTable";
+import { Switches } from "./Switches";
 import { useStatisticsView } from "./view";
 
 /** What the User's money went on, by Category and month. */
 export function StatisticsPage() {
   const { statistics: text, shell } = useMessages();
-  const { view, chooseCurrency } = useStatisticsView();
+  const { view, chooseCurrency, show, showEverything } = useStatisticsView();
   const statistics = useStatistics(view);
   const { data } = statistics;
 
@@ -56,6 +57,14 @@ export function StatisticsPage() {
         </Center>
       )}
 
+      {data?.currency && data.anything_filed && (
+        <Switches
+          currency={data.currency}
+          hidden={view}
+          onShow={show}
+          onShowEverything={showEverything}
+        />
+      )}
       {data && !data.anything_filed && (
         <EmptyState py="xl" title={text.nothing} description={text.nothingHint}>
           <EmptyState.Actions>
@@ -74,7 +83,13 @@ export function StatisticsPage() {
           <StatisticsTable statistics={data} />
         </Stack>
       )}
-      {data?.currency && <LeftToFile currency={data.currency} />}
+      {data?.currency && (
+        <LeftToFile
+          currency={data.currency}
+          // With nothing filed there are no figures, nor switches to undo it by.
+          hiddenAccounts={data.anything_filed ? view.hidden_account_id : []}
+        />
+      )}
     </Stack>
   );
 }
