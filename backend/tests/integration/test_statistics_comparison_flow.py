@@ -4,7 +4,7 @@ Which months are full and what differs is decided in
 `tests/unit/test_statistics_comparison.py`.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -12,43 +12,19 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_today
 from app.core import BatchStatus, TransactionType
-from app.main import app
 from app.models import Reconciliation, UploadBatch
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    auto_test_name,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
-
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
-
-
-async def _create(
-    client: AsyncClient, user: RegisteredUser, path: str, **body
-) -> UUID:
-    response = await client.post(path, json=body, headers=user.headers)
-    assert response.status_code in (200, 201), response.text
-    return UUID(response.json()["id"])
-
-
-async def _account(
-    client: AsyncClient, user: RegisteredUser, name: str, start: str | None
-) -> UUID:
-    return await _create(
-        client,
-        user,
-        "/accounts",
-        name=name,
-        institution="revolut",
-        product="Current",
-        currency="GBP",
-        aliases=[],
-        filing_start=start,
-    )
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 
 async def _reconcile(
@@ -95,11 +71,13 @@ async def test_a_month_is_compared_with_the_switches_of_the_page(
     # reconciled twice, and somebody else's money.
     user: RegisteredUser = await register_user()
     joint_name, food_name, salary_name = [auto_test_name(6) for _ in range(3)]
-    everyday = await _account(client, user, auto_test_name(6), "2026-01-01")
-    joint = await _account(client, user, joint_name, "2026-02-02")
-    food = await _create(client, user, "/categories", name=food_name)
-    salary = await _create(
-        client, user, "/categories", name=salary_name, kind="income"
+    everyday = await create_account(client, user, filing_start="2026-01-01")
+    joint = await create_account(
+        client, user, name=joint_name, filing_start="2026-02-02"
+    )
+    food = await create_category(client, user, name=food_name)
+    salary = await create_category(
+        client, user, name=salary_name, kind="income"
     )
     await _reconcile(session, everyday, datetime(2026, 5, 14, 9, 15))
     await _reconcile(session, everyday, datetime(2026, 4, 2, 9, 15))
@@ -131,6 +109,7 @@ async def test_a_month_is_compared_with_the_switches_of_the_page(
         "month": {"first": "2026-05-01", "last": "2026-05-31"},
         "currency": "GBP",
         "compared_to": "previous_month",
+        "waits_for_data": False,
         "compared_with": [april],
         "through": "2026-05-10",
         "full_months": [april],
@@ -246,7 +225,9 @@ async def test_who_has_something_to_file_is_told_by_the_rows(
         ),
         (new, TransactionType.EXPENSE, datetime(2026, 4, 9), "2026-05-01"),
     ):
-        account = await _account(client, user, name, start)
+        account = await create_account(
+            client, user, name=name, filing_start=start
+        )
         await transaction_factory(
             user.user_id,
             account_id=account,

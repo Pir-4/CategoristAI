@@ -5,52 +5,27 @@ What the figures then add up to is the calculator's
 (`tests/unit/test_statistics_income.py`).
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
 
-from app.api.dependencies import get_today
 from app.core import BankState, TransactionType
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    auto_test_name,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 DAY = datetime(2026, 3, 10, 9, 15)
-
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
-
-
-async def _create(
-    client: AsyncClient, user: RegisteredUser, path: str, **body
-) -> dict:
-    response = await client.post(path, json=body, headers=user.headers)
-    assert response.status_code in (200, 201), response.text
-    return response.json()
-
-
-async def _account(client: AsyncClient, user: RegisteredUser, **body) -> UUID:
-    account = await _create(
-        client,
-        user,
-        "/accounts",
-        **{
-            "name": auto_test_name(6),
-            "institution": "revolut",
-            "product": "Current",
-            "currency": "GBP",
-            "aliases": [],
-            **body,
-        },
-    )
-    return UUID(account["id"])
 
 
 async def _statistics(client: AsyncClient, user: RegisteredUser) -> dict:
@@ -66,31 +41,31 @@ async def test_the_category_and_not_the_bank_says_what_income_is(
     back from a broker as income. Each counts by the Kind of its Category."""
     # Given a salary and a withdrawal, both typed the wrong way round.
     user: RegisteredUser = await register_user()
-    account = await _account(client, user)
+    account = await create_account(client, user)
 
-    async def file(name, kind, amount, bank_type):
-        category = await _create(
-            client, user, "/categories", name=name, kind=kind
-        )
+    async def file(kind, amount, bank_type) -> str:
+        name = auto_test_name(6)
+        category = await create_category(client, user, name=name, kind=kind)
         await transaction_factory(
             user.user_id,
             account_id=account,
             amount=Decimal(amount),
             start_date=DAY,
-            category_id=UUID(category["id"]),
+            category_id=category,
             transaction_type=bank_type,
         )
+        return name
 
     transfer = TransactionType.EXTERNAL_TRANSFER
-    await file("Salary", "income", "1000.00", transfer)
-    await file("Broker", "savings", "300.00", TransactionType.INCOME)
-    await file("Rent", "spending", "-400.00", transfer)
+    salary = await file("income", "1000.00", transfer)
+    await file("savings", "300.00", TransactionType.INCOME)
+    await file("spending", "-400.00", transfer)
 
     # When the page is read, then the salary alone is income, under its name.
     page = await _statistics(client, user)
     assert page["income"]["total"] == "1000.00"
     [group] = page["income"]["groups"]
-    assert [row["name"] for row in group["categories"]] == ["Salary"]
+    assert [row["name"] for row in group["categories"]] == [salary]
     # And what came back lowers what was put aside.
     assert page["savings"]["total"] == "-300.00"
     assert page["what_is_left"] == {
@@ -108,8 +83,8 @@ async def test_interest_is_income_and_is_never_asked_about(
     Filing Start of its own: it counts from the earliest one there is."""
     # Given an Account filed from 5 March with a payment, and a vault.
     user: RegisteredUser = await register_user()
-    main = await _account(client, user, filing_start="2026-03-05")
-    vault = await _account(client, user, product="Savings")
+    main = await create_account(client, user, filing_start="2026-03-05")
+    vault = await create_account(client, user, product="Savings")
     await transaction_factory(
         user.user_id, account_id=main, amount=Decimal("-9.00"), start_date=DAY
     )
@@ -153,8 +128,8 @@ async def test_without_a_filing_start_a_vault_counts_from_the_first_payment(
     """Its own interest, however old, does not open the page."""
     # Given no Filing Start anywhere, and interest older than the payment.
     user: RegisteredUser = await register_user()
-    main = await _account(client, user)
-    vault = await _account(client, user, product="Savings")
+    main = await create_account(client, user)
+    vault = await create_account(client, user, product="Savings")
     await transaction_factory(
         user.user_id, account_id=main, amount=Decimal("-9.00"), start_date=DAY
     )

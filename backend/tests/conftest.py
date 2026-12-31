@@ -12,7 +12,7 @@ The application under test shares the test's session through FastAPI's
 SAVEPOINT instead of the real transaction.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -20,6 +20,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.api.dependencies import get_today
 from app.core import (
     BatchStatus,
     Currency,
@@ -48,6 +49,7 @@ from tests.test_data.ledger import (
     SEED_START_DATE,
     SEED_TRANSACTION_TYPE,
 )
+from tests.test_data.statistics_cases import TODAY
 from tests.test_data.users import DEFAULT_PASSWORD
 
 engine = create_async_engine(str(settings.data_base.sql_url))
@@ -82,6 +84,14 @@ async def client(session: AsyncSession):
     ) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def today(client: AsyncClient) -> date:
+    """The day the Statistics are read on, for a file that asks for it with
+    `usefixtures`. `client` clears the overrides when the test ends."""
+    app.dependency_overrides[get_today] = lambda: TODAY
+    return TODAY
 
 
 @pytest.fixture

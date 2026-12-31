@@ -1347,6 +1347,11 @@
             ],
             "description": "The last day compared, here and as many days into the other months. The month's own last day when it is over; null when compared to nothing.",
             "title": "Through"
+          },
+          "waits_for_data": {
+            "description": "With `nothing`: whether that is only because the data does not reach this month yet, and there are months to compare it with.",
+            "title": "Waits For Data",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1354,6 +1359,7 @@
           "currency",
           "compared_to",
           "compared_with",
+          "waits_for_data",
           "through",
           "full_months",
           "left_out",

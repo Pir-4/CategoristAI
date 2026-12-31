@@ -1,5 +1,5 @@
-"""Period cases - the columns of a month and a week, and how far the page can
-be paged.
+"""Period cases - the columns of a year, a month and a week, and how far the
+page can be paged.
 
 Every day is written out from a calendar, never worked out by the code: 1 March
 2026 is a Sunday, 1 June 2026 a Monday and 1 January 2026 a Thursday.
@@ -10,7 +10,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from app.core import Scale
-from app.models import Account
+from app.models import Account, Spread
 from app.services.statistics_calculator import Money
 from tests.test_data.statistics_cases import money
 from tests.test_data.statistics_income_cases import interest
@@ -29,6 +29,26 @@ def _each(*days: date) -> list[tuple[date, date]]:
 
 
 COLUMNS_CASES: list[ColumnsCase] = [
+    ColumnsCase(
+        # A leap one.
+        id="a_year_is_its_twelve_months",
+        scale=Scale.YEAR,
+        day=date(2028, 2, 29),
+        columns=[
+            (date(2028, 1, 1), date(2028, 1, 31)),
+            (date(2028, 2, 1), date(2028, 2, 29)),
+            (date(2028, 3, 1), date(2028, 3, 31)),
+            (date(2028, 4, 1), date(2028, 4, 30)),
+            (date(2028, 5, 1), date(2028, 5, 31)),
+            (date(2028, 6, 1), date(2028, 6, 30)),
+            (date(2028, 7, 1), date(2028, 7, 31)),
+            (date(2028, 8, 1), date(2028, 8, 31)),
+            (date(2028, 9, 1), date(2028, 9, 30)),
+            (date(2028, 10, 1), date(2028, 10, 31)),
+            (date(2028, 11, 1), date(2028, 11, 30)),
+            (date(2028, 12, 1), date(2028, 12, 31)),
+        ],
+    ),
     ColumnsCase(
         # Begins with one day of a week and ends with two of another.
         id="the_weeks_of_a_month_are_cut_at_its_edges",
@@ -170,6 +190,29 @@ PAGING_CASES: list[PagingCase] = [
         first=date(2026, 4, 1),
         previous=date(2026, 3, 9),
         next=date(2026, 5, 1),
+    ),
+    PagingCase(
+        # One paid in May for the months from April, and one still to be paid
+        # for those from January, which has no parts yet.
+        id="without_any_filing_start_the_first_part_of_a_payment",
+        scale=Scale.WEEK,
+        day=date(2026, 4, 8),
+        starts=(None,),
+        money=(
+            money(
+                "-9.00",
+                day=date(2026, 5, 2),
+                spread=Spread(3, date(2026, 4, 1)),
+            ),
+            money(
+                "-9.00",
+                day=date(2026, 5, 21),
+                spread=Spread(3, date(2026, 1, 1)),
+            ),
+        ),
+        first=date(2026, 4, 6),
+        previous=date(2026, 4, 1),
+        next=date(2026, 4, 13),
     ),
     PagingCase(
         # Interest is never filed: there is nothing to do on its pages.

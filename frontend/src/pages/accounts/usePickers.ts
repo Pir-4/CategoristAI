@@ -30,6 +30,14 @@ export function usePickers() {
         pickers.current.delete(id);
       };
     },
+    /** The User is done here, and the next row need not be: the focus stays, but for a touch screen. */
+    leave(id: string) {
+      const field = pickers.current.get(id);
+      if (touch && field === document.activeElement) {
+        // With the focus goes the keyboard, which lies over the list.
+        field?.blur();
+      }
+    },
     /** To the next picker: among the rows `below`, or else to the button of the next page. */
     moveOn(id: string, below: string[], focusNextPage: () => void) {
       const field = pickers.current.get(id);

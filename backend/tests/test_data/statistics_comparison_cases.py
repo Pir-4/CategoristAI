@@ -7,11 +7,11 @@ are worked out by hand from the amounts, never copied from the code.
 Months are written "2026-03", and TODAY is 20 May 2026.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from uuid import uuid4
 
-from app.core import ComparedTo, LeftOutReason
+from app.core import ComparedTo, EntryKind, LeftOutReason
 from app.models import Account, Spread
 from app.services.statistics_calculator import Money
 from tests.test_data.statistics_cases import TODAY, money
@@ -146,15 +146,46 @@ FULL_MONTHS_CASES: list[FullMonthsCase] = [
             ("2026-02", LeftOutReason.FILED_FROM_LATER, ["Later"]),
         ],
     ),
+    # Without one an Account is filed from the beginning, so the month of its
+    # first Transaction is as full as those after it.
     FullMonthsCase(
-        id="without_a_filing_start_the_first_money_is_where_it_begins",
+        id="without_a_filing_start_the_month_of_the_first_payment_is_full",
         accounts=[_NO_START],
         checked={_NO_START: _14},
         money=[
             money("-1.00", day=date(2026, 2, 9), account_id=_NO_START.id),
         ],
+        full=["2026-02", "2026-03", "2026-04"],
+    ),
+    FullMonthsCase(
+        # Bought in January and paid back in March: nothing says that the
+        # Account was in use before.
+        id="a_purchase_paid_back_later_makes_no_month_before_that_full",
+        accounts=[_NO_START],
+        checked={_NO_START: _14},
+        money=[
+            replace(
+                money("-1.00", day=date(2026, 1, 9), account_id=_NO_START.id),
+                kind=EntryKind.PURCHASE,
+                paid_back=date(2026, 3, 9),
+            ),
+            money("-1.00", day=date(2026, 4, 9), account_id=_NO_START.id),
+        ],
         full=["2026-03", "2026-04"],
-        left_out=[("2026-02", LeftOutReason.FILED_FROM_LATER, ["No start"])],
+    ),
+    FullMonthsCase(
+        id="nor_do_the_months_a_later_payment_covers",
+        accounts=[_NO_START],
+        checked={_NO_START: _14},
+        money=[
+            money(
+                "-90.00",
+                day=date(2026, 3, 9),
+                account_id=_NO_START.id,
+                spread=Spread(3, date(2026, 1, 1)),
+            ),
+        ],
+        full=["2026-03", "2026-04"],
     ),
     FullMonthsCase(
         # A Filing Start of its own does not make it one that is filed.
@@ -206,6 +237,12 @@ FULL_MONTHS_CASES: list[FullMonthsCase] = [
             ("2026-03", LeftOutReason.NOT_FILED, ["Everyday"]),
         ],
     ),
+    # Such as a card checked by a shop: it would change no figure.
+    FullMonthsCase(
+        id="an_amount_of_nothing_is_not_left_to_file",
+        money=[on("02-28", "0.00", None)],
+        full=["2026-01", "2026-02", "2026-03", "2026-04"],
+    ),
     FullMonthsCase(
         id="nothing_ever_filed_has_no_months",
         accounts=[_VAULT],
@@ -220,6 +257,8 @@ class ComparisonCase:
     id: str
     money: list[Money]
     compared_to: ComparedTo
+    waits_for_data: bool = False
+    """Whether it is compared to nothing for want of statements alone."""
     months: list[str] = field(default_factory=list)
     """Those it is compared to."""
     through: date | None = None
@@ -393,9 +432,19 @@ COMPARISON_CASES: list[ComparisonCase] = [
         compared_to=ComparedTo.NOTHING,
     ),
     ComparisonCase(
-        id="nor_has_a_month_the_data_does_not_reach",
+        # Four full months are behind it.
+        id="a_month_the_data_does_not_reach_waits_for_it",
         checked=date(2026, 4, 30),
         money=[on("05-02", "-10.00")],
+        compared_to=ComparedTo.NOTHING,
+        waits_for_data=True,
+    ),
+    ComparisonCase(
+        id="the_first_month_would_have_nothing_with_the_data_either",
+        month=date(2026, 1, 1),
+        checked=date(2025, 12, 31),
+        today=date(2026, 1, 2),
+        money=[on("01-02", "-10.00")],
         compared_to=ComparedTo.NOTHING,
     ),
     ComparisonCase(

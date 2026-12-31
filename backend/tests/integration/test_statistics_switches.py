@@ -1,45 +1,24 @@
 """What the User switched off on the Statistics page, through the API."""
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 
-from app.api.dependencies import get_today
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    auto_test_name,
+    create,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
-
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
-
-
-async def _create(
-    client: AsyncClient, user: RegisteredUser, path: str, **body
-) -> str:
-    response = await client.post(path, json=body, headers=user.headers)
-    assert response.status_code in (200, 201), response.text
-    return response.json()["id"]
-
-
-async def _account(client: AsyncClient, user: RegisteredUser) -> str:
-    return await _create(
-        client,
-        user,
-        "/accounts",
-        name=auto_test_name(6),
-        institution="revolut",
-        product="Current",
-        currency="GBP",
-        aliases=[],
-        filing_start="2026-03-01",
-    )
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 
 async def _statistics(
@@ -61,20 +40,17 @@ async def test_what_is_switched_off_is_in_no_figure(
     # Given two Categories in a group, and money in both and in none on each
     # of two Accounts. Every amount is another power of two.
     user: RegisteredUser = await register_user()
-    group = await _create(
+    group = await create(
         client, user, "/category-groups", name=auto_test_name(6)
     )
     rent, food = [
-        await _create(
-            client,
-            user,
-            "/categories",
-            name=auto_test_name(6),
-            group_id=group,
-        )
+        str(await create_category(client, user, group_id=group["id"]))
         for _ in range(2)
     ]
-    main, joint = [await _account(client, user) for _ in range(2)]
+    main, joint = [
+        str(await create_account(client, user, filing_start="2026-03-01"))
+        for _ in range(2)
+    ]
     amount = 1
     for account in (main, joint):
         for category in (rent, food, None):
@@ -87,8 +63,8 @@ async def test_what_is_switched_off_is_in_no_figure(
             )
             amount *= 2
     other: RegisteredUser = await register_user()
-    theirs = await _create(client, other, "/categories", name="Theirs")
-    their_account = await _account(client, other)
+    theirs = str(await create_category(client, other))
+    their_account = str(await create_account(client, other))
 
     async def read(**hidden: list[str]) -> tuple:
         page = await _statistics(client, user, **hidden)

@@ -49,7 +49,7 @@ function ComparedTo({ comparison }: { comparison: Comparison }) {
   const full = format.count(full_months.length);
   const [other] = compared_with;
   if (compared_to === "nothing" || !other || through === null) {
-    return <Text>{text.nothing(name)}</Text>;
+    return <Text>{comparison.waits_for_data ? text.waits(name) : text.nothing(name)}</Text>;
   }
   return (
     <Text>
@@ -64,8 +64,9 @@ function ComparedTo({ comparison }: { comparison: Comparison }) {
 /** All of the spending, then the Categories, the largest difference first, as the backend lists them. */
 function Differences({ comparison }: { comparison: Comparison }) {
   const { comparison: text, statistics, categories } = useMessages();
-  const { currency, spending, changes, compared_to: against } = comparison;
-  if (currency === null || spending === null || against === "nothing") {
+  const format = useFormat();
+  const { month, through, currency, spending, changes, compared_to: against } = comparison;
+  if (currency === null || spending === null || through === null || against === "nothing") {
     return null;
   }
   return (
@@ -75,7 +76,10 @@ function Differences({ comparison }: { comparison: Comparison }) {
           <Table.Tr>
             <Table.Th scope="col">{statistics.category}</Table.Th>
             <Table.Th scope="col" ta="right" visibleFrom={WIDE}>
-              {text.thisMonth}
+              {/* Not all of a month in progress, which the table above has. */}
+              {through === month.last
+                ? format.month(month.first)
+                : format.daysAndMonth(month.first, through)}
             </Table.Th>
             <Table.Th scope="col" ta="right" visibleFrom={WIDE}>
               {text.against[against]}

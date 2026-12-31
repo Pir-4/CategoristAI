@@ -496,7 +496,7 @@ class SpreadWithoutCategoryError(AppError):
 
     Statistics spread what a Category holds, so there is nothing to spread.
     409: filing the Transaction, in the same request too, makes it
-    acceptable.
+    acceptable. The context names the Transaction.
     """
 
     code = ErrorCode.SPREAD_WITHOUT_CATEGORY

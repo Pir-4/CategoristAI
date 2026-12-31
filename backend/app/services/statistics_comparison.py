@@ -12,7 +12,7 @@ among them, such as a vault with only interest, is waited for by nobody.
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from statistics import median
 from uuid import UUID
@@ -23,15 +23,14 @@ from app.services.statistics_calculator import (
     ZERO,
     Money,
     Shown,
+    Way,
     what_counts,
 )
-from app.services.statistics_periods import Span, month_span
+from app.services.statistics_periods import DAY, Span, month_span
+from app.services.statistics_spread import PENNY
 
 MONTHS_NEEDED = 3
 """How many full months there must be for a Typical Month."""
-
-_DAY = timedelta(days=1)
-_PENNY = Decimal("0.01")
 
 CheckedThrough = Mapping[UUID, date | None]
 
@@ -98,6 +97,10 @@ class Comparison:
     """The months that say what is usual: the full ones, or the previous one
     alone."""
 
+    waits_for_data: bool
+    """Whether it is compared to nothing only because the data does not reach
+    this month yet: there are months to compare it to."""
+
     through: date | None
     """The last day of the month that is compared, and of as many days of the
     others. Its own last day for a month that is over; None when there is
@@ -137,7 +140,7 @@ def read_data_through(
 
 
 def compare_month(
-    money: Iterable[Money],
+    money: Collection[Money],
     shown: Shown,
     day: date,
     today: date,
@@ -150,31 +153,27 @@ def compare_month(
     counted from its first day, as the previous one must: part of a month
     would look like a cheap one.
     """
-    counted = what_counts(money, shown.accounts, today)
-    come = counted.money
+    come = what_counts(money, shown.accounts, today).money
     filed = [account for account in shown.accounts if account.id in checked]
-    beginnings = {
-        account.id: counted.beginnings[account.id]
-        for account in filed
-        if account.id in counted.beginnings
-    }
+    beginnings = _whole_from(money, filed, today)
     full, left_out = _full_months(come, filed, beginnings, today, checked)
 
     month = month_span(day)
-    previous = month_span(month.first - _DAY)
+    previous = month_span(month.first - DAY)
     data_through = read_data_through(filed, checked).day
     through = min(data_through or date.min, month.last, today)
     compared_to, against = ComparedTo.NOTHING, ()
-    if through >= month.first and _is_whole(month, beginnings):
+    if _is_whole(month, beginnings):
         if len(full) >= MONTHS_NEEDED:
             compared_to, against = ComparedTo.TYPICAL_MONTH, full
         elif _is_whole(previous, beginnings):
             compared_to, against = ComparedTo.PREVIOUS_MONTH, (previous,)
-    if not against:
+    if not against or through < month.first:
         return Comparison(
             month=month,
-            compared_to=compared_to,
+            compared_to=ComparedTo.NOTHING,
             compared_with=(),
+            waits_for_data=bool(against),
             through=None,
             full_months=full,
             left_out=left_out,
@@ -194,7 +193,9 @@ def compare_month(
     changes = [
         CategoryChange(
             category=category,
-            difference=compared(_by_day(come, [category]), through),
+            difference=compared(
+                _by_day(come, [category], Way.of(category.kind)), through
+            ),
         )
         for category in shown.categories
     ]
@@ -205,6 +206,7 @@ def compare_month(
             for category in shown.categories
             if category.kind is CategoryKind.SPENDING
         ],
+        Way.of(CategoryKind.SPENDING),
     )
     days = [
         (day, compared(spent, day))
@@ -214,6 +216,7 @@ def compare_month(
         month=month,
         compared_to=compared_to,
         compared_with=against,
+        waits_for_data=False,
         through=through,
         full_months=full,
         left_out=left_out,
@@ -244,6 +247,32 @@ def _waited_for(
     )[-1:]
 
 
+def _whole_from(
+    money: Iterable[Money], accounts: Iterable[Account], today: date
+) -> dict[UUID, date]:
+    """The day from which the months of each Account can be whole: its Filing
+    Start or, without one, the 1st of the month of its first Transaction. That
+    month has all there is of the Account, whatever day the first one was on.
+
+    Not the day `what_counts` begins at. That may be of a purchase that was
+    paid back later, or of a part of a payment, and says nothing of whether
+    the Account was in use. One that has nothing yet is left out.
+    """
+    first: dict[UUID, date] = {}
+    for piece in money:
+        day = piece.paid_back or piece.day
+        if not piece.is_interest and day <= today:
+            first[piece.account_id] = min(
+                first.get(piece.account_id, day), day.replace(day=1)
+            )
+    beginnings = {}
+    for account in accounts:
+        day = account.filing_start or first.get(account.id)
+        if day is not None:
+            beginnings[account.id] = day
+    return beginnings
+
+
 def _full_months(
     money: Sequence[Money],
     filed: Sequence[Account],
@@ -251,7 +280,7 @@ def _full_months(
     today: date,
     checked: CheckedThrough,
 ) -> tuple[tuple[Span, ...], tuple[LeftOutMonth, ...]]:
-    """The months that are over, from the first anything is filed in: the
+    """The months that are over, from the first an Account is filed in: the
     full ones, and the rest with the reason. The current month is in neither:
     it is not over on its last day, whatever is booked by then."""
     full, left_out = [], []
@@ -261,11 +290,7 @@ def _full_months(
         not_filed = {
             piece.account_id
             for piece in money
-            if piece.category_id is None
-            and not piece.is_interest
-            # Nothing is nothing to the page either.
-            and piece.amount
-            and month.first <= piece.day <= month.last
+            if piece.is_left_to_file and month.first <= piece.day <= month.last
         }
         reasons = (
             (
@@ -299,12 +324,12 @@ def _full_months(
                 break
         else:
             full.append(month)
-        month = month_span(month.last + _DAY)
+        month = month_span(month.last + DAY)
     return tuple(full), tuple(left_out)
 
 
 def _is_whole(month: Span, beginnings: Mapping[UUID, date]) -> bool:
-    """Whether every Account with something to file counts from its first day
+    """Whether every Account with something to file is filed from its first day
     on."""
     return bool(beginnings) and max(beginnings.values()) <= month.first
 
@@ -321,20 +346,17 @@ def _same_days(other: Span, month: Span, through: date) -> Span:
 
 
 def _by_day(
-    money: Iterable[Money], categories: Collection[Category]
+    money: Iterable[Money], categories: Collection[Category], way: Way
 ) -> dict[date, Decimal]:
-    """What these Categories, all of one Kind, come to on each day that has
-    any."""
+    """What these Categories come to on each day that has any, signed as
+    their rows are."""
     ids = {category.id for category in categories}
-    is_income = any(
-        category.kind is CategoryKind.INCOME for category in categories
-    )
     by_day: dict[date, Decimal] = {}
     for piece in money:
         if piece.category_id in ids:
-            # Subtracted, not negated: "-0.00" is no amount.
-            signed = piece.amount if is_income else ZERO - piece.amount
-            by_day[piece.day] = by_day.get(piece.day, ZERO) + signed
+            by_day[piece.day] = by_day.get(piece.day, ZERO) + way.shown(
+                piece.amount
+            )
     return by_day
 
 
@@ -349,5 +371,5 @@ def _difference(
         amount=amount(now),
         # An even number of months can put it between two pennies; zero is
         # added, as rounding a small negative makes "-0.00".
-        usual=middle.quantize(_PENNY) + ZERO,
+        usual=middle.quantize(PENNY) + ZERO,
     )

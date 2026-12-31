@@ -35,8 +35,10 @@ export interface StatisticsView extends Hidden {
  * Categories of one group (null for those in none). Kept apart from
  * `StatisticsView`: the figures are the same, so it is not asked of the backend.
  */
-export type Parts = "groups" | "categories" | { group: string | null };
+export type Breakdown = "groups" | "categories" | { group: string | null };
 
+/** In the years the backend takes: it refuses a slip in the year. */
+const DAY = /^20\d{2}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Anything the address has that is no choice is left out, not refused. */
@@ -46,7 +48,7 @@ function read(params: URLSearchParams): StatisticsView {
   const ids = (name: keyof Hidden) => params.getAll(name).filter((each) => ID.test(each));
   return {
     scale: SCALES.find((each) => each === params.get("scale")) ?? "year",
-    ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) && { day }),
+    ...(day && DAY.test(day) && { day }),
     ...(currency && { currency }),
     ...(params.get("spread") === "true" && { spread: true }),
     hidden_category_id: ids("hidden_category_id"),
@@ -56,7 +58,7 @@ function read(params: URLSearchParams): StatisticsView {
 
 const NO_GROUP = "no-group";
 
-function readParts(params: URLSearchParams): Parts {
+function readBreakdown(params: URLSearchParams): Breakdown {
   const parts = params.get("parts");
   if (parts === "categories") {
     return parts;
@@ -67,11 +69,11 @@ function readParts(params: URLSearchParams): Parts {
   return parts && ID.test(parts) ? { group: parts } : "groups";
 }
 
-function writeParts(params: URLSearchParams, parts: Parts) {
-  if (parts === "groups") {
+function writeBreakdown(params: URLSearchParams, breakdown: Breakdown) {
+  if (breakdown === "groups") {
     params.delete("parts");
   } else {
-    params.set("parts", parts === "categories" ? parts : (parts.group ?? NO_GROUP));
+    params.set("parts", breakdown === "categories" ? breakdown : (breakdown.group ?? NO_GROUP));
   }
 }
 
@@ -97,12 +99,13 @@ export function useStatisticsView() {
 
   return {
     view: read(params),
-    parts: readParts(params),
-    chooseParts: (parts: Parts) => choose((current) => writeParts(current, parts)),
-    /** Where the charts show these parts, for a link: opening a group is a step, as a period is. */
-    partsPath(parts: Parts): string {
+    breakdown: readBreakdown(params),
+    chooseBreakdown: (breakdown: Breakdown) =>
+      choose((current) => writeBreakdown(current, breakdown)),
+    /** Where the charts show this breakdown, for a link: opening a group is a step, as a period is. */
+    breakdownPath(breakdown: Breakdown): string {
       const next = new URLSearchParams(params);
-      writeParts(next, parts);
+      writeBreakdown(next, breakdown);
       return `?${next}`;
     },
     chooseCurrency: (currency: string) => choose((current) => current.set("currency", currency)),

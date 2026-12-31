@@ -2,7 +2,7 @@
 endpoints together, as what one lists has to add up to what the other says.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -10,51 +10,21 @@ from uuid import UUID, uuid4
 import pytest
 from httpx import AsyncClient
 
-from app.api.dependencies import get_today
-from app.core import TransactionType
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from app.core import ErrorCode, TransactionType
+from tests.helpers import (
+    RegisteredUser,
+    auto_test_name,
+    create,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
-
-
-async def _create(
-    client: AsyncClient, user: RegisteredUser, path: str, **body
-) -> dict:
-    response = await client.post(path, json=body, headers=user.headers)
-    assert response.status_code in (200, 201), response.text
-    return response.json()
-
-
-async def _account(client: AsyncClient, user: RegisteredUser, **body) -> UUID:
-    account = await _create(
-        client,
-        user,
-        "/accounts",
-        **{
-            "name": auto_test_name(6),
-            "institution": "revolut",
-            "product": "Current",
-            "currency": "GBP",
-            "aliases": [],
-            "filing_start": "2026-03-01",
-            **body,
-        },
-    )
-    return UUID(account["id"])
-
-
-async def _category(client: AsyncClient, user: RegisteredUser, **body) -> UUID:
-    category = await _create(
-        client, user, "/categories", name=auto_test_name(6), **body
-    )
-    return UUID(category["id"])
+START = "2026-03-01"
 
 
 async def _read(
@@ -102,18 +72,22 @@ async def test_what_is_listed_adds_up_to_every_figure(
     # Given a group with Categories of two Kinds, one of savings outside it,
     # and money of every sort on two Accounts, interest in a vault included.
     user: RegisteredUser = await register_user()
-    group = await _create(
+    group = await create(
         client, user, "/category-groups", name=auto_test_name(6)
     )
-    food = await _category(client, user, group_id=group["id"])
-    rent = await _category(client, user, group_id=group["id"])
-    cashback = await _category(
+    food = await create_category(client, user, group_id=group["id"])
+    rent = await create_category(client, user, group_id=group["id"])
+    cashback = await create_category(
         client, user, group_id=group["id"], kind="income"
     )
-    broker = await _category(client, user, kind="savings")
-    main, joint = [await _account(client, user) for _ in range(2)]
-    vault = await _account(client, user, product="Savings", filing_start=None)
-    trips = await _account(client, user, currency="EUR")
+    broker = await create_category(client, user, kind="savings")
+    main, joint = [
+        await create_account(client, user, filing_start=START) for _ in range(2)
+    ]
+    vault = await create_account(client, user, product="Savings")
+    trips = await create_account(
+        client, user, currency="EUR", filing_start=START
+    )
     march, april = datetime(2026, 3, 10, 9, 15), datetime(2026, 4, 10, 9, 15)
     for account, category, amount, day in (
         (main, food, "-1.00", march),
@@ -157,7 +131,7 @@ async def test_what_is_listed_adds_up_to_every_figure(
         start_date=april,
         transaction_type=TransactionType.EXTERNAL_TRANSFER,
     )
-    await _create(
+    await create(
         client,
         user,
         "/reimbursements",
@@ -242,8 +216,8 @@ async def test_an_entry_says_which_it_is_the_newest_first(
     # Given a purchase, and a transfer made later that is split into one made
     # on the same day and one between the two, with 40.00 to go.
     user: RegisteredUser = await register_user()
-    account = await _account(client, user)
-    food = await _category(client, user)
+    account = await create_account(client, user, filing_start=START)
+    food = await create_category(client, user)
     bought = await transaction_factory(
         user.user_id,
         account_id=account,
@@ -258,7 +232,7 @@ async def test_an_entry_says_which_it_is_the_newest_first(
         start_date=datetime(2026, 4, 10, 9, 15),
         transaction_type=TransactionType.EXTERNAL_TRANSFER,
     )
-    split = await _create(
+    split = await create(
         client,
         user,
         "/reimbursements",
@@ -312,10 +286,10 @@ async def test_nobody_elses_entries_are_listed(
     behind it."""
     # Given another User with a purchase.
     other: RegisteredUser = await register_user()
-    food = await _category(client, other)
+    food = await create_category(client, other)
     await transaction_factory(
         other.user_id,
-        account_id=await _account(client, other),
+        account_id=await create_account(client, other),
         amount=Decimal("-5.00"),
         start_date=datetime(2026, 3, 10, 9, 15),
         category_id=food,
@@ -337,7 +311,7 @@ async def test_nobody_elses_entries_are_listed(
 
     # When a User with an Account of their own asks for it.
     user: RegisteredUser = await register_user()
-    await _account(client, user)
+    await create_account(client, user)
     assert await behind(user, food) == 0
     assert await behind(user, uuid4()) == 0
 
@@ -347,10 +321,16 @@ async def test_a_row_has_to_be_named_whole(
     client: AsyncClient, register_user, row: str
 ):
     """Not answered with an empty list, which would read as "nothing here"."""
+    # Given a User.
     user: RegisteredUser = await register_user()
+
+    # When a row is asked for without saying which of its sort it is.
     response = await client.get(
         "/statistics/entries",
         params={"row": row, "first": "2026-03-01", "last": "2026-03-31"},
         headers=user.headers,
     )
+
+    # Then it is refused.
     assert response.status_code == 422
+    assert response.json()["code"] == ErrorCode.REQUEST_VALIDATION_FAILED

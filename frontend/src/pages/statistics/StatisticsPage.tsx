@@ -136,9 +136,6 @@ export function StatisticsPage() {
           <DataThrough through={data.data_through} />
           <StatisticsSummary statistics={data} onOpen={openFigure} />
           <SpendingCharts statistics={data} />
-          <Text size="xs" c="dimmed">
-            {text.openHint}
-          </Text>
           <StatisticsTable statistics={data} onOpen={openFigure} />
           <Entries panel={opened} statistics={data} />
         </Stack>

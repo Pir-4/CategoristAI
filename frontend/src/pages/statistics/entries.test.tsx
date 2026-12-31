@@ -153,6 +153,113 @@ it("lists what a figure is made of, and keeps a row there whose Category was cha
   expect(backend.sent("GET /statistics/entries")).toHaveLength(1);
 });
 
+/** The input of this Transaction's picker, once it says what is chosen. */
+async function pickerOf(panel: Awaited<ReturnType<typeof open>>, merchant: string, chosen: string) {
+  const picker = await panel.findByRole<HTMLInputElement>("combobox", {
+    name: `Category of ${merchant}`,
+  });
+  await waitFor(() => expect(picker.value).toBe(chosen));
+  return picker;
+}
+
+const CAFE: Entry = {
+  ...SHOP,
+  transaction: { ...SHOP.transaction, id: "t9", merchant: "Example Cafe" },
+};
+const UNFILED = [SHOP, CAFE].map((entry) => ({
+  ...entry,
+  transaction: { ...entry.transaction, category_id: null },
+}));
+
+it.each([
+  {
+    list: "stays where a Category was corrected",
+    row: /^Groceries/,
+    entries: [SHOP, CAFE],
+    chosen: "Groceries",
+    next: "Example Shop",
+  },
+  {
+    list: "goes on to the next row where money is being filed",
+    row: /^Without a category, went out/,
+    entries: UNFILED,
+    chosen: "",
+    next: "Example Cafe",
+  },
+])("$list", async ({ row, entries, chosen, next }) => {
+  // Given a list of two.
+  const { user } = await start("/statistics", {
+    "GET /statistics": () => ({
+      ...spent("12.00"),
+      not_filed: { money_in: april("0.00"), money_out: april("12.00") },
+    }),
+    "GET /statistics/entries": () => entries,
+    "PATCH /transactions/{transaction_id}": () => ({ ...SHOP.transaction, category_id: "c2" }),
+  });
+  const panel = await open(user, row, "12.00");
+
+  // When the first is filed under another Category.
+  const picker = await pickerOf(panel, "Example Shop", chosen);
+  await user.click(picker);
+  await user.keyboard("fun{Enter}");
+
+  // Then the focus is where the User's next step is, and one list at most opens.
+  const focused = await pickerOf(panel, next, next === "Example Shop" ? "Fun" : chosen);
+  expect(document.activeElement).toBe(focused);
+  expect(screen.queryAllByRole("listbox")).toHaveLength(next === "Example Shop" ? 0 : 1);
+});
+
+// What a list keeps though its figure no longer has it, told by the row and the
+// Category it has now: Fun is income in a group of its own, and Hobby is hidden.
+const HIDDEN_ONE = "00000000-0000-4000-8000-000000000002";
+it.each([
+  { figure: "3.00", under: "Fun", isIn: false },
+  { figure: "2.00", under: "Home rent", isIn: true },
+  { figure: "2.00", under: "Fun", isIn: false },
+  { figure: "1.00", under: "Home rent", isIn: true },
+  { figure: "1.00", under: "Fun", isIn: false },
+  { figure: "1.00", under: "Hobby", isIn: false },
+  { figure: "9.00", under: "Groceries", isIn: false },
+])(
+  "says of a row filed under $under whether $figure still has it",
+  async ({ figure, under, isIn }) => {
+    // Given a page with one of every row.
+    const categories = [
+      { ...GROCERIES, group_id: "g1" },
+      { ...GROCERIES, id: "c3", name: "Home rent", group_id: "g1" },
+      { ...FUN, kind: "income" as const, group_id: "g1" },
+      { ...GROCERIES, id: HIDDEN_ONE, name: "Hobby" },
+    ];
+    const isFiling = figure === "9.00";
+    const { user } = await start(`/statistics?hidden_category_id=${HIDDEN_ONE}`, {
+      "GET /statistics": () => EVERY_ROW,
+      "GET /categories": () => categories,
+      "GET /statistics/entries": () => (isFiling ? UNFILED.slice(0, 1) : [SHOP]),
+      "PATCH /transactions/{transaction_id}": ({ body }) => ({
+        ...SHOP.transaction,
+        category_id: body.category_id ?? null,
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: figure }));
+    const panel = within(await screen.findByRole("dialog"));
+    const picker = await pickerOf(panel, "Example Shop", isFiling ? "" : "Groceries");
+    expect(panel.queryByText("Not in this figure any more")).toBeNull();
+
+    // When its row is filed under another Category.
+    await user.click(picker);
+    await user.keyboard(`${under}{Enter}`);
+
+    // Then the row stays, and says so when it is out.
+    await pickerOf(panel, "Example Shop", under);
+    if (isIn) {
+      await waitFor(() => expect(picker.disabled).toBe(false));
+      expect(panel.queryByText("Not in this figure any more")).toBeNull();
+    } else {
+      await panel.findByText("Not in this figure any more");
+    }
+  },
+);
+
 it("reads a figure again when it is opened again", async () => {
   // Given a figure that was opened and closed.
   const { user, backend } = await start("/statistics", {

@@ -22,18 +22,6 @@ from tests.test_data.statistics_cases import (
 )
 
 
-def test_a_year_is_its_twelve_months():
-    year = year_of(date(2028, 2, 29))
-
-    assert (year.first, year.last) == (date(2028, 1, 1), date(2028, 12, 31))
-    assert len(year.columns) == 12
-    february = year.columns[1]
-    assert (february.first, february.last) == (
-        date(2028, 2, 1),
-        date(2028, 2, 29),
-    )
-
-
 @pytest.mark.parametrize(
     "case", TOTALS_CASES, ids=[case.id for case in TOTALS_CASES]
 )

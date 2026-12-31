@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { startApp } from "../../testing/app";
 import { COMPARISON, STATISTICS } from "../../testing/fixtures";
 
@@ -32,6 +32,8 @@ const WEEK: typeof STATISTICS = {
   ...MONTH,
   period: { ...MONTH.period, scale: "week", first: "2026-04-06", last: "2026-04-12" },
 };
+
+afterEach(() => vi.restoreAllMocks());
 
 /** The current year, or a month and a week with others on both sides. */
 async function start(address: string) {
@@ -105,6 +107,35 @@ it("opens a month from the year and a week from the month, and Back returns", as
   await screen.findByRole("heading", { name: "2026" });
 });
 
+it("opens a period on its last column with data, and leaves it there after a switch", async () => {
+  // Given columns of 100 each, and room for the name and two and a half of them.
+  vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this instanceof HTMLTableCellElement ? this.cellIndex * 100 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(350);
+  const { user, asked } = await start("/statistics");
+  await screen.findByRole("heading", { name: "2026" });
+  const box = () => theTable().parentElement?.parentElement as HTMLElement;
+
+  // Then the year is open on April and May, and the names cover no part of April.
+  expect(box().scrollLeft).toBe(300);
+
+  // When the User scrolls back and chooses "spread", then it stays.
+  box().scrollLeft = 40;
+  await user.click(screen.getByRole("radio", { name: "Spread" }));
+  await asked({ scale: "year", spread: "true" });
+  await waitFor(() => expect(theTable().closest("[aria-busy=true]")).toBeNull());
+  expect(box().scrollLeft).toBe(40);
+
+  // When a month is opened, then it begins anew: both its weeks fit.
+  await user.click(within(theTable()).getByRole("link", { name: "Apr" }));
+  await screen.findByRole("heading", { name: "April 2026" });
+  expect(box().scrollLeft).toBe(0);
+});
+
 it("turns to the days the backend named, and back to the current period", async () => {
   const { user, asked } = await start("/statistics?scale=month&day=2026-04-09");
 
@@ -118,6 +149,14 @@ it("turns to the days the backend named, and back to the current period", async 
 
   // When the User returns, then no day is asked for: the backend knows which it is.
   await user.click(screen.getByRole("link", { name: "This month" }));
+  await asked({ scale: "month" });
+});
+
+it("shows the current period for a day of a year nobody means", async () => {
+  // Given an address with a slip in the year, which the backend would refuse.
+  const { asked } = await start("/statistics?scale=month&day=0001-01-05");
+
+  await screen.findByRole("heading", { name: "April 2026" });
   await asked({ scale: "month" });
 });
 

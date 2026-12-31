@@ -2,7 +2,7 @@
 
 import type { Colours } from "./colours";
 import type { KindLines, Line } from "./queries";
-import type { Parts } from "./view";
+import type { Breakdown } from "./view";
 
 /** A piece of the ring and of every column. */
 export interface Part extends Line {
@@ -11,7 +11,7 @@ export interface Part extends Line {
   name: string;
   colour: string;
   /** What a click on it shows: the Categories of a group. A Category has nothing inside. */
-  opens?: Parts;
+  opens?: Breakdown;
 }
 
 /**
@@ -20,11 +20,11 @@ export interface Part extends Line {
  */
 export function partsOf(
   spending: KindLines,
-  parts: Parts,
+  breakdown: Breakdown,
   colours: Colours,
   noGroup: string,
 ): Part[] {
-  if (parts === "groups") {
+  if (breakdown === "groups") {
     return spending.groups.filter(hasFigures).map((group) => ({
       key: group.group_id ?? "none",
       name: group.name ?? noGroup,
@@ -35,7 +35,7 @@ export function partsOf(
     }));
   }
   return spending.groups
-    .filter((group) => parts === "categories" || group.group_id === parts.group)
+    .filter((group) => breakdown === "categories" || group.group_id === breakdown.group)
     .flatMap((group) => group.categories)
     .filter(hasFigures)
     .map((category) => ({

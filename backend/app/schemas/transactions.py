@@ -16,6 +16,7 @@ from app.core import (
     TransactionStatus,
     TransactionType,
 )
+from app.schemas.dates import SensibleDate
 from app.schemas.partial_update import PartialUpdate
 from app.schemas.text import Storable
 
@@ -43,21 +44,14 @@ class SpreadUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     months: int = Field(ge=2, le=60)
-    # Limited to years that can be meant: a slip in the year would put the
-    # payment where nobody looks, or its last month past the last date there is.
-    first_month: (
-        Annotated[
-            date,
-            Field(ge=date(2000, 1, 1), lt=date(2100, 1, 1)),
-            AfterValidator(_first_day),
-        ]
-        | None
-    ) = Field(
-        default=None,
-        description=(
-            "The first of them, by any of its days. Left out or null, the "
-            "month the payment was made in."
-        ),
+    first_month: Annotated[SensibleDate, AfterValidator(_first_day)] | None = (
+        Field(
+            default=None,
+            description=(
+                "The first of them, by any of its days. Left out or null, the "
+                "month the payment was made in."
+            ),
+        )
     )
 
 

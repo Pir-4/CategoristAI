@@ -142,7 +142,7 @@ def _spread_after(
     has, unless others were sent, and none without a Category."""
     if changes.get("category_id", transaction.category_id) is None:
         if changes.get("spread") is not None:
-            raise SpreadWithoutCategoryError()
+            raise SpreadWithoutCategoryError(transaction_id=str(transaction.id))
         return None
     if "spread" not in changes:
         return transaction.spread

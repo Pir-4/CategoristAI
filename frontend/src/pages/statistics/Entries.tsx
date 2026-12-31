@@ -15,7 +15,7 @@ import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
 import { canBeFiled } from "../accounts/filing";
 import { lastMonth } from "../accounts/months";
-import { type StatisticsEntry, useAccounts } from "../accounts/queries";
+import { useAccounts } from "../accounts/queries";
 import { TransactionCategory } from "../accounts/TransactionCategory";
 import { usePickers } from "../accounts/usePickers";
 import { useCategories } from "../categories/queries";
@@ -25,8 +25,9 @@ import { SplitDrawer } from "../reimbursements/SplitDrawer";
 import { PAGE_SIZE, WIDE, whole } from "../tables";
 import { Description } from "../transactionCells";
 import { usePanel } from "../usePanel";
-import { type Cell, figureOf } from "./cells";
+import { type Cell, figureOf, hasInside, isNotFiled } from "./cells";
 import { type Statistics, useEntries } from "./queries";
+import type { StatisticsEntry } from "./refresh";
 
 type Transaction = Schemas["TransactionResponse"];
 
@@ -101,6 +102,9 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
   const { breakpoints } = useMantineTheme();
   const wide = useMediaQuery(`(min-width: ${breakpoints[WIDE]})`);
   const { currency } = cell.shown;
+  // Money without a Category is filed one row after another. Elsewhere one row
+  // is corrected, and the picker of the next would only be in the way.
+  const isFiling = isNotFiled(cell.row);
 
   const idsOf = (among: StatisticsEntry[]) =>
     among.filter(isTransaction).map((each) => each.transaction.id);
@@ -131,7 +135,9 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
         <Paged
           items={entries.data}
           size={PAGE_SIZE}
-          onKeyboardTurn={() => pickers.focusFirst(idsOf(entries.data))}
+          {...(isFiling && {
+            onKeyboardTurn: () => pickers.focusFirst(idsOf(entries.data)),
+          })}
         >
           {(visible, focusNextPage) => (
             <Table aria-label={`${cell.name}, ${cell.period}`}>
@@ -140,7 +146,7 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
                   <EntryRow
                     key={entry.purchase?.id ?? entry.transaction.id}
                     entry={entry}
-                    currency={currency}
+                    cell={cell}
                     onSplit={(button) => onSplit(entry.transaction, button)}
                   >
                     {isTransaction(entry) && canBeFiled(entry.transaction) && (
@@ -155,11 +161,13 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
                         size={wide ? "xs" : "md"}
                         ref={pickers.refOf(entry.transaction.id)}
                         onChosen={() =>
-                          pickers.moveOn(
-                            entry.transaction.id,
-                            idsOf(visible.slice(index + 1)),
-                            focusNextPage,
-                          )
+                          isFiling
+                            ? pickers.moveOn(
+                                entry.transaction.id,
+                                idsOf(visible.slice(index + 1)),
+                                focusNextPage,
+                              )
+                            : pickers.leave(entry.transaction.id)
                         }
                       />
                     )}
@@ -181,28 +189,36 @@ function isTransaction({ kind }: StatisticsEntry): boolean {
 
 interface EntryRowProps {
   entry: StatisticsEntry;
-  currency: Schemas["Currency"];
+  /** The figure it was listed for. */
+  cell: Cell;
   /** Called with the button, for the focus to come back to. */
   onSplit: (button: HTMLElement) => void;
   /** The picker of one that is filed here. */
   children: ReactNode;
 }
 
-function EntryRow({ entry, currency, onSplit, children }: EntryRowProps) {
+function EntryRow({ entry, cell, onSplit, children }: EntryRowProps) {
   const { statistics: text, split } = useMessages();
   const format = useFormat();
   const accounts = useAccounts();
   const categories = useCategories();
   const { transaction, purchase } = entry;
+  const { currency } = cell.shown;
   const account = accounts.data?.find((each) => each.id === transaction.account_id)?.name;
   const amount = format.money(entry.amount, currency);
   const { spread } = transaction;
   const isSplit = !isTransaction(entry);
+  const filed = purchase ?? (!isSplit && canBeFiled(transaction) ? transaction : null);
+  // Undefined until the Categories are there, one made in the picker included.
+  const category = filed?.category_id
+    ? categories.data?.find((each) => each.id === filed.category_id)
+    : null;
+  const isGone = filed !== null && category !== undefined && !hasInside(cell, category);
   const details = [
     // Of a part, when all of it was paid.
     !isSplit ? format.moment(transaction.start_date) : format.day(entry.day),
     account,
-    purchase && categories.data?.find((each) => each.id === purchase.category_id)?.name,
+    purchase && category?.name,
   ];
 
   return (
@@ -229,6 +245,11 @@ function EntryRow({ entry, currency, onSplit, children }: EntryRowProps) {
         )}
         {!isSplit && transaction.note !== null && <Text size="sm">{transaction.note}</Text>}
         {children && <Box mt={4}>{children}</Box>}
+        {isGone && (
+          <Text size="xs" c="dimmed">
+            {text.notHereAnyMore}
+          </Text>
+        )}
         {isSplit && (
           <Text size="sm">
             {purchase ? text.paidBack(transaction.merchant) : split.left(amount)}{" "}

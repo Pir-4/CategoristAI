@@ -583,10 +583,14 @@ export const en = {
     saved: "Total put into savings",
     notFiledIn: "Without a category, came in",
     notFiledOut: "Without a category, went out",
-    openHint: "Choose a figure in the table to see what it is made of.",
+    /** Over the table, as the charts have a heading of their own. */
+    byCategory: "By category",
+    openHint: "Choose a figure to see what it is made of.",
     /** What a figure is made of, in the panel it opens. */
     entriesFailed: "Could not load what this figure is made of",
     noEntries: "There is nothing behind this figure any more.",
+    /** Of a row that stays in the list after its category was changed. */
+    notHereAnyMore: "Not in this figure any more",
     /** Under an amount the fee is part of. */
     withFee: (amount: string) => `with a fee of ${amount}`,
     /** The switch between two ways to count a payment for several months. */
@@ -602,8 +606,9 @@ export const en = {
     purchase: "Purchase",
     paidBack: (merchant: string | null) =>
       merchant === null ? "Paid back by a transfer." : `Paid back to ${merchant}.`,
-    /** Before a link for each account that has some. */
-    fileRest: "Transactions without a category are in no total. Give them one:",
+    /** Before a link for each account that has some, whatever period the page shows. */
+    fileRest:
+      "Transactions without a category, in all periods together, are in no total. Give them one:",
     leftOn: (account: string, count: string) => `${account} (${count})`,
     /** The button and the panel of switches behind it. */
     whatToShow: "What to show",
@@ -646,12 +651,18 @@ export const en = {
       `${month} is compared with ${other}. There is no typical month until three months are full; full so far: ${count}.`,
     nothing: (month: string) =>
       `There is nothing to compare ${month} with yet. It takes a whole month before it, and statements that reach it.`,
+    /** When there are months to compare it with, but not all accounts have statements for it. */
+    waits: (month: string) =>
+      `The statements do not reach ${month} yet, so there is nothing to compare so far.`,
     /** For a month the data does not cover to its end. */
     sameDays: (days: string) => `Only ${days} is counted, and as many days of any other month.`,
     /** Spending from the 1st of the month on, beside what the month is compared to. */
     pace: {
       lines: "Lines",
       chart: (month: string) => `Spending from the start of the month, day by day: ${month}`,
+      /** Opens the same as a table. */
+      inFigures: "Spending from the start of the month, day by day, in figures",
+      day: "Day",
       /** Of a month the data does not cover to its end; `how` is one of the three below. */
       soFar: {
         typical_month: (day: string, how: string) =>
@@ -669,7 +680,6 @@ export const en = {
       same: "as much as",
     },
     asUsual: "No category differs.",
-    thisMonth: "This month",
     /** The column of what the month is compared to. */
     against: { typical_month: "Usual", previous_month: "Previous month" },
     difference: "Difference",

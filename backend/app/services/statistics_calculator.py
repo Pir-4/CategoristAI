@@ -56,6 +56,10 @@ class Money:
     purchase_id: UUID | None = None
     """The Reimbursed Purchase it is, if it is one."""
 
+    paid_back: date | None = None
+    """Of a Reimbursed Purchase, the day of that transfer: the Account was in
+    use then, which the date of the purchase does not say."""
+
     is_interest: bool = False
     """Income by itself: it has no Category and is never asked for one."""
 
@@ -66,6 +70,24 @@ class Money:
 
     whole: Decimal | None = None
     """Of a part of a Spread Payment: the amount of all of it."""
+
+    @property
+    def first_day(self) -> date:
+        """The first day any of it counts on. That of a payment read by its
+        parts can be before the day it was paid."""
+        if self.spread is None:
+            return self.day
+        return min(self.day, self.spread.first_month)
+
+    @property
+    def is_left_to_file(self) -> bool:
+        """Whether it still needs a Category. An amount of nothing does not:
+        it would change no figure."""
+        return (
+            self.category_id is None
+            and not self.is_interest
+            and self.amount != ZERO
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +111,10 @@ class Way(Enum):
 
     IN = auto()
     OUT = auto()
+
+    @classmethod
+    def of(cls, kind: CategoryKind) -> Way:
+        return cls.IN if kind is CategoryKind.INCOME else cls.OUT
 
     def shown(self, amount: Decimal) -> Decimal:
         # Subtracted, not negated by a multiplication, which makes "-0.00".
@@ -167,8 +193,9 @@ class WhatIsLeft:
 
 
 @dataclass(frozen=True, slots=True)
-class PeriodFigures:
-    period: Period
+class Figures:
+    """The rows over some columns, whatever these are."""
+
     columns: tuple[Column, ...]
     spending: KindRows
     income: KindRows
@@ -179,6 +206,11 @@ class PeriodFigures:
     """What was put aside. Below zero when more was taken back."""
 
     not_filed: NotFiled
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodFigures(Figures):
+    period: Period
     what_is_left: WhatIsLeft
 
 
@@ -198,31 +230,44 @@ def read_period(
     as a vault, counts from, as nothing about it says: the first day of the
     `Reach`. Without it such an Account does not count at all.
     """
+    figures = _read_figures(money, shown, period.columns, today, filed_from)
+    return PeriodFigures(
+        columns=figures.columns,
+        spending=figures.spending,
+        income=figures.income,
+        interest=figures.interest,
+        savings=figures.savings,
+        not_filed=figures.not_filed,
+        period=period,
+        what_is_left=_what_is_left(figures, period.scale),
+    )
+
+
+def _read_figures(
+    money: Iterable[Money],
+    shown: Shown,
+    spans: Sequence[Span],
+    today: date,
+    filed_from: date | None,
+) -> Figures:
+    """Over spans of days that follow each other without a gap."""
     counted = what_counts(money, shown.accounts, today, filed_from)
     columns = _columns(
-        period, min(counted.beginnings.values(), default=None), today
+        spans, min(counted.beginnings.values(), default=None), today
     )
     inside = [
         piece
         for piece in counted.money
-        if period.first <= piece.day <= period.last
+        if spans[0].first <= piece.day <= spans[-1].last
     ]
     interest = [piece for piece in inside if piece.is_interest]
-    income = _of_kind(CategoryKind.INCOME, inside, shown, columns, interest)
-    spending = _of_kind(CategoryKind.SPENDING, inside, shown, columns)
-    savings = _of_kind(CategoryKind.SAVINGS, inside, shown, columns)
-    not_filed = _not_filed(inside, columns)
-    return PeriodFigures(
-        period=period,
+    return Figures(
         columns=columns,
-        spending=spending,
-        income=income,
+        spending=_of_kind(CategoryKind.SPENDING, inside, shown, columns),
+        income=_of_kind(CategoryKind.INCOME, inside, shown, columns, interest),
         interest=_line(interest, columns, Way.IN),
-        savings=savings,
-        not_filed=not_filed,
-        what_is_left=_what_is_left(
-            period, income.line, spending.line, savings.line, not_filed
-        ),
+        savings=_of_kind(CategoryKind.SAVINGS, inside, shown, columns),
+        not_filed=_not_filed(inside, columns),
     )
 
 
@@ -267,13 +312,11 @@ def read_entries(
     `read_period`. Nothing for a row that is not there: another user's
     Category, or one that is switched off.
 
-    The figure is read again, as a period of one column, for the pieces its
-    line was added up from: there is no second rule of what is in a row.
+    The figure is read again, as the only column, for the pieces its line was
+    added up from: there is no second rule of what is in a row.
     """
-    # The scale decides about the Savings Rate alone, which has no entries.
-    days = Period(scale=Scale.WEEK, columns=(cell.span,))
-    page = read_period(money, shown, days, today, filed_from=filed_from)
-    line = _line_of(page, cell)
+    figures = _read_figures(money, shown, (cell.span,), today, filed_from)
+    line = _line_of(figures, cell)
     if line is None:
         return []
     return [
@@ -308,7 +351,7 @@ def _parts_together(pieces: Iterable[Money]) -> list[Money]:
     return [*together, *parts.values()]
 
 
-def _line_of(page: PeriodFigures, cell: Cell) -> Line | None:
+def _line_of(page: Figures, cell: Cell) -> Line | None:
     kinds = {
         CategoryKind.SPENDING: page.spending,
         CategoryKind.INCOME: page.income,
@@ -344,15 +387,19 @@ def read_reach(
     accounts: Iterable[Account], money: Iterable[Money], today: date
 ) -> Reach:
     """How far back the page can be paged: to the earliest Filing Start, or,
-    when no Account has one, to the first money that can be filed. All the
-    Accounts and all the money, whatever is shown, so that a switch does not
-    move the ends.
+    when no Account has one, to the first day of the money that can be filed.
+    All the Accounts and all the money, whatever is shown, so that a switch
+    does not move the ends.
 
     Coarser than the days a column has data from: one Account without a Filing
     Start, such as a vault, must not take the pages back to its first row.
     """
     starts = [each.filing_start for each in accounts if each.filing_start]
-    fileable = [piece.day for piece in money if not piece.is_interest]
+    fileable = [
+        piece.first_day
+        for piece in money
+        if not piece.is_interest and piece.day <= today
+    ]
     first = min(starts or fileable, default=today)
     return Reach(first=first, last=today)
 
@@ -378,8 +425,9 @@ def what_counts(
     """What is there of these Accounts by today. Everything a page shows is
     read from here, so that "as paid" and "spread" are one choice.
 
-    The parts are made after the beginnings are known: these are of the days
-    money was paid on, and where its parts fall must not move them.
+    Of a payment read by its parts, those before the Filing Start of its
+    Account are left out. One without a Filing Start is filed from the
+    beginning, so none of its parts are.
     """
     ids = {account.id for account in accounts}
     # What is dated ahead counts when its day comes.
@@ -423,7 +471,7 @@ def beginnings_of(
     filed_from: date | None = None,
 ) -> dict[UUID, date]:
     """The day each of the Accounts is counted from: its Filing Start, or,
-    without one, the day of its first money that is filed or could be.
+    without one, the first day of its money that is filed or could be.
     Interest is not: an Account with nothing else counts from `filed_from`.
     One that nothing says anything of is left out."""
     first: dict[UUID, date] = {}
@@ -432,8 +480,8 @@ def beginnings_of(
         if piece.is_interest:
             with_interest.add(piece.account_id)
             continue
-        known = first.get(piece.account_id, piece.day)
-        first[piece.account_id] = min(known, piece.day)
+        known = first.get(piece.account_id, piece.first_day)
+        first[piece.account_id] = min(known, piece.first_day)
     beginnings = {}
     for account in accounts:
         day = account.filing_start or first.get(account.id)
@@ -445,7 +493,7 @@ def beginnings_of(
 
 
 def _columns(
-    period: Period, beginning: date | None, today: date
+    spans: Iterable[Span], beginning: date | None, today: date
 ) -> tuple[Column, ...]:
     return tuple(
         Column(
@@ -454,7 +502,7 @@ def _columns(
             and span.last >= beginning
             and span.first <= today,
         )
-        for span in period.columns
+        for span in spans
     )
 
 
@@ -489,7 +537,7 @@ def _of_kind(
     """The rows of one Kind. An archived Category is there only where it has
     money; an active one always is, so that the owner finds it in its place.
     `without_category` is money of this Kind that is in its line alone."""
-    way = Way.IN if kind is CategoryKind.INCOME else Way.OUT
+    way = Way.of(kind)
     by_category: dict[UUID, list[Money]] = {}
     for piece in money:
         if piece.category_id is not None:
@@ -533,11 +581,7 @@ def _of_kind(
 
 
 def _not_filed(money: Sequence[Money], columns: Sequence[Column]) -> NotFiled:
-    unfiled = [
-        piece
-        for piece in money
-        if piece.category_id is None and not piece.is_interest
-    ]
+    unfiled = [piece for piece in money if piece.is_left_to_file]
     return NotFiled(
         money_in=_line(
             [piece for piece in unfiled if piece.amount > ZERO],
@@ -552,13 +596,11 @@ def _not_filed(money: Sequence[Money], columns: Sequence[Column]) -> NotFiled:
     )
 
 
-def _what_is_left(
-    period: Period,
-    income: Line,
-    spending: Line,
-    savings: Line,
-    not_filed: NotFiled,
-) -> WhatIsLeft:
+def _what_is_left(figures: Figures, scale: Scale) -> WhatIsLeft:
+    income = figures.income.line
+    spending = figures.spending.line
+    savings = figures.savings.line
+    not_filed = figures.not_filed
     provisional = bool(not_filed.money_in.total or not_filed.money_out.total)
     if income.total is None or spending.total is None or savings.total is None:
         return WhatIsLeft(
@@ -575,7 +617,7 @@ def _what_is_left(
         net_income=net_income,
         savings_rate=(
             _share(net_income, income.total)
-            if income.total > ZERO and period.scale is not Scale.WEEK
+            if income.total > ZERO and scale is not Scale.WEEK
             else None
         ),
         from_earlier_money=from_earlier if from_earlier > ZERO else None,
