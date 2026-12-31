@@ -27,9 +27,12 @@ def today(client: AsyncClient):
 
 
 async def _account(
-    client: AsyncClient, user: RegisteredUser, start: str, currency: str = "GBP"
+    client: AsyncClient,
+    user: RegisteredUser,
+    start: str | None,
+    currency: str = "GBP",
 ) -> dict:
-    """An Account filed from that day."""
+    """An Account filed from that day, or, without one, from its first money."""
     response = await client.post(
         "/accounts",
         json={
@@ -194,3 +197,58 @@ async def test_a_split_follows_the_account_of_its_earliest_transfer(
         page = await _spring(client, user, currency)
         assert page["spent"] == [spent, "0.00", "0.00"]
         assert page["out"] == ["0.00", "0.00", "0.00"]
+
+
+async def test_a_split_is_in_the_totals_and_the_pages_as_any_other_money(
+    client: AsyncClient, register_user, transaction_factory
+):
+    """A purchase goes into the Kind of its Category and opens the pages from
+    its own date; what is not accounted for yet makes the totals provisional.
+    """
+    # Given a transfer from an Account without a Filing Start, nothing else.
+    user: RegisteredUser = await register_user()
+    response = await client.post(
+        "/categories",
+        json={"name": auto_test_name(6), "kind": "savings"},
+        headers=user.headers,
+    )
+    assert response.status_code in (200, 201), response.text
+    broker = UUID(response.json()["id"])
+    transfer = await transaction_factory(
+        user.user_id,
+        account_id=UUID((await _account(client, user, None))["id"]),
+        amount=Decimal("-100.00"),
+        start_date=datetime(2026, 4, 10, 9, 15),
+        transaction_type=TransactionType.EXTERNAL_TRANSFER,
+    )
+
+    async def page() -> dict:
+        response = await client.get("/statistics", headers=user.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # When it is split into money put aside the year before, with 60.00 to go.
+    split = await _split(
+        client, user, [transfer], [("2025-12-30", "40.00", broker)]
+    )
+    statistics = await page()
+
+    # Then the pages go back to that day, and this year's totals can change.
+    assert statistics["period"]["previous"] == "2025-12-30"
+    assert statistics["what_is_left"]["provisional"] is True
+
+    # When the rest is put aside too, then it is savings, and nothing is open.
+    response = await client.post(
+        f"/reimbursements/{split['id']}/purchases",
+        json={
+            "date": "2026-04-08",
+            "amount": "60.00",
+            "category_id": str(broker),
+        },
+        headers=user.headers,
+    )
+    assert response.status_code == 200, response.text
+    statistics = await page()
+    assert statistics["savings"]["total"] == "60.00"
+    assert statistics["spending"]["total"] == "0.00"
+    assert statistics["what_is_left"]["provisional"] is False

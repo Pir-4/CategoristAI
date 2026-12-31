@@ -16,7 +16,7 @@ import structlog
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import Currency, elapsed_ms
+from app.core import Currency, TransactionType, elapsed_ms
 from app.models import Account, Transaction, User
 from app.schemas import StatisticsQuery, StatisticsSwitches
 from app.services.category_group_service import list_groups
@@ -74,6 +74,7 @@ async def read_statistics(
         await _read_shown(session, user, accounts, currency, query),
         period,
         today,
+        filed_from=reach.first,
     )
     logger.info(
         "statistics.computed",
@@ -141,6 +142,7 @@ async def _read_money(
     return [
         *await _filed(session, user),
         *await _not_filed(session, user),
+        *await _interest(session, user),
         *await _reimbursed(session, user, {each.id: each for each in accounts}),
     ]
 
@@ -158,6 +160,16 @@ async def _not_filed(session: AsyncSession, user: User) -> list[Money]:
     return await _pieces(
         session,
         without_category(user).where(Transaction.reimbursement_id.is_(None)),
+    )
+
+
+async def _interest(session: AsyncSession, user: User) -> list[Money]:
+    """By the type of the row, not the Product of its Account: a row the
+    parser took for income is filed like any other."""
+    return await _pieces(
+        session,
+        money_that_counts(user, {TransactionType.INTEREST}),
+        is_interest=True,
     )
 
 
@@ -198,7 +210,10 @@ async def _reimbursed(
 
 
 async def _pieces(
-    session: AsyncSession, transactions: Select[tuple[Transaction]]
+    session: AsyncSession,
+    transactions: Select[tuple[Transaction]],
+    *,
+    is_interest: bool = False,
 ) -> list[Money]:
     """Transactions as money, read as columns: a row's `raw_data` is most of
     what it weighs. The fee is money spent, as in the Balance."""
@@ -216,6 +231,7 @@ async def _pieces(
             amount=amount,
             account_id=account_id,
             category_id=category_id,
+            is_interest=is_interest,
         )
         for start, amount, account_id, category_id in rows.tuples()
     ]

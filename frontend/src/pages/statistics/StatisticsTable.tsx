@@ -14,7 +14,7 @@ import { type Scale, useStatisticsView } from "./view";
 export function StatisticsTable({ statistics }: { statistics: Statistics }) {
   const { statistics: text } = useMessages();
   const format = useFormat();
-  const { period, columns, currency, spending, not_filed } = statistics;
+  const { period, columns, currency, income, interest, spending, savings, not_filed } = statistics;
   if (currency === null) {
     return null;
   }
@@ -38,7 +38,9 @@ export function StatisticsTable({ statistics }: { statistics: Statistics }) {
             </Table.Th>
           </Table.Tr>
         </Table.Thead>
+        <KindBody title={text.earned} lines={income} currency={currency} interest={interest} />
         <KindBody title={text.spent} lines={spending} currency={currency} />
+        <KindBody title={text.saved} lines={savings} currency={currency} />
         <NotFiledBody lines={not_filed} currency={currency} />
       </Table>
     </Table.ScrollContainer>
@@ -69,11 +71,17 @@ interface KindBodyProps {
   title: string;
   lines: KindLines;
   currency: string;
+  /** Income that has no Category; in the total already. */
+  interest?: Line;
 }
 
-/** The Categories of one Kind under their groups, and their total. */
-function KindBody({ title, lines, currency }: KindBodyProps) {
-  const { categories: text } = useMessages();
+/** The Categories of one Kind under their groups, and their total. Nothing for a Kind without any. */
+function KindBody({ title, lines, currency, interest }: KindBodyProps) {
+  const { categories: text, statistics } = useMessages();
+  const withInterest = interest !== undefined && !isNothing(interest.total);
+  if (lines.groups.length === 0 && !withInterest) {
+    return null;
+  }
   // A User without groups sees a plain list.
   const grouped = lines.groups.some((group) => group.group_id !== null);
   return (
@@ -98,6 +106,7 @@ function KindBody({ title, lines, currency }: KindBodyProps) {
           />
         )),
       ])}
+      {withInterest && <Row name={statistics.interest} line={interest} currency={currency} />}
       <Row name={title} line={lines} currency={currency} heading />
     </Table.Tbody>
   );

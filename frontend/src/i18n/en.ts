@@ -557,7 +557,8 @@ export const en = {
     nothingHint:
       "Statistics are made of confirmed transactions that have a category. Upload a statement, create your categories, and give each transaction one. What was bought before the day an account is filed from does not count.",
     /** The table's name, for a screen reader. */
-    table: (period: string, currency: string) => `Spending for ${period}, ${currency}`,
+    table: (period: string, currency: string) =>
+      `Income, spending and savings for ${period}, ${currency}`,
     scale: "Show by",
     scales: { year: "Year", month: "Month", week: "Week" },
     previous: { year: "Previous year", month: "Previous month", week: "Previous week" },
@@ -565,7 +566,21 @@ export const en = {
     current: { year: "This year", month: "This month", week: "This week" },
     category: "Category",
     total: "Total",
+    income: "Income",
+    interest: "Interest",
+    spending: "Spending",
+    netIncome: "Net income",
+    savingsRate: "Savings rate",
+    putAside: "Put into savings",
+    /** When more was put into savings than Net Income. */
+    fromEarlier: (amount: string) =>
+      `You put aside ${amount} more than you had left, so that part came from earlier money.`,
+    provisional: "Provisional",
+    provisionalWhy:
+      "Some money in this period has no category yet and is in none of these figures.",
+    earned: "Total income",
     spent: "Total spent",
+    saved: "Total put into savings",
     notFiledIn: "Without a category, came in",
     notFiledOut: "Without a category, went out",
     /** Before a link for each account that has some. */

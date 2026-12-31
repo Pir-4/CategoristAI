@@ -6,7 +6,8 @@ import type { Messages } from "./en";
 // разделённый на покупки, Internal Transfer — перевод между своими счетами,
 // Category — категория, Category Group — группа, Note — заметка,
 // Spread Payment — платёж за несколько месяцев,
-// Category Kind (spending, income, savings) — расходы, доходы, сбережения.
+// Category Kind (spending, income, savings) — расходы, доходы, сбережения,
+// Net Income — чистый доход, Savings Rate — норма сбережений.
 // A bank's own names (“Current”, “GBP Savings”) stay as the bank writes them:
 // they are matched by letter.
 export const ru: Messages = {
@@ -534,7 +535,7 @@ export const ru: Messages = {
     nothing: "Пока нечего показать",
     nothingHint:
       "Статистика строится по подтверждённым операциям, у которых есть категория. Загрузите выписку, создайте категории и укажите категорию каждой операции. Покупки до дня, с которого распределяются операции счёта, не учитываются.",
-    table: (period, currency) => `Расходы за ${period}, ${currency}`,
+    table: (period, currency) => `Доходы, расходы и сбережения за ${period}, ${currency}`,
     scale: "Период",
     scales: { year: "Год", month: "Месяц", week: "Неделя" },
     previous: { year: "Предыдущий год", month: "Предыдущий месяц", week: "Предыдущая неделя" },
@@ -542,7 +543,19 @@ export const ru: Messages = {
     current: { year: "Этот год", month: "Этот месяц", week: "Эта неделя" },
     category: "Категория",
     total: "Итого",
+    income: "Доходы",
+    interest: "Проценты",
+    spending: "Расходы",
+    netIncome: "Чистый доход",
+    savingsRate: "Норма сбережений",
+    putAside: "Отложено",
+    fromEarlier: (amount) =>
+      `Отложено на ${amount} больше, чем осталось: эта часть — из денег, накопленных раньше.`,
+    provisional: "Предварительно",
+    provisionalWhy: "У части денег за этот период ещё нет категории, и в эти цифры они не вошли.",
+    earned: "Всего доходов",
     spent: "Всего потрачено",
+    saved: "Всего отложено",
     notFiledIn: "Без категории, пришло",
     notFiledOut: "Без категории, ушло",
     fileRest: "Операции без категории не входят в итоги. Укажите им категорию:",

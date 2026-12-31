@@ -13,6 +13,7 @@ from app.core import Scale
 from app.models import Account
 from app.services.statistics_calculator import Money
 from tests.test_data.statistics_cases import money
+from tests.test_data.statistics_income_cases import interest
 
 
 @dataclass(frozen=True)
@@ -169,6 +170,20 @@ PAGING_CASES: list[PagingCase] = [
         first=date(2026, 4, 1),
         previous=date(2026, 3, 9),
         next=date(2026, 5, 1),
+    ),
+    PagingCase(
+        # Interest is never filed: there is nothing to do on its pages.
+        id="without_any_filing_start_older_interest_leads_nowhere",
+        scale=Scale.MONTH,
+        day=date(2026, 5, 1),
+        starts=(None, None),
+        money=(
+            interest("1.00", day=date(2025, 8, 3), account_id=uuid4()),
+            *_spent(date(2026, 5, 2)),
+        ),
+        first=date(2026, 5, 1),
+        previous=None,
+        next=None,
     ),
     PagingCase(
         id="a_filing_start_ahead_leaves_the_current_period_alone",

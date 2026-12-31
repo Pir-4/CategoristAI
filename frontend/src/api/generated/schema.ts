@@ -596,8 +596,9 @@ export interface paths {
         };
         /**
          * Get Statistics
-         * @description What was spent in a year, a month or a week, by Category and by the
-         *     months, weeks or days in it, in one currency.
+         * @description What was earned, spent and put aside in a year, a month or a week, by
+         *     Category and by the months, weeks or days in it, and what is left of it,
+         *     in one currency.
          */
         get: operations["get_statistics_api_v1_statistics_get"];
         put?: never;
@@ -1948,10 +1949,17 @@ export interface components {
             currencies: components["schemas"]["Currency"][];
             /** @description What every figure is in; null for a User with no Account. */
             currency: components["schemas"]["Currency"] | null;
+            /** @description Money in is positive. The total has the interest too, which is in none of the groups. */
+            income: components["schemas"]["KindLinesResponse"];
+            /** @description Income without a Category: it is never filed. */
+            interest: components["schemas"]["LineResponse"];
             not_filed: components["schemas"]["NotFiledResponse"];
             period: components["schemas"]["PeriodResponse"];
+            /** @description What was put aside; below zero when more was taken back. Neither spending nor income. */
+            savings: components["schemas"]["KindLinesResponse"];
             /** @description Money out is positive; refunds larger than the purchases make a negative figure. */
             spending: components["schemas"]["KindLinesResponse"];
+            what_is_left: components["schemas"]["WhatIsLeftResponse"];
         };
         /**
          * TokenResponse
@@ -2294,6 +2302,33 @@ export interface components {
             login?: string | null;
             /** User password */
             password?: string | null;
+        };
+        /**
+         * WhatIsLeftResponse
+         * @description What the whole period comes to. The figures are null in a period
+         *     without data.
+         */
+        WhatIsLeftResponse: {
+            /**
+             * From Earlier Money
+             * @description The part of the savings that was more than Net Income, so came from money the User already had. Null when there is none.
+             */
+            from_earlier_money: string | null;
+            /**
+             * Net Income
+             * @description Income less spending. What was put aside is part of it.
+             */
+            net_income: string | null;
+            /**
+             * Provisional
+             * @description Whether money of this period has no Category yet, so is in no total.
+             */
+            provisional: boolean;
+            /**
+             * Savings Rate
+             * @description Net Income as a share of income: 0.25 is a quarter, and below zero spending was above income. Null without income, and for a week.
+             */
+            savings_rate: string | null;
         };
     };
     responses: never;

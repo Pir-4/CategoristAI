@@ -63,12 +63,15 @@ export function createFormat(language: Language) {
   });
 
   const counts = new Intl.NumberFormat(locale);
+  const shares = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
   return {
     count: (value: number) => counts.format(value),
     money: (amount: string, currency: string) => money(amount, currency),
     /** Without the currency, for a table that says it once. */
     amount: (amount: string) => amounts.format(Number(amount)),
+    /** “12.5%” for `0.125`, a share as the backend rounds it. */
+    share: (value: string) => shares.format(Number(value)),
     /** Without its sign: how much, where the words around it say which way it went. */
     unsigned: (amount: string, currency: string) => money(amount.replace("-", ""), currency),
     /** With its sign, a plus too: which way two figures differ. */
