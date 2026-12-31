@@ -1,10 +1,14 @@
-// The key of everything the Statistics page reads, and its way to go stale. In
-// a file that imports no other page: the writes of Accounts, Categories and
+// The keys of what the Statistics page reads, and what a write elsewhere does to
+// it. In a file that imports no page: the writes of Accounts, Categories and
 // splits call it.
 
 import type { QueryClient } from "@tanstack/react-query";
+import type { Schemas } from "../../api";
+import { changeLists } from "../lists";
 
-/** Every query a figure comes from is under it. */
+export type StatisticsEntry = Schemas["StatisticsEntryResponse"];
+
+/** Every query a figure comes from is under it: the page's figures and the comparison. */
 export const STATISTICS = ["statistics"];
 
 /**
@@ -25,4 +29,14 @@ export async function refreshStatistics(queryClient: QueryClient) {
   await queryClient.cancelQueries({ queryKey: STATISTICS });
   queryClient.removeQueries({ queryKey: STATISTICS, type: "inactive" });
   await queryClient.invalidateQueries({ queryKey: STATISTICS });
+}
+
+/** Changes what a figure is made of where it is listed; null takes an entry out. */
+export function changeEntries(
+  queryClient: QueryClient,
+  change: (entry: StatisticsEntry) => StatisticsEntry | null,
+) {
+  changeLists<StatisticsEntry>(queryClient, STATISTICS_ENTRIES, (entries) =>
+    entries.map(change).filter((entry) => entry !== null),
+  );
 }

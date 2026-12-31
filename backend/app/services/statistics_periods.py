@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 from app.core import Scale
 
-_DAY = timedelta(days=1)
+DAY = timedelta(days=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +26,7 @@ class Span:
     @property
     def days(self) -> tuple[date, ...]:
         count = (self.last - self.first).days + 1
-        return tuple(self.first + index * _DAY for index in range(count))
+        return tuple(self.first + index * DAY for index in range(count))
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,17 +71,17 @@ def month_of(day: date) -> Period:
     weeks = []
     first = month.first
     while first <= month.last:
-        sunday = first + (6 - first.weekday()) * _DAY
+        sunday = first + (6 - first.weekday()) * DAY
         weeks.append(Span(first=first, last=min(sunday, month.last)))
-        first = sunday + _DAY
+        first = sunday + DAY
     return Period(scale=Scale.MONTH, columns=tuple(weeks))
 
 
 def week_of(day: date) -> Period:
     """The week this day is in, Monday to Sunday, by days. Whole, also across
     two months or years, so that weeks compare."""
-    monday = day - day.weekday() * _DAY
-    days = [monday + index * _DAY for index in range(7)]
+    monday = day - day.weekday() * DAY
+    days = [monday + index * DAY for index in range(7)]
     return Period(
         scale=Scale.WEEK,
         columns=tuple(Span(first=each, last=each) for each in days),
@@ -119,10 +119,10 @@ class Reach:
         the reach, so that a shorter period opened from it is too."""
         if period.first <= self.first:
             return None
-        previous = period_of(period.scale, period.first - _DAY)
+        previous = period_of(period.scale, period.first - DAY)
         return max(previous.first, self.first)
 
     def after(self, period: Period) -> date | None:
         """The first day of the period after this one, None in the current
         one."""
-        return None if period.last >= self.last else period.last + _DAY
+        return None if period.last >= self.last else period.last + DAY

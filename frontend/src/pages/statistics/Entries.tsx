@@ -15,7 +15,7 @@ import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
 import { canBeFiled } from "../accounts/filing";
 import { lastMonth } from "../accounts/months";
-import { type StatisticsEntry, useAccounts } from "../accounts/queries";
+import { useAccounts } from "../accounts/queries";
 import { TransactionCategory } from "../accounts/TransactionCategory";
 import { usePickers } from "../accounts/usePickers";
 import { useCategories } from "../categories/queries";
@@ -27,6 +27,7 @@ import { Description } from "../transactionCells";
 import { usePanel } from "../usePanel";
 import { type Cell, figureOf, hasInside, isNotFiled } from "./cells";
 import { type Statistics, useEntries } from "./queries";
+import type { StatisticsEntry } from "./refresh";
 
 type Transaction = Schemas["TransactionResponse"];
 

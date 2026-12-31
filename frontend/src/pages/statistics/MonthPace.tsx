@@ -1,7 +1,8 @@
-import { Accordion, Box, ColorSwatch, Group, Table, Text } from "@mantine/core";
+import { Accordion, Box, Table, Text } from "@mantine/core";
 import { useFormat, useMessages } from "../../i18n";
 import { whole } from "../tables";
 import { ChartFrame, PaceLines } from "./ChartFrame";
+import { Legend } from "./Legend";
 import type { Comparison } from "./queries";
 
 /** No hues: those are the Category Groups'. */
@@ -38,14 +39,14 @@ export function MonthPace({ comparison }: { comparison: Comparison }) {
           ? text.pace.whole[against](how)
           : text.pace.soFar[against](format.day(through), how)}
       </Text>
-      <Group gap="md" role="group" aria-label={text.pace.lines} style={{ rowGap: 4 }}>
-        {(["spent", "usual"] as const).map((line) => (
-          <Group key={line} gap={6} wrap="nowrap">
-            <ColorSwatch color={COLOURS[line]} size={12} withShadow={false} />
-            <Text size="sm">{names[line]}</Text>
-          </Group>
-        ))}
-      </Group>
+      <Legend
+        label={text.pace.lines}
+        items={(["spent", "usual"] as const).map((line) => ({
+          key: line,
+          colour: COLOURS[line],
+          name: <Text size="sm">{names[line]}</Text>,
+        }))}
+      />
       <ChartFrame height={260}>
         <Box component="figure" m={0} aria-label={text.pace.chart(names.spent)}>
           <PaceLines pace={pace} names={names} colours={COLOURS} currency={currency} />

@@ -1,6 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
-import { refreshStatistics, STATISTICS_ENTRIES } from "../statistics/refresh";
+import { changeLists, readAgain } from "../lists";
+import { changeEntries, refreshStatistics } from "../statistics/refresh";
 
 export type Account = Schemas["AccountResponse"];
 export type Balance = Schemas["BalanceResponse"];
@@ -11,7 +12,6 @@ export type AliasAgreement = Pick<
   "clear_categories" | "categorised_fingerprint"
 >;
 export type TransferName = Schemas["TransferNameResponse"];
-export type StatisticsEntry = Schemas["StatisticsEntryResponse"];
 
 /** The list's key, for a write elsewhere that changes what it shows. */
 export const ACCOUNTS = ["accounts"];
@@ -134,15 +134,6 @@ export function useLeftToFileCounts() {
 }
 
 /**
- * Reads again, and drops an answer that is still on its way: it was asked for
- * before the change. Invalidating alone would wait for it when it is the first.
- */
-export async function readAgain(queryClient: QueryClient, queryKey: string[]) {
-  await queryClient.cancelQueries({ queryKey });
-  await queryClient.invalidateQueries({ queryKey });
-}
-
-/**
  * For every write that can change what is left to file: a Transaction filed,
  * the confirmed history changed, a transfer's type moved by an Alias. The counts
  * are read again, and the Statistics, which the same writes change. A list that is open keeps its rows, the filed ones
@@ -152,15 +143,6 @@ export function refreshLeftToFile(queryClient: QueryClient) {
   // Not awaited by its callers: a write is done without waiting for the counts.
   void readAgain(queryClient, LEFT_TO_FILE_COUNTS);
   void refreshStatistics(queryClient);
-}
-
-/** Changes the lists under a key where they stand, without reading them again. */
-function changeLists<T>(queryClient: QueryClient, queryKey: string[], change: (list: T[]) => T[]) {
-  queryClient.setQueriesData<T[]>({ queryKey }, (list) => list && change(list));
-  if (queryClient.isFetching({ queryKey }) > 0) {
-    // It was asked for before the change was saved, and would take it back.
-    void readAgain(queryClient, queryKey);
-  }
 }
 
 /**
@@ -178,16 +160,6 @@ export function changeRows(
     changeLists<Schemas["TransactionResponse"]>(queryClient, queryKey, (rows) => rows.map(change));
   }
   changeEntries(queryClient, (entry) => ({ ...entry, transaction: change(entry.transaction) }));
-}
-
-/** Changes what a figure is made of where it is listed; null takes an entry out. */
-export function changeEntries(
-  queryClient: QueryClient,
-  change: (entry: StatisticsEntry) => StatisticsEntry | null,
-) {
-  changeLists<StatisticsEntry>(queryClient, STATISTICS_ENTRIES, (entries) =>
-    entries.map(change).filter((entry) => entry !== null),
-  );
 }
 
 /**

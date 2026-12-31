@@ -247,26 +247,30 @@ function Row({ id, name, line, currency, onOpen, heading = false, indented = fal
         {name}
       </Table.Th>
       {line.figures.map((figure, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a figure is known by its column alone.
-        <Cell key={index} figure={figure} onOpen={(button) => onOpen(id, name, index, button)}>
+        <FigureCell
+          // biome-ignore lint/suspicious/noArrayIndexKey: a figure is known by its column alone.
+          key={index}
+          figure={figure}
+          onOpen={(button) => onOpen(id, name, index, button)}
+        >
           {figure !== null && format.amount(figure)}
-        </Cell>
+        </FigureCell>
       ))}
-      <Cell figure={line.total} onOpen={(button) => onOpen(id, name, null, button)}>
+      <FigureCell figure={line.total} onOpen={(button) => onOpen(id, name, null, button)}>
         {line.total !== null && format.money(line.total, currency)}
-      </Cell>
+      </FigureCell>
     </Table.Tr>
   );
 }
 
-interface CellProps {
+interface FigureCellProps {
   figure: string | null;
   onOpen: (button: HTMLElement) => void;
   children: ReactNode;
 }
 
 /** One figure. Without data it is empty, and nothing spent is a zero: behind neither is a list. */
-function Cell({ figure, onOpen, children }: CellProps) {
+function FigureCell({ figure, onOpen, children }: FigureCellProps) {
   return (
     <Table.Td ta="right" style={whole}>
       {isNothing(figure) ? (

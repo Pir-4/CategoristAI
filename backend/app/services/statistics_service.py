@@ -69,7 +69,7 @@ from app.services.statistics_comparison import (
     compare_month,
     read_data_through,
 )
-from app.services.statistics_periods import Span
+from app.services.statistics_periods import Reach, Span
 
 logger = structlog.get_logger(__name__)
 
@@ -111,41 +111,36 @@ async def read_statistics(
     """The figures of one period. A fixed number of queries, however many
     Accounts and Categories."""
     started = time.perf_counter()
-    accounts = await owned_accounts(session, user)
-    currencies = list(dict.fromkeys(each.currency for each in accounts))
-    currency = _currency_shown(query, currencies)
-    money = await _read_money(session, user, accounts, query)
-    shown = await _read_shown(session, user, accounts, currency, query)
-    checked = await _read_checked(session, user, accounts)
-    reach = read_reach(accounts, money, today)
-    period = reach.period(query.scale, query.day)
+    basis = await _read_basis(session, user, query, today)
+    checked = await _read_checked(session, user, basis.accounts)
+    period = basis.reach.period(query.scale, query.day)
     figures = read_period(
-        money,
-        shown,
+        basis.money,
+        basis.shown,
         period,
         today,
-        filed_from=reach.first,
+        filed_from=basis.reach.first,
     )
     logger.info(
         "statistics.computed",
         scale=str(period.scale),
         first=str(period.first),
         last=str(period.last),
-        accounts=len(accounts),
-        hidden_accounts=len(query.hidden_account_id),
-        hidden_categories=len(query.hidden_category_id),
-        spread=query.spread,
-        count=len(money),
+        accounts=len(basis.accounts),
+        **_switched(query),
+        count=len(basis.money),
         duration_ms=elapsed_ms(started),
     )
     return Statistics(
         figures=figures,
-        previous=reach.before(period),
-        next=reach.after(period),
-        currency=currency,
-        currencies=currencies,
-        anything_filed=any(piece.category_id is not None for piece in money),
-        data_through=read_data_through(shown.accounts, checked),
+        previous=basis.reach.before(period),
+        next=basis.reach.after(period),
+        currency=basis.currency,
+        currencies=basis.currencies,
+        anything_filed=any(
+            piece.category_id is not None for piece in basis.money
+        ),
+        data_through=read_data_through(basis.shown.accounts, checked),
     )
 
 
@@ -174,14 +169,10 @@ async def read_entries(
     """What one figure is made of, the newest first. Found among the same
     money the figures are, and only then read as the rows they are."""
     started = time.perf_counter()
-    accounts = await owned_accounts(session, user)
-    currency = _currency_shown(
-        query, list(dict.fromkeys(each.currency for each in accounts))
-    )
-    money = await _read_money(session, user, accounts, query)
+    basis = await _read_basis(session, user, query, today)
     entries = statistics_calculator.read_entries(
-        money,
-        await _read_shown(session, user, accounts, currency, query),
+        basis.money,
+        basis.shown,
         Cell(
             row=query.row,
             span=Span(first=query.first, last=query.last),
@@ -190,7 +181,7 @@ async def read_entries(
             category_id=query.category_id,
         ),
         today,
-        filed_from=read_reach(accounts, money, today).first,
+        filed_from=basis.reach.first,
     )
     transactions = await _transactions(
         session, user, {each.money.transaction_id for each in entries}
@@ -223,9 +214,7 @@ async def read_entries(
         row=str(query.row),
         first=str(query.first),
         last=str(query.last),
-        hidden_accounts=len(query.hidden_account_id),
-        hidden_categories=len(query.hidden_category_id),
-        spread=query.spread,
+        **_switched(query),
         count=len(views),
         duration_ms=elapsed_ms(started),
     )
@@ -263,18 +252,14 @@ async def read_comparison(
     """One month against a Typical Month, made of the same money and with the
     same switches as its figures. A fixed number of queries."""
     started = time.perf_counter()
-    accounts = await owned_accounts(session, user)
-    currency = _currency_shown(
-        query, list(dict.fromkeys(each.currency for each in accounts))
-    )
-    money = await _read_money(session, user, accounts, query)
+    basis = await _read_basis(session, user, query, today)
     comparison = compare_month(
-        money,
-        await _read_shown(session, user, accounts, currency, query),
+        basis.money,
+        basis.shown,
         # The month `read_statistics` shows for the same day.
-        read_reach(accounts, money, today).period(Scale.MONTH, query.day).first,
+        basis.reach.period(Scale.MONTH, query.day).first,
         today,
-        await _read_checked(session, user, accounts),
+        await _read_checked(session, user, basis.accounts),
     )
     logger.info(
         "statistics.compared",
@@ -283,14 +268,56 @@ async def read_comparison(
         compared_to=str(comparison.compared_to),
         full_months=len(comparison.full_months),
         left_out_months=len(comparison.left_out),
-        accounts=len(accounts),
-        hidden_accounts=len(query.hidden_account_id),
-        hidden_categories=len(query.hidden_category_id),
-        spread=query.spread,
-        count=len(money),
+        accounts=len(basis.accounts),
+        **_switched(query),
+        count=len(basis.money),
         duration_ms=elapsed_ms(started),
     )
-    return MonthComparison(comparison=comparison, currency=currency)
+    return MonthComparison(comparison=comparison, currency=basis.currency)
+
+
+@dataclass(frozen=True, slots=True)
+class _Basis:
+    """What every answer of the page is made from."""
+
+    accounts: Sequence[Account]
+    """All the user's: `shown` has those of one currency."""
+
+    currencies: list[Currency]
+    currency: Currency | None
+    """Both as in `Statistics`."""
+
+    money: list[Money]
+    shown: Shown
+    reach: Reach
+
+
+async def _read_basis(
+    session: AsyncSession, user: User, switches: StatisticsSwitches, today: date
+) -> _Basis:
+    """The same for every answer, so that no two parts of the page can go by
+    different money."""
+    accounts = await owned_accounts(session, user)
+    currencies = list(dict.fromkeys(each.currency for each in accounts))
+    currency = _currency_shown(switches, currencies)
+    money = await _read_money(session, user, accounts, switches)
+    return _Basis(
+        accounts=accounts,
+        currencies=currencies,
+        currency=currency,
+        money=money,
+        shown=await _read_shown(session, user, accounts, currency, switches),
+        reach=read_reach(accounts, money, today),
+    )
+
+
+def _switched(switches: StatisticsSwitches) -> dict[str, int | bool]:
+    """The choices of the page, as fields of its events."""
+    return {
+        "hidden_accounts": len(switches.hidden_account_id),
+        "hidden_categories": len(switches.hidden_category_id),
+        "spread": switches.spread,
+    }
 
 
 def _currency_shown(

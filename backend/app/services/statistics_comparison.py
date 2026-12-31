@@ -12,7 +12,7 @@ among them, such as a vault with only interest, is waited for by nobody.
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from statistics import median
 from uuid import UUID
@@ -23,15 +23,14 @@ from app.services.statistics_calculator import (
     ZERO,
     Money,
     Shown,
+    Way,
     what_counts,
 )
-from app.services.statistics_periods import Span, month_span
+from app.services.statistics_periods import DAY, Span, month_span
+from app.services.statistics_spread import PENNY
 
 MONTHS_NEEDED = 3
 """How many full months there must be for a Typical Month."""
-
-_DAY = timedelta(days=1)
-_PENNY = Decimal("0.01")
 
 CheckedThrough = Mapping[UUID, date | None]
 
@@ -160,7 +159,7 @@ def compare_month(
     full, left_out = _full_months(come, filed, beginnings, today, checked)
 
     month = month_span(day)
-    previous = month_span(month.first - _DAY)
+    previous = month_span(month.first - DAY)
     data_through = read_data_through(filed, checked).day
     through = min(data_through or date.min, month.last, today)
     compared_to, against = ComparedTo.NOTHING, ()
@@ -194,7 +193,9 @@ def compare_month(
     changes = [
         CategoryChange(
             category=category,
-            difference=compared(_by_day(come, [category]), through),
+            difference=compared(
+                _by_day(come, [category], Way.of(category.kind)), through
+            ),
         )
         for category in shown.categories
     ]
@@ -205,6 +206,7 @@ def compare_month(
             for category in shown.categories
             if category.kind is CategoryKind.SPENDING
         ],
+        Way.of(CategoryKind.SPENDING),
     )
     days = [
         (day, compared(spent, day))
@@ -288,11 +290,7 @@ def _full_months(
         not_filed = {
             piece.account_id
             for piece in money
-            if piece.category_id is None
-            and not piece.is_interest
-            # Nothing is nothing to the page either.
-            and piece.amount
-            and month.first <= piece.day <= month.last
+            if piece.is_left_to_file and month.first <= piece.day <= month.last
         }
         reasons = (
             (
@@ -326,7 +324,7 @@ def _full_months(
                 break
         else:
             full.append(month)
-        month = month_span(month.last + _DAY)
+        month = month_span(month.last + DAY)
     return tuple(full), tuple(left_out)
 
 
@@ -348,20 +346,17 @@ def _same_days(other: Span, month: Span, through: date) -> Span:
 
 
 def _by_day(
-    money: Iterable[Money], categories: Collection[Category]
+    money: Iterable[Money], categories: Collection[Category], way: Way
 ) -> dict[date, Decimal]:
-    """What these Categories, all of one Kind, come to on each day that has
-    any."""
+    """What these Categories come to on each day that has any, signed as
+    their rows are."""
     ids = {category.id for category in categories}
-    is_income = any(
-        category.kind is CategoryKind.INCOME for category in categories
-    )
     by_day: dict[date, Decimal] = {}
     for piece in money:
         if piece.category_id in ids:
-            # Subtracted, not negated: "-0.00" is no amount.
-            signed = piece.amount if is_income else ZERO - piece.amount
-            by_day[piece.day] = by_day.get(piece.day, ZERO) + signed
+            by_day[piece.day] = by_day.get(piece.day, ZERO) + way.shown(
+                piece.amount
+            )
     return by_day
 
 
@@ -376,5 +371,5 @@ def _difference(
         amount=amount(now),
         # An even number of months can put it between two pennies; zero is
         # added, as rounding a small negative makes "-0.00".
-        usual=middle.quantize(_PENNY) + ZERO,
+        usual=middle.quantize(PENNY) + ZERO,
     )

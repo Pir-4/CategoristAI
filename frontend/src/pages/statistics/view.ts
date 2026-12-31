@@ -35,7 +35,7 @@ export interface StatisticsView extends Hidden {
  * Categories of one group (null for those in none). Kept apart from
  * `StatisticsView`: the figures are the same, so it is not asked of the backend.
  */
-export type Parts = "groups" | "categories" | { group: string | null };
+export type Breakdown = "groups" | "categories" | { group: string | null };
 
 /** In the years the backend takes: it refuses a slip in the year. */
 const DAY = /^20\d{2}-\d{2}-\d{2}$/;
@@ -58,7 +58,7 @@ function read(params: URLSearchParams): StatisticsView {
 
 const NO_GROUP = "no-group";
 
-function readParts(params: URLSearchParams): Parts {
+function readBreakdown(params: URLSearchParams): Breakdown {
   const parts = params.get("parts");
   if (parts === "categories") {
     return parts;
@@ -69,11 +69,11 @@ function readParts(params: URLSearchParams): Parts {
   return parts && ID.test(parts) ? { group: parts } : "groups";
 }
 
-function writeParts(params: URLSearchParams, parts: Parts) {
-  if (parts === "groups") {
+function writeBreakdown(params: URLSearchParams, breakdown: Breakdown) {
+  if (breakdown === "groups") {
     params.delete("parts");
   } else {
-    params.set("parts", parts === "categories" ? parts : (parts.group ?? NO_GROUP));
+    params.set("parts", breakdown === "categories" ? breakdown : (breakdown.group ?? NO_GROUP));
   }
 }
 
@@ -99,12 +99,13 @@ export function useStatisticsView() {
 
   return {
     view: read(params),
-    parts: readParts(params),
-    chooseParts: (parts: Parts) => choose((current) => writeParts(current, parts)),
-    /** Where the charts show these parts, for a link: opening a group is a step, as a period is. */
-    partsPath(parts: Parts): string {
+    breakdown: readBreakdown(params),
+    chooseBreakdown: (breakdown: Breakdown) =>
+      choose((current) => writeBreakdown(current, breakdown)),
+    /** Where the charts show this breakdown, for a link: opening a group is a step, as a period is. */
+    breakdownPath(breakdown: Breakdown): string {
       const next = new URLSearchParams(params);
-      writeParts(next, parts);
+      writeBreakdown(next, breakdown);
       return `?${next}`;
     },
     chooseCurrency: (currency: string) => choose((current) => current.set("currency", currency)),

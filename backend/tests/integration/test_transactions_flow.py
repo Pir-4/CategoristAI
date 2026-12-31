@@ -472,6 +472,7 @@ async def test_a_payment_covers_several_months_while_it_has_a_category(
     unfiled = await patch(year)
     assert unfiled.status_code == 409, unfiled.text
     assert unfiled.json()["code"] == ErrorCode.SPREAD_WITHOUT_CATEGORY
+    assert unfiled.json()["details"] == {"transaction_id": str(transaction.id)}
     assert await spread_after({"category_id": str(category.id)}) is None
     losing_it = await patch({"category_id": None, **year})
     assert losing_it.json()["code"] == ErrorCode.SPREAD_WITHOUT_CATEGORY

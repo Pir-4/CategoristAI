@@ -1,7 +1,6 @@
 import {
   Anchor,
   Box,
-  ColorSwatch,
   Group,
   SegmentedControl,
   SimpleGrid,
@@ -17,9 +16,10 @@ import { ListsFailed } from "../LoadFailed";
 import { ChartFrame, SpendingColumns, SpendingRing } from "./ChartFrame";
 import { type Part, partsOf } from "./chartParts";
 import { coloursOf } from "./colours";
+import { Legend } from "./Legend";
 import { columnName, periodName } from "./periodNames";
 import type { Statistics } from "./queries";
-import { type Parts, useStatisticsView } from "./view";
+import { type Breakdown, useStatisticsView } from "./view";
 
 /**
  * What spending is made of, as a ring for the period and a column for each of
@@ -30,7 +30,7 @@ export function SpendingCharts({ statistics }: { statistics: Statistics }) {
   const { charts: text } = messages.statistics;
   const format = useFormat();
   const navigate = useNavigate();
-  const { parts: chosen, chooseParts, partsPath } = useStatisticsView();
+  const { breakdown: chosen, chooseBreakdown, breakdownPath } = useStatisticsView();
   const categories = useCategories();
   const groups = useCategoryGroups();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -58,7 +58,7 @@ export function SpendingCharts({ statistics }: { statistics: Statistics }) {
 
   function open(part: Part) {
     if (part.opens) {
-      navigate(partsPath(part.opens));
+      navigate(breakdownPath(part.opens));
     }
   }
 
@@ -79,7 +79,7 @@ export function SpendingCharts({ statistics }: { statistics: Statistics }) {
             ]}
             // Inside one group it is neither: both lead out of it.
             value={typeof shown === "string" ? shown : ""}
-            onChange={(value) => value && chooseParts(value)}
+            onChange={(value) => value && chooseBreakdown(value)}
           />
         )}
       </Group>
@@ -89,26 +89,26 @@ export function SpendingCharts({ statistics }: { statistics: Statistics }) {
       ) : (
         <>
           {/* One for both charts, and the way into a group for a keyboard. */}
-          <Group gap="md" role="group" aria-label={text.legend} style={{ rowGap: 4 }}>
-            {parts.map((part) => (
-              <Group key={part.key} gap={6} wrap="nowrap">
-                <ColorSwatch color={part.colour} size={12} withShadow={false} />
-                {part.opens ? (
-                  <Anchor
-                    component={Link}
-                    to={partsPath(part.opens)}
-                    size="sm"
-                    // This link goes away with the groups.
-                    onClick={() => heading.current?.focus()}
-                  >
-                    {part.name}
-                  </Anchor>
-                ) : (
-                  <Text size="sm">{part.name}</Text>
-                )}
-              </Group>
-            ))}
-          </Group>
+          <Legend
+            label={text.legend}
+            items={parts.map((part) => ({
+              key: part.key,
+              colour: part.colour,
+              name: part.opens ? (
+                <Anchor
+                  component={Link}
+                  to={breakdownPath(part.opens)}
+                  size="sm"
+                  // This link goes away with the groups.
+                  onClick={() => heading.current?.focus()}
+                >
+                  {part.name}
+                </Anchor>
+              ) : (
+                <Text size="sm">{part.name}</Text>
+              ),
+            }))}
+          />
           <ChartFrame height={260}>
             <SimpleGrid cols={{ base: 1, md: 2 }}>
               {inRing.length > 0 && total !== null && (
@@ -141,7 +141,7 @@ export function SpendingCharts({ statistics }: { statistics: Statistics }) {
 }
 
 /** What the address asks for, where there is such a thing: without groups there are only Categories. */
-function partsShown(chosen: Parts, groups: CategoryGroup[]): Parts {
+function partsShown(chosen: Breakdown, groups: CategoryGroup[]): Breakdown {
   if (groups.length === 0) {
     return "categories";
   }

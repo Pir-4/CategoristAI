@@ -237,6 +237,12 @@ FULL_MONTHS_CASES: list[FullMonthsCase] = [
             ("2026-03", LeftOutReason.NOT_FILED, ["Everyday"]),
         ],
     ),
+    # Such as a card checked by a shop: it would change no figure.
+    FullMonthsCase(
+        id="an_amount_of_nothing_is_not_left_to_file",
+        money=[on("02-28", "0.00", None)],
+        full=["2026-01", "2026-02", "2026-03", "2026-04"],
+    ),
     FullMonthsCase(
         id="nothing_ever_filed_has_no_months",
         accounts=[_VAULT],
