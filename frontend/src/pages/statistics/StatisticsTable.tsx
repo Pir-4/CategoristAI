@@ -40,7 +40,7 @@ export function StatisticsTable({ statistics }: { statistics: Statistics }) {
 
 function ColumnHeading({ column }: { column: Column }) {
   const format = useFormat();
-  return <Table.Th ta="right">{format.month(column.first)}</Table.Th>;
+  return <Table.Th ta="right">{format.monthName(column.first)}</Table.Th>;
 }
 
 interface KindBodyProps {

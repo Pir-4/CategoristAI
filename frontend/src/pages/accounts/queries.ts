@@ -176,7 +176,8 @@ export function changeRows(
 }
 
 /**
- * The one write to a saved Transaction: its Category or its Note. The answer
+ * The one write to a saved Transaction: its Category, its Note or the
+ * months it covers. The answer
  * is the whole row as it was then, so only what was sent is taken from it: a
  * split has an answer of its own, and may have changed the rest meanwhile.
  */
@@ -189,7 +190,7 @@ export function useUpdateTransaction(id: string) {
     // Without a connection it fails at once. By default it would wait for one,
     // and the page would show as chosen what a closed tab loses.
     networkMode: "always",
-    mutationFn: (body: Pick<Schemas["TransactionUpdate"], "category_id" | "note">) =>
+    mutationFn: (body: Pick<Schemas["TransactionUpdate"], "category_id" | "note" | "spread">) =>
       unwrap(
         api.PATCH("/api/v1/transactions/{transaction_id}", {
           params: { path: { transaction_id: id } },
@@ -197,10 +198,12 @@ export function useUpdateTransaction(id: string) {
         }),
       ),
     onSuccess: (saved, sent) => {
-      const { note, category_id, status } = saved;
+      const { note, category_id, status, spread } = saved;
       const change = {
         ...("note" in sent && { note }),
-        ...("category_id" in sent && { category_id, status }),
+        ...("spread" in sent && { spread }),
+        // A cleared Category takes the months covered with it.
+        ...("category_id" in sent && { category_id, status, spread }),
       };
       changeRows(queryClient, saved.account_id, (row) =>
         row.id === saved.id ? { ...row, ...change } : row,

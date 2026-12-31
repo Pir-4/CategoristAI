@@ -28,6 +28,17 @@ export function createFormat(language: Language) {
     minute: "2-digit",
   });
 
+  const months = new Intl.DateTimeFormat(locale, {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const fullMonths = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
   /** The backend sends money as text; two decimals fit a number exactly enough to show. */
   function money(amount: string, currency: string, options?: Intl.NumberFormatOptions): string {
     return new Intl.NumberFormat(locale, { style: "currency", currency, ...options }).format(
@@ -39,7 +50,7 @@ export function createFormat(language: Language) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const months = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  const monthNames = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const years = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" });
 
   const counts = new Intl.NumberFormat(locale);
@@ -56,7 +67,7 @@ export function createFormat(language: Language) {
       money(amount, currency, { signDisplay: "exceptZero" }),
     day: (value: string) => days.format(calendarDay(value)),
     /** “Feb”, where the year is said beside it. */
-    month: (value: string) => months.format(calendarDay(value)),
+    monthName: (value: string) => monthNames.format(calendarDay(value)),
     year: (value: string) => years.format(calendarDay(value)),
     /** The User's own day at a moment the app recorded, which has a zone: `2026-02-03T23:30:00Z`. */
     dayHere: (instant: string) => daysHere.format(new Date(instant)),
@@ -72,5 +83,10 @@ export function createFormat(language: Language) {
     /** “1–4 Feb 2026”; one day when both are the same. */
     period: (first: string, last: string) =>
       days.formatRange(calendarDay(first), calendarDay(last)),
+    /** “November 2026”, by any of its days. */
+    month: (value: string) => fullMonths.format(calendarDay(value)),
+    /** “Nov 2026 – Oct 2027”. */
+    months: (first: string, last: string) =>
+      months.formatRange(calendarDay(first), calendarDay(last)),
   };
 }

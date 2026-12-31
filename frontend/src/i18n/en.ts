@@ -475,6 +475,19 @@ export const en = {
     save: "Save",
   },
 
+  /** A Spread Payment (GLOSSARY): one payment for several months. */
+  transactionSpread: {
+    add: "Covers several months",
+    edit: "Change months",
+    covers: (period: string) => `Covers ${period}`,
+    months: "How many months",
+    firstMonth: "First month",
+    limits: (min: number, max: number) => `From ${min} to ${max} months`,
+    needsCategory: "Choose a category first: only then can a payment cover several months.",
+    save: "Save",
+    remove: "Remove months",
+  },
+
   /** A Reimbursement (GLOSSARY): on the screen it is a transfer that was split. */
   split: {
     split: "Split",
