@@ -141,11 +141,45 @@ offered, and everything already filed under it stays there. A name is unique per
 regardless of case and surrounding spaces, archived Categories included.
 _Avoid_: group (that word means a Category Group), tag, bucket
 
+**Category Kind**:
+What the money in a Category is to the user: spending, income or savings. Every Category
+has exactly one. Savings is money put aside where no tracked Account holds it, such as at a
+broker, and money taken back from there: filed in one Category in both directions, it is
+neither spending nor income, and the Category's total is what was put aside. The Kind, not
+the bank's wording or the direction of the money, decides whether it counts as income.
+_Avoid_: category type, transaction type (for this meaning)
+
+**Spread Payment**:
+A Transaction the user has said pays for several months, such as a year's rent paid at
+once. Statistics can show it either in full on its Purchase Day, or in equal parts over the
+months it covers. It stays one Transaction, and no Balance changes. One made before the
+Filing Start is left out in full, but its parts that fall after that day do count.
+_Avoid_: instalment, amortisation, split
+
+**Net Income**:
+Income less spending over a period, the interest of the user's Accounts counted as income.
+Money put into savings Categories comes out of it and does not reduce it; when more was put
+aside than remained, the rest came from money the user already had. Money without a
+Category is in neither side, so while there is any Net Income is provisional.
+_Avoid_: remainder (that is what a Reimbursement still has to account for), balance, profit
+
+**Savings Rate**:
+Net Income as a share of the income of the same period.
+
+**Typical Month**:
+The median of the full months since the Filing Start, for one Category or for all of them.
+A month in which nothing was spent counts as zero, and the current month never counts.
+There is none until three months are full: covered to their last day by the statements of
+every Account that is counted, with nothing left to file.
+_Avoid_: average month, plan
+
 **Filing Start**:
 The day, set on each Account, from which the user files its Transactions under Categories.
 One whose Purchase Day is earlier is not asked about and not counted as left to file; it
 stays in the history and can still be filed by hand. Moving the day changes no
-Transaction. An Account without one is filed from the beginning.
+Transaction. An Account without one is filed from the beginning. Statistics count an
+Account's Transactions from the same day: an earlier one is left out even when it has a
+Category. The one exception is a Spread Payment.
 _Avoid_: cut-off, opening date
 
 **Category Group**:
