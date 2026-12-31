@@ -111,14 +111,22 @@ the answer into the row instead of all of it being read again.
 
 What is left to file is a list of an Account (`useLeftToFile`) and a number beside each
 (`useLeftToFileCounts`); the backend has the one rule for both. Every write that can change
-it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers again and
-never the list: a filed row keeps its place until the list is opened again. So that list is
+it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers and the
+Statistics again and never the list: a filed row keeps its place until the list is opened again. So that list is
 read once each time it is shown, not on coming back to the window, and is not kept after.
 Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
 A confirmed Draft leads there too (`StatementSaved`): it says at once that the statement is
 saved, and asks only with a number read after the confirmation.
 A row that need not be filed, from before the Account's Filing Start or reverted by the
 bank, keeps its picker, which then shows a dash instead of asking to choose.
+
+The Statistics page (`src/pages/statistics/`) shows what the backend computed, dates and
+totals included, and adds nothing up. What the User chose to see is in its address
+(`view.ts`) and is sent with every request of the page. All its queries are under
+`STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
+which every write reaches through `refreshLeftToFile` except those of Categories and of the
+order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
+a phone, with the names in place (`stickyName` in `src/pages/tables.ts`).
 
 A form that edits sends only what was changed in it: what it was opened with may be old by
 now, and would take back a change made in another tab.

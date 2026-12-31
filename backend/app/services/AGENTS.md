@@ -11,7 +11,9 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | what an Account is worth, and where it disagrees with the bank | `balance_calculator.read_chain(transactions, as_of)` | pure; sorts into Balance Chain order itself |
 | the confirmed Balance of every Account | `balance_service.list_balances` | a fixed number of queries; `has_history` tells "nothing confirmed yet" from zero |
 | the order Transactions are read in | `balance_calculator.newest_purchase_first` | pure; by Purchase Day, ties as the Balance Chain backwards; an Account's history and the transaction list share it |
+| the money Statistics are made of | `filing_service.money_that_counts(user, types)` | the one rule: confirmed, not reverted, not made before the Filing Start; `left_to_file` narrows it |
 | what is left to file | `filing_service.left_to_file / count_left_to_file` | the one rule, behind the list (`transaction_service.get_transactions(uncategorised=True)`) and the number beside each Account |
+| the figures of the Statistics page | `statistics_service.read_statistics(session, user, query, today)`; the arithmetic in `statistics_calculator.read_period`, the columns in `statistics_periods` | the last two are pure. Each source of money is a reader in `_read_money`; what is left out of `Shown` is in no figure |
 | one Account's confirmed Transactions, the newest first | `balance_service.account_history` | the rows its Balance counts, and the reverted ones; no Draft's |
 | a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers by the rule below |
 | whether a transfer is internal | `internal_transfers.other_end_names / transfer_type` | pure; the one rule (ADR-0004), for a file being read and for saved transfers alike |
@@ -60,7 +62,8 @@ exists to prevent.
   everywhere, or two writes deadlock: the User, the Accounts by id, the
   Reimbursement.
 - **Pure modules stay pure.** `balance_calculator`, `settlement`,
-  `internal_transfers`, `statement_reader` and `institution_parser` take no session and import no
+  `statistics_calculator`, `statistics_periods`, `internal_transfers`,
+  `statement_reader` and `institution_parser` take no session and import no
   web framework (`make architecture`), so their rules are tested without a
   database — keep new arithmetic and statement rules on that side.
 - **A refusal is `raise TypedError(context)`**, with no log line beside it;

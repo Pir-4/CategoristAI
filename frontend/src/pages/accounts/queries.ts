@@ -1,5 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
+import { refreshStatistics } from "../statistics/refresh";
 
 export type Account = Schemas["AccountResponse"];
 export type Balance = Schemas["BalanceResponse"];
@@ -142,13 +143,14 @@ export async function readAgain(queryClient: QueryClient, queryKey: string[]) {
 
 /**
  * For every write that can change what is left to file: a Transaction filed,
- * the confirmed history changed, a transfer's type moved by an Alias. Only the
- * counts are read again. A list that is open keeps its rows, the filed ones
+ * the confirmed history changed, a transfer's type moved by an Alias. The counts
+ * are read again, and the Statistics, which the same writes change. A list that is open keeps its rows, the filed ones
  * included, until it is opened again.
  */
 export function refreshLeftToFile(queryClient: QueryClient) {
   // Not awaited by its callers: a write is done without waiting for the counts.
   void readAgain(queryClient, LEFT_TO_FILE_COUNTS);
+  void refreshStatistics(queryClient);
 }
 
 /**
@@ -334,7 +336,10 @@ export function useUpdateAccount() {
   return useAccountWrite(editAccount);
 }
 
-/** Puts an Account before another, or last. Only the order of the list changes. */
+/**
+ * Puts an Account before another, or last. Only the order of the list changes,
+ * and with it the currency the Statistics start with: the first Account's.
+ */
 export function usePlaceAccount() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -345,7 +350,10 @@ export function usePlaceAccount() {
           body,
         }),
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS }),
+    onSettled: () => {
+      void refreshStatistics(queryClient);
+      return queryClient.invalidateQueries({ queryKey: ACCOUNTS });
+    },
   });
 }
 

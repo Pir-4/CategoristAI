@@ -967,6 +967,56 @@
         "title": "CategoryKind",
         "type": "string"
       },
+      "CategoryLineResponse": {
+        "properties": {
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "figures": {
+            "description": "In the order of the columns; null in one without data.",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when no column has data.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total",
+          "category_id",
+          "name"
+        ],
+        "title": "CategoryLineResponse",
+        "type": "object"
+      },
       "CategoryPlace": {
         "additionalProperties": false,
         "properties": {
@@ -1133,6 +1183,32 @@
           }
         },
         "title": "CategoryUpdate",
+        "type": "object"
+      },
+      "ColumnResponse": {
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "has_data": {
+            "description": "Whether there is anything to say about these days. False before the Filing Start and for days to come: empty, which is not zero.",
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "has_data"
+        ],
+        "title": "ColumnResponse",
         "type": "object"
       },
       "ConfirmBatchRequest": {
@@ -1461,6 +1537,80 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "GroupLineResponse": {
+        "description": "A Category Group and its Categories of one Kind.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryLineResponse"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "figures": {
+            "description": "In the order of the columns; null in one without data.",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the Categories in no group, which come last.",
+            "title": "Group Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when no column has data.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total",
+          "group_id",
+          "name",
+          "categories"
+        ],
+        "title": "GroupLineResponse",
+        "type": "object"
+      },
       "Institution": {
         "enum": [
           "revolut"
@@ -1504,6 +1654,54 @@
         "title": "InstitutionResponse",
         "type": "object"
       },
+      "KindLinesResponse": {
+        "description": "All the Categories of one Kind: their total and, in the owner's order,\ntheir groups.",
+        "properties": {
+          "figures": {
+            "description": "In the order of the columns; null in one without data.",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupLineResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when no column has data.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total",
+          "groups"
+        ],
+        "title": "KindLinesResponse",
+        "type": "object"
+      },
       "LeftToFileResponse": {
         "description": "How many of an account's transactions still need a category. Not a\nfield of the account, so that filing one reads only the numbers again.",
         "properties": {
@@ -1522,6 +1720,46 @@
           "count"
         ],
         "title": "LeftToFileResponse",
+        "type": "object"
+      },
+      "LineResponse": {
+        "description": "One row of figures, one per column.",
+        "properties": {
+          "figures": {
+            "description": "In the order of the columns; null in one without data.",
+            "items": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the whole period; null when no column has data.",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "figures",
+          "total"
+        ],
+        "title": "LineResponse",
         "type": "object"
       },
       "LoginRequest": {
@@ -1592,6 +1830,23 @@
           "candidates"
         ],
         "title": "MissingPaymentResponse",
+        "type": "object"
+      },
+      "NotFiledResponse": {
+        "description": "Money without a Category, in no total. Both are positive.",
+        "properties": {
+          "money_in": {
+            "$ref": "#/components/schemas/LineResponse"
+          },
+          "money_out": {
+            "$ref": "#/components/schemas/LineResponse"
+          }
+        },
+        "required": [
+          "money_in",
+          "money_out"
+        ],
+        "title": "NotFiledResponse",
         "type": "object"
       },
       "OutsideNameUpdate": {
@@ -2115,6 +2370,27 @@
         "title": "SkipReason",
         "type": "string"
       },
+      "SpanResponse": {
+        "description": "Whole days, both ends included.",
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "title": "SpanResponse",
+        "type": "object"
+      },
       "SpreadResponse": {
         "properties": {
           "first_month": {
@@ -2163,6 +2439,62 @@
           "months"
         ],
         "title": "SpreadUpdate",
+        "type": "object"
+      },
+      "StatisticsResponse": {
+        "properties": {
+          "anything_filed": {
+            "description": "Whether any money that counts has a Category, in any period and currency. While false there is nothing to show.",
+            "title": "Anything Filed",
+            "type": "boolean"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnResponse"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "currencies": {
+            "description": "Those of the User's Accounts, to choose from.",
+            "items": {
+              "$ref": "#/components/schemas/Currency"
+            },
+            "title": "Currencies",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What every figure is in; null for a User with no Account."
+          },
+          "not_filed": {
+            "$ref": "#/components/schemas/NotFiledResponse"
+          },
+          "period": {
+            "$ref": "#/components/schemas/SpanResponse"
+          },
+          "spending": {
+            "$ref": "#/components/schemas/KindLinesResponse",
+            "description": "Money out is positive; refunds larger than the purchases make a negative figure."
+          }
+        },
+        "required": [
+          "period",
+          "columns",
+          "currency",
+          "currencies",
+          "anything_filed",
+          "spending",
+          "not_filed"
+        ],
+        "title": "StatisticsResponse",
         "type": "object"
       },
       "TokenResponse": {
@@ -4781,6 +5113,63 @@
         "summary": "Remove Reimbursement Transfer",
         "tags": [
           "reimbursements"
+        ]
+      }
+    },
+    "/api/v1/statistics": {
+      "get": {
+        "description": "What was spent, by Category and month of the current year, in one\ncurrency.",
+        "operationId": "get_statistics_api_v1_statistics_get",
+        "parameters": [
+          {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Statistics",
+        "tags": [
+          "statistics"
         ]
       }
     },

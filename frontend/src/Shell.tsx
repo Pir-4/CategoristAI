@@ -12,6 +12,7 @@ import { LanguageSwitch } from "./LanguageSwitch";
 const PAGES = [
   { to: "/accounts", label: "accounts" },
   { to: "/categories", label: "categories" },
+  { to: "/statistics", label: "statistics" },
 ] as const;
 
 /**

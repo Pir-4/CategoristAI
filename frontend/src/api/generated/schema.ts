@@ -587,6 +587,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Statistics
+         * @description What was spent, by Category and month of the current year, in one
+         *     currency.
+         */
+        get: operations["get_statistics_api_v1_statistics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -1261,6 +1282,26 @@ export interface components {
          * @enum {string}
          */
         CategoryKind: "spending" | "income" | "savings";
+        /** CategoryLineResponse */
+        CategoryLineResponse: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data.
+             */
+            figures: (string | null)[];
+            /** Name */
+            name: string;
+            /**
+             * Total
+             * @description Of the whole period; null when no column has data.
+             */
+            total: string | null;
+        };
         /** CategoryPlace */
         CategoryPlace: {
             /**
@@ -1323,6 +1364,24 @@ export interface components {
             kind?: components["schemas"]["CategoryKind"] | null;
             /** Name */
             name?: string | null;
+        };
+        /** ColumnResponse */
+        ColumnResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Has Data
+             * @description Whether there is anything to say about these days. False before the Filing Start and for days to come: empty, which is not zero.
+             */
+            has_data: boolean;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
         };
         /**
          * ConfirmBatchRequest
@@ -1456,6 +1515,31 @@ export interface components {
             request_id: string | null;
         };
         /**
+         * GroupLineResponse
+         * @description A Category Group and its Categories of one Kind.
+         */
+        GroupLineResponse: {
+            /** Categories */
+            categories: components["schemas"]["CategoryLineResponse"][];
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data.
+             */
+            figures: (string | null)[];
+            /**
+             * Group Id
+             * @description Null for the Categories in no group, which come last.
+             */
+            group_id: string | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Total
+             * @description Of the whole period; null when no column has data.
+             */
+            total: string | null;
+        };
+        /**
          * Institution
          * @enum {string}
          */
@@ -1478,6 +1562,25 @@ export interface components {
             products: components["schemas"]["ProductResponse"][];
         };
         /**
+         * KindLinesResponse
+         * @description All the Categories of one Kind: their total and, in the owner's order,
+         *     their groups.
+         */
+        KindLinesResponse: {
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data.
+             */
+            figures: (string | null)[];
+            /** Groups */
+            groups: components["schemas"]["GroupLineResponse"][];
+            /**
+             * Total
+             * @description Of the whole period; null when no column has data.
+             */
+            total: string | null;
+        };
+        /**
          * LeftToFileResponse
          * @description How many of an account's transactions still need a category. Not a
          *     field of the account, so that filing one reads only the numbers again.
@@ -1490,6 +1593,22 @@ export interface components {
             account_id: string;
             /** Count */
             count: number;
+        };
+        /**
+         * LineResponse
+         * @description One row of figures, one per column.
+         */
+        LineResponse: {
+            /**
+             * Figures
+             * @description In the order of the columns; null in one without data.
+             */
+            figures: (string | null)[];
+            /**
+             * Total
+             * @description Of the whole period; null when no column has data.
+             */
+            total: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1520,6 +1639,14 @@ export interface components {
             /** Same As Id */
             same_as_id: string | null;
             transaction: components["schemas"]["TransactionResponse"];
+        };
+        /**
+         * NotFiledResponse
+         * @description Money without a Category, in no total. Both are positive.
+         */
+        NotFiledResponse: {
+            money_in: components["schemas"]["LineResponse"];
+            money_out: components["schemas"]["LineResponse"];
         };
         /**
          * OutsideNameUpdate
@@ -1745,6 +1872,22 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "pending_refund" | "foreign_product";
+        /**
+         * SpanResponse
+         * @description Whole days, both ends included.
+         */
+        SpanResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+        };
         /** SpreadResponse */
         SpreadResponse: {
             /**
@@ -1769,6 +1912,27 @@ export interface components {
             first_month?: string | null;
             /** Months */
             months: number;
+        };
+        /** StatisticsResponse */
+        StatisticsResponse: {
+            /**
+             * Anything Filed
+             * @description Whether any money that counts has a Category, in any period and currency. While false there is nothing to show.
+             */
+            anything_filed: boolean;
+            /** Columns */
+            columns: components["schemas"]["ColumnResponse"][];
+            /**
+             * Currencies
+             * @description Those of the User's Accounts, to choose from.
+             */
+            currencies: components["schemas"]["Currency"][];
+            /** @description What every figure is in; null for a User with no Account. */
+            currency: components["schemas"]["Currency"] | null;
+            not_filed: components["schemas"]["NotFiledResponse"];
+            period: components["schemas"]["SpanResponse"];
+            /** @description Money out is positive; refunds larger than the purchases make a negative figure. */
+            spending: components["schemas"]["KindLinesResponse"];
         };
         /**
          * TokenResponse
@@ -3319,6 +3483,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReimbursementResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_statistics_api_v1_statistics_get: {
+        parameters: {
+            query?: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsResponse"];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

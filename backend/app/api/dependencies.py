@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 import structlog
@@ -83,3 +84,9 @@ async def check_admin_permission(
         )
         raise error
     return user
+
+
+def get_today() -> date:
+    """The server's day. A dependency, so that a test can say what day it is;
+    the services take it as an argument."""
+    return date.today()

@@ -1,0 +1,159 @@
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core import Currency
+
+
+class StatisticsQuery(BaseModel):
+    """What the page is asked for. Every part of the page takes the same
+    choices, so that no two of them disagree."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    currency: Currency | None = Field(
+        default=None,
+        description=(
+            "The currency to show; they are never added up. Without one, or "
+            "with one no Account is in, that of the first Account."
+        ),
+    )
+
+
+class SpanResponse(BaseModel):
+    """Whole days, both ends included."""
+
+    first: date
+    last: date
+
+
+class ColumnResponse(SpanResponse):
+    has_data: bool = Field(
+        description=(
+            "Whether there is anything to say about these days. False before "
+            "the Filing Start and for days to come: empty, which is not zero."
+        ),
+    )
+
+
+class LineResponse(BaseModel):
+    """One row of figures, one per column."""
+
+    figures: list[Decimal | None] = Field(
+        description="In the order of the columns; null in one without data."
+    )
+    total: Decimal | None = Field(
+        description="Of the whole period; null when no column has data."
+    )
+
+    @staticmethod
+    def values(line) -> dict:
+        """The fields of a `Line`, for this shape and those that extend it."""
+        return {"figures": list(line.figures), "total": line.total}
+
+    @classmethod
+    def of(cls, line, /) -> LineResponse:
+        return cls(**cls.values(line))
+
+
+class CategoryLineResponse(LineResponse):
+    category_id: UUID
+    name: str
+
+
+class GroupLineResponse(LineResponse):
+    """A Category Group and its Categories of one Kind."""
+
+    group_id: UUID | None = Field(
+        description="Null for the Categories in no group, which come last."
+    )
+    name: str | None
+    categories: list[CategoryLineResponse]
+
+
+class KindLinesResponse(LineResponse):
+    """All the Categories of one Kind: their total and, in the owner's order,
+    their groups."""
+
+    groups: list[GroupLineResponse]
+
+    @classmethod
+    def of(cls, kind, /) -> KindLinesResponse:
+        return cls(
+            **cls.values(kind.line),
+            groups=[
+                GroupLineResponse(
+                    **cls.values(rows.line),
+                    group_id=rows.group.id if rows.group else None,
+                    name=rows.group.name if rows.group else None,
+                    categories=[
+                        CategoryLineResponse(
+                            **cls.values(row.line),
+                            category_id=row.category.id,
+                            name=row.category.name,
+                        )
+                        for row in rows.categories
+                    ],
+                )
+                for rows in kind.groups
+            ],
+        )
+
+
+class NotFiledResponse(BaseModel):
+    """Money without a Category, in no total. Both are positive."""
+
+    money_in: LineResponse
+    money_out: LineResponse
+
+
+class StatisticsResponse(BaseModel):
+    period: SpanResponse
+    columns: list[ColumnResponse]
+    currency: Currency | None = Field(
+        description="What every figure is in; null for a User with no Account."
+    )
+    currencies: list[Currency] = Field(
+        description="Those of the User's Accounts, to choose from."
+    )
+    anything_filed: bool = Field(
+        description=(
+            "Whether any money that counts has a Category, in any period and "
+            "currency. While false there is nothing to show."
+        ),
+    )
+    spending: KindLinesResponse = Field(
+        description=(
+            "Money out is positive; refunds larger than the purchases make a "
+            "negative figure."
+        ),
+    )
+    not_filed: NotFiledResponse
+
+    @classmethod
+    def of(cls, statistics) -> StatisticsResponse:
+        """Build from the service's `Statistics`."""
+        figures = statistics.figures
+        return cls(
+            period=SpanResponse(
+                first=figures.period.first, last=figures.period.last
+            ),
+            columns=[
+                ColumnResponse(
+                    first=column.span.first,
+                    last=column.span.last,
+                    has_data=column.has_data,
+                )
+                for column in figures.columns
+            ],
+            currency=statistics.currency,
+            currencies=statistics.currencies,
+            anything_filed=statistics.anything_filed,
+            spending=KindLinesResponse.of(figures.spending),
+            not_filed=NotFiledResponse(
+                money_in=LineResponse.of(figures.not_filed.money_in),
+                money_out=LineResponse.of(figures.not_filed.money_out),
+            ),
+        )
