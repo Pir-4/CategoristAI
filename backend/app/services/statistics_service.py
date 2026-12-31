@@ -6,9 +6,11 @@ counts and who may see it is here, all arithmetic is there. Nothing is stored
 """
 
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from uuid import UUID
 
 import structlog
 from sqlalchemy import Select
@@ -19,8 +21,9 @@ from app.models import Account, Transaction, User
 from app.schemas import StatisticsQuery, StatisticsSwitches
 from app.services.category_group_service import list_groups
 from app.services.category_service import list_categories
-from app.services.filing_service import left_to_file, money_that_counts
+from app.services.filing_service import money_that_counts, without_category
 from app.services.ownership import owned_accounts
+from app.services.reimbursement_service import list_reimbursements
 from app.services.statistics_calculator import (
     Money,
     PeriodFigures,
@@ -63,7 +66,7 @@ async def read_statistics(
     accounts = await owned_accounts(session, user)
     currencies = list(dict.fromkeys(each.currency for each in accounts))
     currency = _currency_shown(query, currencies)
-    money = await _read_money(session, user)
+    money = await _read_money(session, user, accounts)
     reach = read_reach(accounts, money, today)
     period = reach.period(query.scale, query.day)
     figures = read_period(
@@ -131,13 +134,16 @@ async def _read_shown(
     )
 
 
-async def _read_money(session: AsyncSession, user: User) -> list[Money]:
+async def _read_money(
+    session: AsyncSession, user: User, accounts: Sequence[Account]
+) -> list[Money]:
     """All the money of this user that counts, in every currency and period.
     Each source is a reader of its own, and no piece is in two of them."""
     return [
         *await _filed(session, user),
         *await _not_filed(session, user),
         *await _interest(session, user),
+        *await _reimbursed(session, user, {each.id: each for each in accounts}),
     ]
 
 
@@ -149,11 +155,11 @@ async def _filed(session: AsyncSession, user: User) -> list[Money]:
 
 
 async def _not_filed(session: AsyncSession, user: User) -> list[Money]:
-    """Without the transfers of a Reimbursement: their full amounts would
-    count again what its purchases account for."""
-    query = await left_to_file(session, user)
+    """Without the transfers of a Reimbursement, which are `_reimbursed`'s:
+    their full amounts would count its purchases again."""
     return await _pieces(
-        session, query.where(Transaction.reimbursement_id.is_(None))
+        session,
+        without_category(user).where(Transaction.reimbursement_id.is_(None)),
     )
 
 
@@ -165,6 +171,42 @@ async def _interest(session: AsyncSession, user: User) -> list[Money]:
         money_that_counts(user, {TransactionType.INTEREST}),
         is_interest=True,
     )
+
+
+async def _reimbursed(
+    session: AsyncSession, user: User, accounts: Mapping[UUID, Account]
+) -> list[Money]:
+    """Each Reimbursement as what was bought: every purchase in its Category
+    on its own date, and what is not accounted for yet, without one, on the
+    day of the earliest transfer.
+
+    All of it is money of the Account that transfer was made from, and counts
+    from its Filing Start on: a purchase names no Account of its own.
+    """
+    money = []
+    for view in await list_reimbursements(session, user):
+        earliest = view.transfers[0]
+        start = accounts[earliest.account_id].filing_start
+        pieces: list[tuple[date, Decimal, UUID | None]] = [
+            (each.date, each.amount, each.category_id)
+            for each in view.purchases
+        ]
+        if not view.settlement.settled:
+            pieces.append(
+                (earliest.start_date.date(), view.settlement.remainder, None)
+            )
+        money += [
+            Money(
+                day=day,
+                # Both are costs, which are positive; money out is not.
+                amount=-cost,
+                account_id=earliest.account_id,
+                category_id=category_id,
+            )
+            for day, cost, category_id in pieces
+            if start is None or day >= start
+        ]
+    return money
 
 
 async def _pieces(

@@ -30,6 +30,7 @@ from uuid import UUID
 import structlog
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core import BankState, Currency, TransactionType, elapsed_ms
 from app.core.exceptions import (
@@ -81,6 +82,7 @@ class ReimbursementView:
     """The transfers' currency, which the purchases are in: one for the
     whole group, checked on joining."""
     transfers: list[Transaction]
+    """The earliest first."""
     purchases: list[ReimbursedPurchase]
     settlement: Settlement
     """As the group stands, not as a pending change would leave it."""
@@ -90,7 +92,11 @@ async def _views(
     session: AsyncSession, reimbursements: list[Reimbursement]
 ) -> list[ReimbursementView]:
     """Each Reimbursement with its transfers, their Accounts' currency, and
-    its purchases: two queries however many groups are asked for."""
+    its purchases: two queries however many groups are asked for.
+
+    Without `raw_data`: the archived statement row is most of what a row
+    weighs, and nothing about a group is read from it.
+    """
     ids = [reimbursement.id for reimbursement in reimbursements]
     if not ids:
         return []
@@ -102,6 +108,7 @@ async def _views(
         .join(Account, Transaction.account_id == Account.id)
         .where(Transaction.reimbursement_id.in_(ids))
         .order_by(Transaction.start_date, Transaction.id)
+        .options(defer(Transaction.raw_data))
     )
     for transfer, currency in rows.tuples():
         transfers[transfer.reimbursement_id].append(transfer)

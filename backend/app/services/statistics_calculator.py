@@ -34,7 +34,8 @@ class Money:
     """One piece of money that counts."""
 
     day: date
-    """The day it counts on: the Purchase Day."""
+    """The day it counts on: the Purchase Day, or the date of a Reimbursed
+    Purchase."""
 
     amount: Decimal
     """What it did to the owner's money, the fee included."""
