@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_today
 from app.core import BankState, BatchStatus, TransactionType
 from app.main import app
-from app.models import Reimbursement
 from tests.helpers import RegisteredUser, auto_test_name
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -79,9 +78,6 @@ async def test_only_confirmed_money_since_the_filing_start_counts(
     user: RegisteredUser = await register_user()
     account = await _account(client, user, filing_start="2026-03-05")
     food = await _create(client, user, "/categories", name=auto_test_name(6))
-    split = Reimbursement(user_id=user.user_id)
-    session.add(split)
-    await session.flush()
 
     async def add(amount: str, category: str | None, **shape):
         return await transaction_factory(
@@ -120,15 +116,9 @@ async def test_only_confirmed_money_since_the_filing_start_counts(
     await add(
         "-64.00", None, transaction_type=TransactionType.INTERNAL_TRANSFER
     )
-    # A transfer in a Reimbursement is counted nowhere until ticket 03.
-    grouped = await add(
-        "-128.00", None, transaction_type=TransactionType.EXTERNAL_TRANSFER
-    )
-    grouped.reimbursement_id = split.id
-    await session.flush()
     # One Draft at most: its two rows come apart from the loop.
-    draft = await add("-256.00", food["id"], batch_status=BatchStatus.DRAFT)
-    unfiled = await add("-512.00", None)
+    draft = await add("-128.00", food["id"], batch_status=BatchStatus.DRAFT)
+    unfiled = await add("-256.00", None)
     unfiled.batch_id = draft.batch_id
     await session.flush()
 
