@@ -25,6 +25,7 @@ export const en = {
   shell: {
     accounts: "Accounts",
     categories: "Categories",
+    statistics: "Statistics",
     toggleNavigation: "Toggle navigation",
     signedInAs: (login: string) => `Signed in as ${login}`,
     logOut: "Log out",
@@ -533,6 +534,25 @@ export const en = {
     takeOut: "Take out",
     takeOutOf: (transfer: string) => `Take out ${transfer}`,
     takeOutFailed: "Could not take out the transfer",
+  },
+
+  statistics: {
+    title: "Statistics",
+    loadFailed: "Could not load the statistics",
+    currency: "Currency",
+    nothing: "Nothing to show yet",
+    nothingHint:
+      "Statistics are made of confirmed transactions that have a category. Upload a statement, create your categories, and give each transaction one. What was bought before the day an account is filed from does not count.",
+    /** The table's name, for a screen reader. */
+    table: (period: string, currency: string) => `Spending in ${period}, ${currency}`,
+    category: "Category",
+    total: "Total",
+    spent: "Total spent",
+    notFiledIn: "Without a category, came in",
+    notFiledOut: "Without a category, went out",
+    /** Before a link for each account that has some. */
+    fileRest: "Transactions without a category are in no total. Give them one:",
+    leftOn: (account: string, count: string) => `${account} (${count})`,
   },
 
   transactionTypes: {

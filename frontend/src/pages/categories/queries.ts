@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "../../api";
+import { refreshStatistics } from "../statistics/refresh";
 
 export type Category = Schemas["CategoryResponse"];
 
@@ -62,13 +63,17 @@ export function underGroups(categories: Category[], groups: CategoryGroup[]): Se
  * A write to the Categories or their groups. It settles once the list is read again, so
  * whatever closes on success closes over a list that shows the change. A
  * refusal reads it again too: a name is refused over a Category the list may
- * not have yet.
+ * not have yet. The Statistics list the same Categories in the same order, and
+ * count each by its Kind; they follow in their own time.
  */
 function useCategoryWrite<V, R>(mutationFn: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: CATEGORIES }),
+    onSettled: () => {
+      void refreshStatistics(queryClient);
+      return queryClient.invalidateQueries({ queryKey: CATEGORIES });
+    },
   });
 }
 

@@ -1,0 +1,154 @@
+import { Table, Text } from "@mantine/core";
+import type { ReactNode } from "react";
+import { useFormat, useMessages } from "../../i18n";
+import { stickyName, whole } from "../tables";
+import type { Column, KindLines, Line, Statistics } from "./queries";
+
+/**
+ * Categories down, the period's columns across. The one table that a phone
+ * scrolls sideways: a year does not fold, so the names stay in place instead.
+ */
+export function StatisticsTable({ statistics }: { statistics: Statistics }) {
+  const { statistics: text } = useMessages();
+  const format = useFormat();
+  const { columns, currency, spending, not_filed } = statistics;
+  if (currency === null) {
+    return null;
+  }
+  return (
+    <Table.ScrollContainer minWidth={0} type="native">
+      <Table
+        horizontalSpacing="xs"
+        style={{ fontVariantNumeric: "tabular-nums" }}
+        aria-label={text.table(format.year(statistics.period.first), currency)}
+      >
+        <Table.Thead style={whole}>
+          <Table.Tr>
+            <Table.Th style={stickyName}>{text.category}</Table.Th>
+            {columns.map((column) => (
+              <ColumnHeading key={column.first} column={column} />
+            ))}
+            <Table.Th ta="right">{text.total}</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <KindBody title={text.spent} lines={spending} currency={currency} />
+        <NotFiledBody lines={not_filed} currency={currency} />
+      </Table>
+    </Table.ScrollContainer>
+  );
+}
+
+function ColumnHeading({ column }: { column: Column }) {
+  const format = useFormat();
+  return <Table.Th ta="right">{format.month(column.first)}</Table.Th>;
+}
+
+interface KindBodyProps {
+  /** What the total of the Kind is called. */
+  title: string;
+  lines: KindLines;
+  currency: string;
+}
+
+/** The Categories of one Kind under their groups, and their total. */
+function KindBody({ title, lines, currency }: KindBodyProps) {
+  const { categories: text } = useMessages();
+  // A User without groups sees a plain list.
+  const grouped = lines.groups.some((group) => group.group_id !== null);
+  return (
+    <Table.Tbody>
+      {lines.groups.flatMap((group) => [
+        grouped && (
+          <Row
+            key={group.group_id ?? "none"}
+            name={group.name ?? text.noGroup}
+            line={group}
+            currency={currency}
+            heading
+          />
+        ),
+        ...group.categories.map((category) => (
+          <Row
+            key={category.category_id}
+            name={category.name}
+            line={category}
+            currency={currency}
+            indented={grouped}
+          />
+        )),
+      ])}
+      <Row name={title} line={lines} currency={currency} heading />
+    </Table.Tbody>
+  );
+}
+
+/** Money without a Category, what came in apart from what went out. In no total. */
+function NotFiledBody({ lines, currency }: { lines: Statistics["not_filed"]; currency: string }) {
+  const { statistics: text } = useMessages();
+  const { money_in, money_out } = lines;
+  return (
+    <Table.Tbody>
+      {!isNothing(money_in.total) && (
+        <Row name={text.notFiledIn} line={money_in} currency={currency} />
+      )}
+      {!isNothing(money_out.total) && (
+        <Row name={text.notFiledOut} line={money_out} currency={currency} />
+      )}
+    </Table.Tbody>
+  );
+}
+
+function isNothing(figure: string | null): boolean {
+  return figure === null || Number(figure) === 0;
+}
+
+interface RowProps {
+  name: string;
+  line: Line;
+  currency: string;
+  /** A group or a total: it stands out from the rows it adds up. */
+  heading?: boolean;
+  indented?: boolean;
+}
+
+function Row({ name, line, currency, heading = false, indented = false }: RowProps) {
+  const format = useFormat();
+  const weight = heading ? 600 : 400;
+  // Opaque, or the figures would show through the name as they pass under it.
+  const background = heading ? "var(--mantine-color-default-hover)" : "var(--mantine-color-body)";
+  return (
+    <Table.Tr bg={background} fw={weight}>
+      <Table.Th
+        scope="row"
+        fw={weight}
+        bg={background}
+        {...(indented && { pl: "lg" })}
+        style={stickyName}
+      >
+        {name}
+      </Table.Th>
+      {line.figures.map((figure, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a figure is known by its column alone.
+        <Cell key={index} figure={figure}>
+          {figure !== null && format.amount(figure)}
+        </Cell>
+      ))}
+      <Cell figure={line.total}>{line.total !== null && format.money(line.total, currency)}</Cell>
+    </Table.Tr>
+  );
+}
+
+/** One figure. Without data it is empty, and nothing spent is a zero. */
+function Cell({ figure, children }: { figure: string | null; children: ReactNode }) {
+  return (
+    <Table.Td ta="right" style={whole}>
+      {isNothing(figure) ? (
+        <Text span inherit c="dimmed">
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </Table.Td>
+  );
+}

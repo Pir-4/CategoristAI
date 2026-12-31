@@ -45,3 +45,40 @@ export const GROCERIES: Schemas["CategoryResponse"] = {
   is_active: true,
   created_at: "2026-12-30T10:00:00Z",
 };
+
+/**
+ * 2026 in pounds on 20 May, filed from 1 March: Groceries, in no group, bought
+ * for 12.00 in April, and nothing left to file.
+ */
+export const STATISTICS: Schemas["StatisticsResponse"] = (() => {
+  const line = (april: string) => ({
+    figures: [null, null, "0.00", april, "0.00", null, null, null, null, null, null, null],
+    total: april,
+  });
+  return {
+    period: { first: "2026-01-01", last: "2026-12-31" },
+    columns: line("0.00").figures.map((figure, index) => {
+      const day = (date: number) => new Date(date).toISOString().slice(0, 10);
+      return {
+        first: day(Date.UTC(2026, index, 1)),
+        last: day(Date.UTC(2026, index + 1, 0)),
+        has_data: figure !== null,
+      };
+    }),
+    currency: "GBP",
+    currencies: ["GBP"],
+    anything_filed: true,
+    spending: {
+      ...line("12.00"),
+      groups: [
+        {
+          ...line("12.00"),
+          group_id: null,
+          name: null,
+          categories: [{ ...line("12.00"), category_id: "c1", name: "Groceries" }],
+        },
+      ],
+    },
+    not_filed: { money_in: line("0.00"), money_out: line("0.00") },
+  };
+})();

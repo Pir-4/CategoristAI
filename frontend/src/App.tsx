@@ -11,6 +11,7 @@ import { AccountsPage } from "./pages/accounts/AccountsPage";
 import { CategoriesPage } from "./pages/categories/CategoriesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignUpPage } from "./pages/SignUpPage";
+import { StatisticsPage } from "./pages/statistics/StatisticsPage";
 import { DraftPage } from "./pages/uploads/DraftPage";
 import { Protected, PublicOnly, SessionGate } from "./routes";
 import { Shell } from "./Shell";
@@ -45,6 +46,7 @@ export function createApp() {
                 { path: "/accounts", element: <AccountsPage /> },
                 { path: "/accounts/:accountId", element: <AccountPage /> },
                 { path: "/categories", element: <CategoriesPage /> },
+                { path: "/statistics", element: <StatisticsPage /> },
                 { path: "/uploads/:batchId", element: <DraftPage /> },
                 { path: "*", element: <Navigate to="/" replace /> },
               ],

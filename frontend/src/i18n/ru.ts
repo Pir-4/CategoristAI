@@ -22,6 +22,7 @@ export const ru: Messages = {
   shell: {
     accounts: "Счета",
     categories: "Категории",
+    statistics: "Статистика",
     toggleNavigation: "Открыть или закрыть меню",
     signedInAs: (login) => `Вы вошли как ${login}`,
     logOut: "Выйти",
@@ -510,6 +511,23 @@ export const ru: Messages = {
     takeOut: "Убрать",
     takeOutOf: (transfer) => `Убрать ${transfer}`,
     takeOutFailed: "Не удалось убрать перевод",
+  },
+
+  statistics: {
+    title: "Статистика",
+    loadFailed: "Не удалось загрузить статистику",
+    currency: "Валюта",
+    nothing: "Пока нечего показать",
+    nothingHint:
+      "Статистика строится по подтверждённым операциям, у которых есть категория. Загрузите выписку, создайте категории и укажите категорию каждой операции. Покупки до дня, с которого распределяются операции счёта, не учитываются.",
+    table: (period, currency) => `Расходы за ${period}, ${currency}`,
+    category: "Категория",
+    total: "Итого",
+    spent: "Всего потрачено",
+    notFiledIn: "Без категории, пришло",
+    notFiledOut: "Без категории, ушло",
+    fileRest: "Операции без категории не входят в итоги. Укажите им категорию:",
+    leftOn: (account, count) => `${account} (${count})`,
   },
 
   transactionTypes: {

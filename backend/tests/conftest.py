@@ -174,6 +174,8 @@ def transaction_factory(session: AsyncSession):
         transaction_type: TransactionType = SEED_TRANSACTION_TYPE,
         currency: Currency = SEED_CURRENCY,
         batch_status: BatchStatus | None = None,
+        fee: Decimal = SEED_FEE,
+        category_id: UUID | None = None,
     ) -> Transaction:
         """`currency` applies only to the account created here.
         `completed_date` left out is the moment of `start_date`.
@@ -205,12 +207,13 @@ def transaction_factory(session: AsyncSession):
             start_date=start_date,
             completed_date=completed_date or start_date,
             amount=amount,
-            fee=SEED_FEE,
+            fee=fee,
             merchant=merchant or auto_test_name(6),
             transaction_type=transaction_type,
             bank_state=bank_state,
             reported_balance=reported_balance,
             occurrence=occurrence,
+            category_id=category_id,
             raw_data={},
         )
         session.add(transaction)

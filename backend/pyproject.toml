@@ -105,6 +105,8 @@ type = "forbidden"
 source_modules = [
     "app.services.balance_calculator",
     "app.services.settlement",
+    "app.services.statistics_calculator",
+    "app.services.statistics_periods",
     "app.services.internal_transfers",
     "app.services.statement_reader",
     "app.services.institution_parser",

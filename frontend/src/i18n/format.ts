@@ -35,17 +35,29 @@ export function createFormat(language: Language) {
     );
   }
 
+  const amounts = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const months = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  const years = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" });
+
   const counts = new Intl.NumberFormat(locale);
 
   return {
     count: (value: number) => counts.format(value),
     money: (amount: string, currency: string) => money(amount, currency),
+    /** Without the currency, for a table that says it once. */
+    amount: (amount: string) => amounts.format(Number(amount)),
     /** Without its sign: how much, where the words around it say which way it went. */
     unsigned: (amount: string, currency: string) => money(amount.replace("-", ""), currency),
     /** With its sign, a plus too: which way two figures differ. */
     difference: (amount: string, currency: string) =>
       money(amount, currency, { signDisplay: "exceptZero" }),
     day: (value: string) => days.format(calendarDay(value)),
+    /** “Feb”, where the year is said beside it. */
+    month: (value: string) => months.format(calendarDay(value)),
+    year: (value: string) => years.format(calendarDay(value)),
     /** The User's own day at a moment the app recorded, which has a zone: `2026-02-03T23:30:00Z`. */
     dayHere: (instant: string) => daysHere.format(new Date(instant)),
     /**
