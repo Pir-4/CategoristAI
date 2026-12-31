@@ -11,6 +11,7 @@ from .transaction import (
     Reconciliation,
     ReimbursedPurchase,
     Reimbursement,
+    Spread,
     Transaction,
     UploadBatch,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "Category",
     "CategoryGroup",
     "Transaction",
+    "Spread",
     "Account",
     "OutsideName",
     "UploadBatch",

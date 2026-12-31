@@ -33,6 +33,7 @@ export const TRANSACTION: Schemas["TransactionResponse"] = {
   reported_balance: null,
   transaction_type: "expense",
   note: null,
+  spread: null,
   created_at: "2026-12-02T10:00:00Z",
 };
 

@@ -4,7 +4,8 @@ import type { Messages } from "./en";
 // Alias — псевдоним, Product — продукт, Opening Balance — начальный баланс,
 // Draft — черновик, statement — выписка, Reimbursement — перевод,
 // разделённый на покупки, Internal Transfer — перевод между своими счетами,
-// Category — категория, Category Group — группа, Note — заметка.
+// Category — категория, Category Group — группа, Note — заметка,
+// Spread Payment — платёж за несколько месяцев.
 // A bank's own names (“Current”, “GBP Savings”) stay as the bank writes them:
 // they are matched by letter.
 export const ru: Messages = {
@@ -442,6 +443,19 @@ export const ru: Messages = {
     save: "Сохранить",
   },
 
+  transactionSpread: {
+    add: "За несколько месяцев",
+    edit: "Изменить месяцы",
+    covers: (period) => `За период: ${period}`,
+    months: "Сколько месяцев",
+    firstMonth: "Первый месяц",
+    limits: (min, max) => `От ${min} до ${max} месяцев`,
+    needsCategory:
+      "Сначала выберите категорию: только тогда платёж можно отнести к нескольким месяцам.",
+    save: "Сохранить",
+    remove: "Убрать месяцы",
+  },
+
   // «Разделить» — на экране; в коде и в словаре это Reimbursement.
   split: {
     split: "Разделить",
@@ -569,6 +583,8 @@ export const ru: Messages = {
         "У операций этого вида не бывает категории: это переводы между своими счетами, начальный баланс и проценты.",
       transaction_in_reimbursement:
         "Этот перевод разделён: категории есть у его покупок, а не у него самого.",
+      spread_without_category:
+        "Сначала выберите категорию: только операцию с категорией можно отнести к нескольким месяцам.",
       reimbursement_not_found: "Этот перевод больше не разделён. Обновите страницу.",
       reimbursed_purchase_not_found: "Такой покупки больше нет",
       reimbursement_transfer_not_found: "Такого перевода больше нет",

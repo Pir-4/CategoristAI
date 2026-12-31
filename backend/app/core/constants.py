@@ -69,6 +69,7 @@ class ErrorCode(StrEnum):
     TRANSACTION_CATEGORY_NOT_FOUND = auto()
     TRANSACTION_TYPE_NOT_CATEGORISABLE = auto()
     TRANSACTION_IN_REIMBURSEMENT = auto()
+    SPREAD_WITHOUT_CATEGORY = auto()
 
     # --- categories ---
     CATEGORY_NOT_FOUND = auto()

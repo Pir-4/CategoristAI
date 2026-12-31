@@ -491,6 +491,22 @@ class TransactionInReimbursementError(AppError):
     )
 
 
+class SpreadWithoutCategoryError(AppError):
+    """A Transaction without a Category was said to cover several months.
+
+    Statistics spread what a Category holds, so there is nothing to spread.
+    409: filing the Transaction, in the same request too, makes it
+    acceptable.
+    """
+
+    code = ErrorCode.SPREAD_WITHOUT_CATEGORY
+    http_status = 409
+    message = (
+        "Choose a category first: only a transaction that has one can cover "
+        "several months"
+    )
+
+
 class DuplicateTransactionError(AppError):
     """The edited transaction collides with one already stored.
 

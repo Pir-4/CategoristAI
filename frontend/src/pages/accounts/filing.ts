@@ -35,6 +35,18 @@ export function canBeSplit(transaction: Transaction): boolean {
 }
 
 /**
+ * Whether its row offers to say that it covers several months (GLOSSARY: Spread
+ * Payment). It needs a Category for that, and the row says so when asked. One
+ * already marked can be changed whatever became of it.
+ */
+export function canBeSpread(transaction: Transaction): boolean {
+  return (
+    transaction.spread !== null ||
+    (canBeFiled(transaction) && transaction.bank_state !== "reverted")
+  );
+}
+
+/**
  * Whether its row may ask for a Category while it has none. One that can be
  * filed but need not be must not look as if it missed something: one made
  * before its Account is filed from, or whose money never moved.
