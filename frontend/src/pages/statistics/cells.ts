@@ -32,7 +32,7 @@ export interface Cell {
   /** The days of its column or, for a total, of the whole period. */
   first: string;
   last: string;
-  shown: Pick<StatisticsView, "hidden_category_id" | "hidden_account_id"> & {
+  shown: Pick<StatisticsView, "hidden_category_id" | "hidden_account_id" | "spread"> & {
     currency: Schemas["Currency"];
   };
   /** Both as the page calls them. */

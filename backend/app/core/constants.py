@@ -266,6 +266,9 @@ class EntryKind(StrEnum):
     REMAINDER = auto()
     """What the transfers of a Reimbursement have not accounted for yet."""
 
+    PART = auto()
+    """What falls on the days of the figure of a Spread Payment (GLOSSARY)."""
+
 
 class ComparedTo(StrEnum):
     """What a month is compared to on the Statistics page."""

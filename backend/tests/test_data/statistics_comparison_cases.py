@@ -12,7 +12,7 @@ from datetime import date
 from uuid import uuid4
 
 from app.core import ComparedTo, LeftOutReason
-from app.models import Account
+from app.models import Account, Spread
 from app.services.statistics_calculator import Money
 from tests.test_data.statistics_cases import TODAY, money
 
@@ -333,6 +333,25 @@ COMPARISON_CASES: list[ComparisonCase] = [
         through=date(2026, 2, 28),
         changes=[("Groceries", "50.00", "20.00", "30.00")],
         spending=("50.00", "20.00", "30.00"),
+    ),
+    ComparisonCase(
+        # 100.00 a month, made before the Filing Start. Over fourteen days it
+        # is 45.08 of the 31-day months, 49.98 of February, 46.62 of April.
+        id="a_spread_payment_is_compared_by_its_parts",
+        money=[
+            money(
+                "-1200.00",
+                "Rent",
+                day=date(2025, 12, 10),
+                account_id=EVERYDAY.id,
+                spread=Spread(12, date(2025, 12, 1)),
+            )
+        ],
+        compared_to=ComparedTo.TYPICAL_MONTH,
+        months=_FOUR,
+        through=_14,
+        changes=[("Rent", "45.08", "45.85", "-0.77")],
+        spending=("45.08", "45.85", "-0.77"),
     ),
     # Before three full months: the previous one, or nothing.
     ComparisonCase(

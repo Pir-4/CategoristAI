@@ -1638,7 +1638,8 @@
         "enum": [
           "transaction",
           "purchase",
-          "remainder"
+          "remainder",
+          "part"
         ],
         "title": "EntryKind",
         "type": "string"
@@ -2827,14 +2828,14 @@
             "type": "string"
           },
           "day": {
-            "description": "The day it counts on.",
+            "description": "The day it counts on; for a `part`, the last of its days in the figure.",
             "format": "date",
             "title": "Day",
             "type": "string"
           },
           "kind": {
             "$ref": "#/components/schemas/EntryKind",
-            "description": "A `transaction`, whole; a `purchase` its transfers were split into; or the `remainder`, what these have not accounted for yet."
+            "description": "A `transaction`, whole; a `purchase` its transfers were split into; the `remainder`, what these have not accounted for yet; or the `part` of a payment that covers several months."
           },
           "purchase": {
             "anyOf": [
@@ -2850,12 +2851,26 @@
           "transaction": {
             "$ref": "#/components/schemas/TransactionResponse",
             "description": "The Transaction it is in: for a `purchase` and a `remainder` the earliest transfer of their Reimbursement."
+          },
+          "whole": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a `part` alone: the whole payment, with the same sign. The months it covers are in the Transaction's `spread`.",
+            "title": "Whole"
           }
         },
         "required": [
           "kind",
           "day",
           "amount",
+          "whole",
           "transaction",
           "purchase"
         ],
@@ -5686,6 +5701,18 @@
             }
           },
           {
+            "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+            "in": "query",
+            "name": "spread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+              "title": "Spread",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "How long a period: a year by months, a month by weeks or a week by days.",
             "in": "query",
             "name": "scale",
@@ -5805,6 +5832,18 @@
             }
           },
           {
+            "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+            "in": "query",
+            "name": "spread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+              "title": "Spread",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Any day of the month. Without one, or with one still to come, the current month.",
             "in": "query",
             "name": "day",
@@ -5910,6 +5949,18 @@
               },
               "title": "Hidden Account Id",
               "type": "array"
+            }
+          },
+          {
+            "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+            "in": "query",
+            "name": "spread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day.",
+              "title": "Spread",
+              "type": "boolean"
             }
           },
           {

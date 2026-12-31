@@ -18,9 +18,10 @@ from app.schemas.transactions import TransactionResponse
 
 
 class StatisticsSwitches(BaseModel):
-    """What the whole page is narrowed to: a currency, and what the User
-    switched off. The query of every part of it extends this one, so that no
-    two of them disagree.
+    """How the whole page is read: a currency, what the User switched off, and
+    whether a payment that covers several months counts as paid or spread. The
+    query of every part of it extends this one, so that no two of them
+    disagree.
 
     The hidden ones are named and not the shown, so that a Category created
     tomorrow is shown."""
@@ -46,6 +47,14 @@ class StatisticsSwitches(BaseModel):
         description=(
             "Accounts to leave out, with all their money, filed or not. One "
             "that is not the User's is ignored."
+        ),
+    )
+    spread: bool = Field(
+        default=False,
+        description=(
+            "Whether a payment that covers several months counts in equal "
+            "parts over them, the days before the Filing Start and those to "
+            "come left out. Otherwise it counts as paid: all of it on its day."
         ),
     )
 
@@ -534,14 +543,26 @@ class StatisticsEntryResponse(BaseModel):
     kind: EntryKind = Field(
         description=(
             "A `transaction`, whole; a `purchase` its transfers were split "
-            "into; or the `remainder`, what these have not accounted for yet."
+            "into; the `remainder`, what these have not accounted for yet; or "
+            "the `part` of a payment that covers several months."
         )
     )
-    day: date = Field(description="The day it counts on.")
+    day: date = Field(
+        description=(
+            "The day it counts on; for a `part`, the last of its days in the "
+            "figure."
+        )
+    )
     amount: Decimal = Field(
         description=(
             "What it adds to the figure, the fee included, with the sign the "
             "figure has: the entries add up to it."
+        )
+    )
+    whole: Decimal | None = Field(
+        description=(
+            "Of a `part` alone: the whole payment, with the same sign. The "
+            "months it covers are in the Transaction's `spread`."
         )
     )
     transaction: TransactionResponse = Field(
@@ -561,6 +582,7 @@ class StatisticsEntryResponse(BaseModel):
             kind=entry.money.kind,
             day=entry.money.day,
             amount=entry.amount,
+            whole=entry.whole,
             transaction=TransactionResponse.model_validate(entry.transaction),
             purchase=(
                 PurchaseResponse.model_validate(entry.purchase)

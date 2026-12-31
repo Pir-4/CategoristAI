@@ -13,16 +13,17 @@ negative figure. A figure is None where there is no data, which is not zero:
 nothing was asked about that time yet, or it has not come.
 """
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from enum import Enum, auto
 from uuid import UUID
 
 from app.core import CategoryKind, EntryKind, Scale, StatisticsRow
-from app.models import Account, Category, CategoryGroup
+from app.models import Account, Category, CategoryGroup, Spread
 from app.services.statistics_periods import Period, Reach, Span
+from app.services.statistics_spread import day_parts
 
 ZERO = Decimal("0.00")
 
@@ -57,6 +58,14 @@ class Money:
 
     is_interest: bool = False
     """Income by itself: it has no Category and is never asked for one."""
+
+    spread: Spread | None = None
+    """Of a Spread Payment that is to be read by its parts, the months it
+    covers; None when it counts as paid. Then `day` is only the day it was
+    paid, which may be before the Filing Start."""
+
+    whole: Decimal | None = None
+    """Of a part of a Spread Payment: the amount of all of it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,23 +198,14 @@ def read_period(
     as a vault, counts from, as nothing about it says: the first day of the
     `Reach`. Without it such an Account does not count at all.
     """
-    accounts = {account.id for account in shown.accounts}
-    # What is dated ahead counts when its day comes.
-    come = [
-        piece
-        for piece in money
-        if piece.account_id in accounts and piece.day <= today
-    ]
-    beginnings = beginnings_of(come, shown.accounts, filed_from)
-    counted = [
-        piece
-        for piece in come
-        if not piece.is_interest
-        or piece.day >= beginnings.get(piece.account_id, date.max)
-    ]
-    columns = _columns(period, min(beginnings.values(), default=None), today)
+    counted = what_counts(money, shown.accounts, today, filed_from)
+    columns = _columns(
+        period, min(counted.beginnings.values(), default=None), today
+    )
     inside = [
-        piece for piece in counted if period.first <= piece.day <= period.last
+        piece
+        for piece in counted.money
+        if period.first <= piece.day <= period.last
     ]
     interest = [piece for piece in inside if piece.is_interest]
     income = _of_kind(CategoryKind.INCOME, inside, shown, columns, interest)
@@ -244,12 +244,15 @@ class Cell:
 
 @dataclass(frozen=True, slots=True)
 class Entry:
-    """One piece of the money behind a figure."""
+    """One piece of the money behind a figure, or the parts of one payment."""
 
     money: Money
     amount: Decimal
     """Signed as the figure is, so that the entries add up to it: in a line of
     what went out, money out is positive."""
+
+    whole: Decimal | None
+    """Of a part of a Spread Payment: all of it, signed likewise."""
 
 
 def read_entries(
@@ -274,9 +277,35 @@ def read_entries(
     if line is None:
         return []
     return [
-        Entry(money=piece, amount=line.way.shown(piece.amount))
-        for piece in line.pieces
+        Entry(
+            money=piece,
+            amount=line.way.shown(piece.amount),
+            whole=None if piece.whole is None else line.way.shown(piece.whole),
+        )
+        for piece in _parts_together(line.pieces)
     ]
+
+
+def _parts_together(pieces: Iterable[Money]) -> list[Money]:
+    """The parts of one payment as one piece, on the last of their days: a
+    month of rent is not thirty rows."""
+    together = []
+    parts: dict[UUID, Money] = {}
+    for piece in pieces:
+        if piece.kind is not EntryKind.PART:
+            together.append(piece)
+            continue
+        known = parts.get(piece.transaction_id)
+        parts[piece.transaction_id] = (
+            piece
+            if known is None
+            else replace(
+                known,
+                day=max(known.day, piece.day),
+                amount=known.amount + piece.amount,
+            )
+        )
+    return [*together, *parts.values()]
 
 
 def _line_of(page: PeriodFigures, cell: Cell) -> Line | None:
@@ -326,6 +355,66 @@ def read_reach(
     fileable = [piece.day for piece in money if not piece.is_interest]
     first = min(starts or fileable, default=today)
     return Reach(first=first, last=today)
+
+
+@dataclass(frozen=True, slots=True)
+class Counted:
+    """The money of some Accounts as it is added up."""
+
+    money: tuple[Money, ...]
+    """Each piece on its day; of a Spread Payment that is read by its parts,
+    one for each day it covers so far."""
+
+    beginnings: Mapping[UUID, date]
+    """The day each Account is counted from (`beginnings_of`)."""
+
+
+def what_counts(
+    money: Iterable[Money],
+    accounts: Collection[Account],
+    today: date,
+    filed_from: date | None = None,
+) -> Counted:
+    """What is there of these Accounts by today. Everything a page shows is
+    read from here, so that "as paid" and "spread" are one choice.
+
+    The parts are made after the beginnings are known: these are of the days
+    money was paid on, and where its parts fall must not move them.
+    """
+    ids = {account.id for account in accounts}
+    # What is dated ahead counts when its day comes.
+    come = [
+        piece
+        for piece in money
+        if piece.account_id in ids and piece.day <= today
+    ]
+    beginnings = beginnings_of(come, accounts, filed_from)
+    counted = []
+    for piece in come:
+        beginning = beginnings.get(piece.account_id, date.max)
+        if piece.spread is not None:
+            counted += [
+                part
+                for part in _parts(piece, piece.spread)
+                if beginning <= part.day <= today
+            ]
+        elif not piece.is_interest or piece.day >= beginning:
+            counted.append(piece)
+    return Counted(money=tuple(counted), beginnings=beginnings)
+
+
+def _parts(payment: Money, spread: Spread) -> list[Money]:
+    return [
+        replace(
+            payment,
+            day=day,
+            amount=amount,
+            kind=EntryKind.PART,
+            spread=None,
+            whole=payment.amount,
+        )
+        for day, amount in day_parts(payment.amount, spread)
+    ]
 
 
 def beginnings_of(

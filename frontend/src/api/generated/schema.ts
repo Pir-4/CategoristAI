@@ -1638,7 +1638,7 @@ export interface components {
          * @description What one piece of the money behind a figure is.
          * @enum {string}
          */
-        EntryKind: "transaction" | "purchase" | "remainder";
+        EntryKind: "transaction" | "purchase" | "remainder" | "part";
         /**
          * ErrorCode
          * @description Stable machine-readable ids returned to the client and logged.
@@ -2165,15 +2165,20 @@ export interface components {
             /**
              * Day
              * Format: date
-             * @description The day it counts on.
+             * @description The day it counts on; for a `part`, the last of its days in the figure.
              */
             day: string;
-            /** @description A `transaction`, whole; a `purchase` its transfers were split into; or the `remainder`, what these have not accounted for yet. */
+            /** @description A `transaction`, whole; a `purchase` its transfers were split into; the `remainder`, what these have not accounted for yet; or the `part` of a payment that covers several months. */
             kind: components["schemas"]["EntryKind"];
             /** @description Of a `purchase` alone. */
             purchase: components["schemas"]["PurchaseResponse"] | null;
             /** @description The Transaction it is in: for a `purchase` and a `remainder` the earliest transfer of their Reimbursement. */
             transaction: components["schemas"]["TransactionResponse"];
+            /**
+             * Whole
+             * @description Of a `part` alone: the whole payment, with the same sign. The months it covers are in the Transaction's `spread`.
+             */
+            whole: string | null;
         };
         /** StatisticsResponse */
         StatisticsResponse: {
@@ -3809,6 +3814,8 @@ export interface operations {
                 hidden_category_id?: string[];
                 /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
                 hidden_account_id?: string[];
+                /** @description Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day. */
+                spread?: boolean;
                 /** @description How long a period: a year by months, a month by weeks or a week by days. */
                 scale?: components["schemas"]["Scale"];
                 /** @description Any day of the period. Without one, or with one still to come, the current period. */
@@ -3849,6 +3856,8 @@ export interface operations {
                 hidden_category_id?: string[];
                 /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
                 hidden_account_id?: string[];
+                /** @description Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day. */
+                spread?: boolean;
                 /** @description Any day of the month. Without one, or with one still to come, the current month. */
                 day?: string | null;
             };
@@ -3887,6 +3896,8 @@ export interface operations {
                 hidden_category_id?: string[];
                 /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
                 hidden_account_id?: string[];
+                /** @description Whether a payment that covers several months counts in equal parts over them, the days before the Filing Start and those to come left out. Otherwise it counts as paid: all of it on its day. */
+                spread?: boolean;
                 /** @description The first day of the figure's column or, for a total, of the period. */
                 first: string;
                 /** @description The last one. */
