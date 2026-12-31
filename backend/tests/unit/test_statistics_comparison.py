@@ -18,10 +18,12 @@ from tests.test_data.statistics_comparison_cases import (
     DATA_THROUGH_CASES,
     EVERYDAY,
     FULL_MONTHS_CASES,
+    PACE_CASES,
     Checked,
     ComparisonCase,
     DataThroughCase,
     FullMonthsCase,
+    PaceCase,
 )
 
 
@@ -97,3 +99,22 @@ def test_what_differs(case: ComparisonCase):
     assert (
         comparison.spending and _written(comparison.spending)
     ) == case.spending
+
+
+@pytest.mark.parametrize(
+    "case", PACE_CASES, ids=[case.id for case in PACE_CASES]
+)
+def test_how_the_month_is_going(case: PaceCase):
+    pace = compare_month(
+        case.money,
+        shown(EVERYDAY),
+        case.month,
+        case.today,
+        {EVERYDAY.id: case.checked},
+    ).pace
+
+    assert len(pace) == case.days
+    assert [
+        (f"{each.day:%m-%d}", str(each.spent), str(each.usual))
+        for each in pace[len(pace) - len(case.ends) :]
+    ] == case.ends

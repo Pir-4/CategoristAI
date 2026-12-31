@@ -2,6 +2,7 @@ import { Center, List, Loader, Stack, Table, Text, Title } from "@mantine/core";
 import { useFormat, useMessages } from "../../i18n";
 import { LoadFailed } from "../LoadFailed";
 import { WIDE, whole } from "../tables";
+import { MonthPace } from "./MonthPace";
 import { type Comparison, useComparison } from "./queries";
 import type { StatisticsView } from "./view";
 
@@ -30,6 +31,7 @@ export function MonthComparison({ view }: { view: StatisticsView }) {
       {data && (
         <Stack gap="sm" aria-busy={comparison.isPlaceholderData}>
           <ComparedTo comparison={data} />
+          <MonthPace comparison={data} />
           <Differences comparison={data} />
           <LeftOutMonths months={data.left_out} />
         </Stack>

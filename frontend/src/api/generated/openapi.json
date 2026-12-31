@@ -1316,6 +1316,14 @@
           "month": {
             "$ref": "#/components/schemas/SpanResponse"
           },
+          "pace": {
+            "description": "How spending got there, day by day: from the 1st to `through`, where it is the figures of `spending`. A shorter month stays at its end; the last day of a month that is over has the whole of a longer one. Empty when compared to nothing.",
+            "items": {
+              "$ref": "#/components/schemas/PaceDayResponse"
+            },
+            "title": "Pace",
+            "type": "array"
+          },
           "spending": {
             "anyOf": [
               {
@@ -1350,6 +1358,7 @@
           "full_months",
           "left_out",
           "spending",
+          "pace",
           "changes"
         ],
         "title": "ComparisonResponse",
@@ -2137,6 +2146,34 @@
           "is_outside"
         ],
         "title": "OutsideNameUpdate",
+        "type": "object"
+      },
+      "PaceDayResponse": {
+        "description": "Spending from the 1st of the month through a day.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "spent": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Spent",
+            "type": "string"
+          },
+          "usual": {
+            "description": "By the same day of the months compared with; the median of theirs for a Typical Month.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Usual",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "spent",
+          "usual"
+        ],
+        "title": "PaceDayResponse",
         "type": "object"
       },
       "PeriodResponse": {

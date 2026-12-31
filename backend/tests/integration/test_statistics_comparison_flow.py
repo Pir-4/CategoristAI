@@ -148,6 +148,14 @@ async def test_a_month_is_compared_with_the_switches_of_the_page(
             )
         ],
         "spending": foods,
+        "pace": [
+            {
+                "day": f"2026-05-{day:02}",
+                "spent": "12.50" if day == 10 else "0.00",
+                "usual": "10.00" if day == 10 else "0.00",
+            }
+            for day in range(1, 11)
+        ],
         "changes": [
             {
                 "category_id": str(salary),
