@@ -23,7 +23,7 @@ from app.services.statistics_calculator import (
     ZERO,
     Money,
     Shown,
-    beginnings_of,
+    what_counts,
 )
 from app.services.statistics_periods import Span, month_span
 
@@ -150,14 +150,14 @@ def compare_month(
     counted from its first day, as the previous one must: part of a month
     would look like a cheap one.
     """
-    ids = {account.id for account in shown.accounts}
-    come = [
-        piece
-        for piece in money
-        if piece.account_id in ids and piece.day <= today
-    ]
+    counted = what_counts(money, shown.accounts, today)
+    come = counted.money
     filed = [account for account in shown.accounts if account.id in checked]
-    beginnings = beginnings_of(come, filed)
+    beginnings = {
+        account.id: counted.beginnings[account.id]
+        for account in filed
+        if account.id in counted.beginnings
+    }
     full, left_out = _full_months(come, filed, beginnings, today, checked)
 
     month = month_span(day)
@@ -208,7 +208,7 @@ def compare_month(
     )
     days = [
         (day, compared(spent, day))
-        for day in _days(Span(first=month.first, last=through))
+        for day in Span(first=month.first, last=through).days
     ]
     return Comparison(
         month=month,
@@ -320,11 +320,6 @@ def _same_days(other: Span, month: Span, through: date) -> Span:
     )
 
 
-def _days(span: Span) -> Iterable[date]:
-    count = (span.last - span.first).days + 1
-    return (span.first + index * _DAY for index in range(count))
-
-
 def _by_day(
     money: Iterable[Money], categories: Collection[Category]
 ) -> dict[date, Decimal]:
@@ -347,7 +342,7 @@ def _difference(
     by_day: Mapping[date, Decimal], now: Span, usual: Sequence[Span]
 ) -> Difference:
     def amount(span: Span) -> Decimal:
-        return sum((by_day.get(day, ZERO) for day in _days(span)), ZERO)
+        return sum((by_day.get(day, ZERO) for day in span.days), ZERO)
 
     middle = median(amount(span) for span in usual)
     return Difference(

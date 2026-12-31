@@ -24,7 +24,13 @@ from app.core import (
     TransactionType,
     elapsed_ms,
 )
-from app.models import Account, ReimbursedPurchase, Transaction, User
+from app.models import (
+    Account,
+    ReimbursedPurchase,
+    Spread,
+    Transaction,
+    User,
+)
 from app.schemas import (
     ComparisonQuery,
     StatisticsEntriesQuery,
@@ -39,6 +45,7 @@ from app.services.category_service import list_categories
 from app.services.filing_service import (
     fileable_accounts,
     money_that_counts,
+    spread_payments,
     without_category,
 )
 from app.services.ownership import (
@@ -107,7 +114,7 @@ async def read_statistics(
     accounts = await owned_accounts(session, user)
     currencies = list(dict.fromkeys(each.currency for each in accounts))
     currency = _currency_shown(query, currencies)
-    money = await _read_money(session, user, accounts)
+    money = await _read_money(session, user, accounts, query)
     shown = await _read_shown(session, user, accounts, currency, query)
     checked = await _read_checked(session, user, accounts)
     reach = read_reach(accounts, money, today)
@@ -127,6 +134,7 @@ async def read_statistics(
         accounts=len(accounts),
         hidden_accounts=len(query.hidden_account_id),
         hidden_categories=len(query.hidden_category_id),
+        spread=query.spread,
         count=len(money),
         duration_ms=elapsed_ms(started),
     )
@@ -150,6 +158,9 @@ class EntryView:
     amount: Decimal
     """Signed as the figure is."""
 
+    whole: Decimal | None
+    """Of a part of a Spread Payment: all of it, signed likewise."""
+
     transaction: Transaction
     purchase: ReimbursedPurchase | None
 
@@ -167,7 +178,7 @@ async def read_entries(
     currency = _currency_shown(
         query, list(dict.fromkeys(each.currency for each in accounts))
     )
-    money = await _read_money(session, user, accounts)
+    money = await _read_money(session, user, accounts, query)
     entries = statistics_calculator.read_entries(
         money,
         await _read_shown(session, user, accounts, currency, query),
@@ -193,6 +204,7 @@ async def read_entries(
         EntryView(
             money=each.money,
             amount=each.amount,
+            whole=each.whole,
             transaction=transactions[each.money.transaction_id],
             purchase=(
                 purchases[each.money.purchase_id]
@@ -213,6 +225,7 @@ async def read_entries(
         last=str(query.last),
         hidden_accounts=len(query.hidden_account_id),
         hidden_categories=len(query.hidden_category_id),
+        spread=query.spread,
         count=len(views),
         duration_ms=elapsed_ms(started),
     )
@@ -254,7 +267,7 @@ async def read_comparison(
     currency = _currency_shown(
         query, list(dict.fromkeys(each.currency for each in accounts))
     )
-    money = await _read_money(session, user, accounts)
+    money = await _read_money(session, user, accounts, query)
     comparison = compare_month(
         money,
         await _read_shown(session, user, accounts, currency, query),
@@ -273,6 +286,7 @@ async def read_comparison(
         accounts=len(accounts),
         hidden_accounts=len(query.hidden_account_id),
         hidden_categories=len(query.hidden_category_id),
+        spread=query.spread,
         count=len(money),
         duration_ms=elapsed_ms(started),
     )
@@ -326,23 +340,36 @@ async def _read_checked(
 
 
 async def _read_money(
-    session: AsyncSession, user: User, accounts: Sequence[Account]
+    session: AsyncSession,
+    user: User,
+    accounts: Sequence[Account],
+    switches: StatisticsSwitches,
 ) -> list[Money]:
     """All the money of this user that counts, in every currency and period.
     Each source is a reader of its own, and no piece is in two of them."""
     return [
-        *await _filed(session, user),
+        *await _filed(session, user, spread=switches.spread),
         *await _not_filed(session, user),
         *await _interest(session, user),
         *await _reimbursed(session, user, {each.id: each for each in accounts}),
     ]
 
 
-async def _filed(session: AsyncSession, user: User) -> list[Money]:
-    return await _pieces(
-        session,
-        money_that_counts(user).where(Transaction.category_id.is_not(None)),
-    )
+async def _filed(
+    session: AsyncSession, user: User, *, spread: bool
+) -> list[Money]:
+    """With `spread`, a payment that covers several months is to be read by
+    its parts, and one from before the Filing Start is there too: the
+    calculator leaves out the days that do not count."""
+    filed = money_that_counts(user).where(Transaction.category_id.is_not(None))
+    if not spread:
+        return await _pieces(session, filed)
+    return [
+        *await _pieces(
+            session, filed.where(Transaction.spread_months.is_(None))
+        ),
+        *await _pieces(session, spread_payments(user), spread=True),
+    ]
 
 
 async def _not_filed(session: AsyncSession, user: User) -> list[Money]:
@@ -413,9 +440,11 @@ async def _pieces(
     transactions: Select[tuple[Transaction]],
     *,
     is_interest: bool = False,
+    spread: bool = False,
 ) -> list[Money]:
     """Transactions as money, read as columns: a row's `raw_data` is most of
-    what it weighs. The fee is money spent, as in the Balance."""
+    what it weighs. The fee is money spent, as in the Balance. `spread` says
+    that they are Spread Payments, to be read by their parts."""
     rows = await session.execute(
         transactions.with_only_columns(
             Transaction.id,
@@ -423,6 +452,8 @@ async def _pieces(
             Transaction.amount - Transaction.fee,
             Transaction.account_id,
             Transaction.category_id,
+            Transaction.spread_months,
+            Transaction.spread_first_month,
         )
     )
     return [
@@ -433,6 +464,19 @@ async def _pieces(
             category_id=category_id,
             transaction_id=id_,
             is_interest=is_interest,
+            spread=(
+                Spread(months, first_month)
+                if spread and months is not None and first_month is not None
+                else None
+            ),
         )
-        for id_, start, amount, account_id, category_id in rows.tuples()
+        for (
+            id_,
+            start,
+            amount,
+            account_id,
+            category_id,
+            months,
+            first_month,
+        ) in rows.tuples()
     ]

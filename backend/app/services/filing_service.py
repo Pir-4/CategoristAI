@@ -66,6 +66,16 @@ def _whenever_made(
     )
 
 
+def spread_payments(user: User) -> Select[tuple[Transaction]]:
+    """A query over this user's Spread Payments, unexecuted. The confirmed
+    ones that moved money, as above, but whenever they were made: the months
+    one covers can go on after its Account's Filing Start. It always has a
+    Category (`Transaction.spread_months`)."""
+    return _whenever_made(user, CATEGORISABLE_TYPES).where(
+        Transaction.spread_months.is_not(None)
+    )
+
+
 def without_category(user: User) -> Select[tuple[Transaction]]:
     """A query over this user's Transactions that count and have no Category,
     unexecuted, for the caller to say what of the transfers of a

@@ -197,6 +197,25 @@ async def test_a_month_is_compared_with_the_switches_of_the_page(
     assert april_alone["spending"]["amount"] == "0.00"
     assert april_alone["changes"] == []
 
+    # When a payment of April covers it and May, then "spread" each month has
+    # half of it, and "as paid" May has none.
+    rent = await transaction_factory(
+        user.user_id,
+        account_id=everyday,
+        category_id=food,
+        amount=Decimal("-620.00"),
+        start_date=datetime(2026, 4, 20, 9, 15),
+    )
+    response = await client.patch(
+        f"/transactions/{rent.id}",
+        json={"spread": {"months": 2}},
+        headers=user.headers,
+    )
+    assert response.status_code == 200, response.text
+    for query, spent in (({}, "12.50"), ({"spread": "true"}, "112.50")):
+        compared = await _read(client, user, "/statistics/comparison", **query)
+        assert compared["spending"]["amount"] == spent
+
 
 async def test_who_has_something_to_file_is_told_by_the_rows(
     client: AsyncClient,

@@ -2,12 +2,11 @@ import { Anchor, Button, Group, NativeSelect, NumberInput, Stack, Text } from "@
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
 import type { Schemas } from "../../api";
 import { ErrorText, useFormat, useMessages } from "../../i18n";
-import { addMonths } from "./months";
+import { addMonths, lastMonth } from "./months";
 import { useUpdateTransaction } from "./queries";
 import { hasFocus, useRowForm } from "./rowForm";
 
 type Transaction = Schemas["TransactionResponse"];
-type Spread = Schemas["SpreadResponse"];
 
 /** The backend's limits, told before it has to refuse. */
 const MIN_MONTHS = 2;
@@ -46,10 +45,6 @@ export function TransactionSpread({ transaction }: { transaction: Transaction })
       </Anchor>
     </Text>
   );
-}
-
-function lastMonth({ first_month, months }: Spread): string {
-  return addMonths(first_month, months - 1);
 }
 
 interface SpreadFormProps {

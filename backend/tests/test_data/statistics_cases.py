@@ -14,7 +14,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from app.core import CategoryKind
-from app.models import Account, Category, CategoryGroup
+from app.models import Account, Category, CategoryGroup, Spread
 from app.services.statistics_calculator import Money, Shown
 
 TODAY = date(2026, 5, 20)
@@ -68,14 +68,16 @@ def money(
     *,
     day: date = date(2026, 4, 10),
     account_id: UUID = MAIN.id,
+    spread: Spread | None = None,
 ) -> Money:
-    """`category` None: not filed."""
+    """`category` None: not filed. `spread`: to be read by its parts."""
     return Money(
         day=day,
         amount=Decimal(amount),
         account_id=account_id,
         category_id=_BY_NAME[category].id if category else None,
         transaction_id=uuid4(),
+        spread=spread,
     )
 
 

@@ -26,6 +26,8 @@ export interface StatisticsView extends Hidden {
   /** Any day of the period. Without one it is the current period, whatever day it is by then. */
   day?: string;
   currency?: Currency;
+  /** Payments that cover several months count in parts over them; without it, as they were paid. */
+  spread?: true;
 }
 
 /**
@@ -46,6 +48,7 @@ function read(params: URLSearchParams): StatisticsView {
     scale: SCALES.find((each) => each === params.get("scale")) ?? "year",
     ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) && { day }),
     ...(currency && { currency }),
+    ...(params.get("spread") === "true" && { spread: true }),
     hidden_category_id: ids("hidden_category_id"),
     hidden_account_id: ids("hidden_account_id"),
   };
@@ -103,6 +106,8 @@ export function useStatisticsView() {
       return `?${next}`;
     },
     chooseCurrency: (currency: string) => choose((current) => current.set("currency", currency)),
+    chooseSpread: (spread: boolean) =>
+      choose((current) => (spread ? current.set("spread", "true") : current.delete("spread"))),
     chooseScale: (scale: Scale) => choose((current) => current.set("scale", scale)),
     /** Switches these on or off, all at once. */
     show: (what: keyof Hidden, ids: string[], shown: boolean) =>

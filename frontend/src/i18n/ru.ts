@@ -563,6 +563,13 @@ export const ru: Messages = {
     entriesFailed: "Не удалось загрузить, из чего складывается эта цифра",
     noEntries: "За этой цифрой больше ничего нет.",
     withFee: (amount) => `с комиссией ${amount}`,
+    payments: "Платежи за несколько месяцев",
+    asPaid: "Как оплачено",
+    spread: "Поровну по месяцам",
+    spreadHint:
+      "Платёж за несколько месяцев делится между ними поровну. За какие месяцы платёж, указывают в истории его счёта.",
+    partOf: (whole, months) =>
+      months === null ? `Часть платежа ${whole}` : `Часть платежа ${whole} за период ${months}`,
     purchase: "Покупка",
     paidBack: (merchant) =>
       merchant === null ? "Возмещена переводом." : `Возмещена переводом: ${merchant}.`,

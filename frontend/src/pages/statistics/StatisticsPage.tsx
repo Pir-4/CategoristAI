@@ -30,7 +30,7 @@ import { useStatisticsView } from "./view";
 /** What the User earned, spent and put aside, by Category and month. */
 export function StatisticsPage() {
   const { statistics: text, shell } = useMessages();
-  const { view, chooseCurrency, show, showEverything } = useStatisticsView();
+  const { view, chooseCurrency, chooseSpread, show, showEverything } = useStatisticsView();
   const statistics = useStatistics(view);
   const { data } = statistics;
   const format = useFormat();
@@ -42,13 +42,18 @@ export function StatisticsPage() {
       return;
     }
     const { first, last } = column ?? data.period;
-    const { hidden_category_id, hidden_account_id } = view;
+    const { hidden_category_id, hidden_account_id, spread } = view;
     opened.open({
       row,
       openedWith,
       first,
       last,
-      shown: { currency: data.currency, hidden_category_id, hidden_account_id },
+      shown: {
+        currency: data.currency,
+        hidden_category_id,
+        hidden_account_id,
+        ...(spread && { spread }),
+      },
       name,
       period: column
         ? columnFullName(data.period.scale, column, format)
@@ -61,17 +66,34 @@ export function StatisticsPage() {
     <Stack style={{ overflowWrap: "anywhere" }}>
       <Group justify="space-between">
         <Title order={2}>{text.title}</Title>
-        {/* A choice only once there is one to make. */}
-        {data?.currency && data.currencies.length > 1 && (
+        <Group gap="sm">
+          {/* A choice only once there is one to make. */}
+          {data?.currency && data.currencies.length > 1 && (
+            <SegmentedControl
+              aria-label={text.currency}
+              data={data.currencies}
+              // The one asked for, while the figures are still in the other.
+              value={view.currency ?? data.currency}
+              onChange={chooseCurrency}
+            />
+          )}
+          {/* Always: with nothing to show as paid, there may be something spread. */}
           <SegmentedControl
-            aria-label={text.currency}
-            data={data.currencies}
-            // The one asked for, while the figures are still in the other.
-            value={view.currency ?? data.currency}
-            onChange={chooseCurrency}
+            aria-label={text.payments}
+            data={[
+              { value: "paid", label: text.asPaid },
+              { value: "spread", label: text.spread },
+            ]}
+            value={view.spread ? "spread" : "paid"}
+            onChange={(value) => chooseSpread(value === "spread")}
           />
-        )}
+        </Group>
       </Group>
+      {view.spread && (
+        <Text size="sm" c="dimmed">
+          {text.spreadHint}
+        </Text>
+      )}
 
       {/* Over figures read before, too: they may be old. */}
       {statistics.error && (

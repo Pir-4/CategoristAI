@@ -589,6 +589,15 @@ export const en = {
     noEntries: "There is nothing behind this figure any more.",
     /** Under an amount the fee is part of. */
     withFee: (amount: string) => `with a fee of ${amount}`,
+    /** The switch between two ways to count a payment for several months. */
+    payments: "Payments that cover several months",
+    asPaid: "As paid",
+    spread: "Spread",
+    spreadHint:
+      "A payment that covers several months is divided equally between them. Which months it covers is set in the history of its account.",
+    /** Of a payment for several months; no months when they were taken away since. */
+    partOf: (whole: string, months: string | null) =>
+      months === null ? `Part of ${whole}` : `Part of ${whole} for ${months}`,
     /** A purchase of a split that says neither where nor what. */
     purchase: "Purchase",
     paidBack: (merchant: string | null) =>

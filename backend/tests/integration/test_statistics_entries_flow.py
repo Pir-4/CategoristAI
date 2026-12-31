@@ -171,6 +171,27 @@ async def test_what_is_listed_adds_up_to_every_figure(
         ],
     )
 
+    # And payments that cover several months: one made before the Filing Start,
+    # two in one Category, and one that also covers days to come.
+    for account, category, amount, day, first_month in (
+        (main, rent, "-65536.00", datetime(2026, 2, 28, 9, 15), "2026-02-01"),
+        (main, rent, "-32768.00", april, "2026-03-01"),
+        (joint, broker, "131072.00", april, "2026-04-01"),
+    ):
+        payment = await transaction_factory(
+            user.user_id,
+            account_id=account,
+            amount=Decimal(amount),
+            start_date=day,
+            category_id=category,
+        )
+        response = await client.patch(
+            f"/transactions/{payment.id}",
+            json={"spread": {"months": 3, "first_month": first_month}},
+            headers=user.headers,
+        )
+        assert response.status_code == 200, response.text
+
     for narrowed in (
         # Named, as unplaced Accounts are listed by name, and theirs is random.
         {"currency": "GBP"},
@@ -180,6 +201,7 @@ async def test_what_is_listed_adds_up_to_every_figure(
             "hidden_account_id": [str(joint)],
         },
         {"currency": "EUR"},
+        {"currency": "GBP", "spread": "true"},
     ):
         # When the page is read, and what is behind each of its cells.
         page = await _read(client, user, "/statistics", **narrowed)

@@ -127,7 +127,9 @@ panel `Switches`) too, which a list the page reads elsewhere has to be narrowed 
 `LeftToFile` is. Another period is a link made by `periodPath`, from a day the backend named
 and with the other choices kept, so Back returns from it; a choice about the same period
 replaces the address instead, through `choose`, once per click. A period and its columns are
-named by `periodNames.ts`. What a month is compared to (`MonthComparison`) is a query of its own, so
+named by `periodNames.ts`. Payments that cover several months are read "as paid" or, with
+`spread` in the address, by their parts: that choice is there also when the page has nothing to
+show, as there may be something only when it is spread. What a month is compared to (`MonthComparison`) is a query of its own, so
 that its failure leaves the rest of the page. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
@@ -147,7 +149,8 @@ dot in a series' name as a path, so a series is named by an id and has its name 
 
 A figure with something behind it is a `FigureButton` and opens `Entries`, the list of what it is
 made of. That list has a key of its own (`STATISTICS_ENTRIES`) and is read once each time it is
-opened, so a row filed there keeps its place while the figures are read again. `changeRows`
+opened, so a row filed there keeps its place while the figures are read again. The parts of a
+payment are one row there: the backend adds them up, and the picker files the payment. `changeRows`
 changes its rows where they stand, and `changeEntries` does it for a write to a split, whose
 purchases no other list has.
 

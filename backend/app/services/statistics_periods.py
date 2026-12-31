@@ -23,6 +23,11 @@ class Span:
     first: date
     last: date
 
+    @property
+    def days(self) -> tuple[date, ...]:
+        count = (self.last - self.first).days + 1
+        return tuple(self.first + index * _DAY for index in range(count))
+
 
 @dataclass(frozen=True, slots=True)
 class Period:

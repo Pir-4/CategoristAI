@@ -14,6 +14,7 @@ import { type ReactNode, useRef } from "react";
 import type { Schemas } from "../../api";
 import { useFormat, useMessages } from "../../i18n";
 import { canBeFiled } from "../accounts/filing";
+import { lastMonth } from "../accounts/months";
 import { type StatisticsEntry, useAccounts } from "../accounts/queries";
 import { TransactionCategory } from "../accounts/TransactionCategory";
 import { usePickers } from "../accounts/usePickers";
@@ -95,14 +96,14 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
   const { statistics: text } = useMessages();
   const format = useFormat();
   const entries = useEntries(cell);
+  const accounts = useAccounts();
   const pickers = usePickers();
   const { breakpoints } = useMantineTheme();
   const wide = useMediaQuery(`(min-width: ${breakpoints[WIDE]})`);
   const { currency } = cell.shown;
 
-  // Only a whole Transaction is filed here: a purchase is in its split.
   const idsOf = (among: StatisticsEntry[]) =>
-    among.filter((each) => each.kind === "transaction").map((each) => each.transaction.id);
+    among.filter(isTransaction).map((each) => each.transaction.id);
 
   return (
     // A name can be one long word: it breaks rather than widen the panel.
@@ -142,11 +143,14 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
                     currency={currency}
                     onSplit={(button) => onSplit(entry.transaction, button)}
                   >
-                    {entry.kind === "transaction" && canBeFiled(entry.transaction) && (
+                    {isTransaction(entry) && canBeFiled(entry.transaction) && (
                       <TransactionCategory
                         transaction={entry.transaction}
-                        // What is in a figure is never from before it.
-                        filingStart={null}
+                        // Before it can only be a payment whose parts are not.
+                        filingStart={
+                          accounts.data?.find((each) => each.id === entry.transaction.account_id)
+                            ?.filing_start ?? null
+                        }
                         // Below 16px an iPhone zooms the page into the field.
                         size={wide ? "xs" : "md"}
                         ref={pickers.refOf(entry.transaction.id)}
@@ -170,6 +174,11 @@ function EntryList({ cell, figure, onSplit }: EntryListProps) {
   );
 }
 
+/** A Transaction, whole or a part of it, which is filed here. A purchase and what is left are in their split. */
+function isTransaction({ kind }: StatisticsEntry): boolean {
+  return kind === "transaction" || kind === "part";
+}
+
 interface EntryRowProps {
   entry: StatisticsEntry;
   currency: Schemas["Currency"];
@@ -187,9 +196,11 @@ function EntryRow({ entry, currency, onSplit, children }: EntryRowProps) {
   const { transaction, purchase } = entry;
   const account = accounts.data?.find((each) => each.id === transaction.account_id)?.name;
   const amount = format.money(entry.amount, currency);
-  const isWhole = entry.kind === "transaction";
+  const { spread } = transaction;
+  const isSplit = !isTransaction(entry);
   const details = [
-    isWhole ? format.moment(transaction.start_date) : format.day(entry.day),
+    // Of a part, when all of it was paid.
+    !isSplit ? format.moment(transaction.start_date) : format.day(entry.day),
     account,
     purchase && categories.data?.find((each) => each.id === purchase.category_id)?.name,
   ];
@@ -207,9 +218,18 @@ function EntryRow({ entry, currency, onSplit, children }: EntryRowProps) {
         <Text size="xs" c="dimmed">
           {details.filter(Boolean).join(" · ")}
         </Text>
-        {isWhole && transaction.note !== null && <Text size="sm">{transaction.note}</Text>}
+        {entry.whole !== null && (
+          <Text size="sm">
+            {text.partOf(
+              format.money(entry.whole, currency),
+              // Gone with a Category that was taken away here.
+              spread && format.months(spread.first_month, lastMonth(spread)),
+            )}
+          </Text>
+        )}
+        {!isSplit && transaction.note !== null && <Text size="sm">{transaction.note}</Text>}
         {children && <Box mt={4}>{children}</Box>}
-        {!isWhole && (
+        {isSplit && (
           <Text size="sm">
             {purchase ? text.paidBack(transaction.merchant) : split.left(amount)}{" "}
             <Anchor
@@ -227,7 +247,7 @@ function EntryRow({ entry, currency, onSplit, children }: EntryRowProps) {
       </Table.Td>
       <Table.Td ta="right" style={{ ...whole, verticalAlign: "top" }}>
         {amount}
-        {isWhole && Number(transaction.fee) !== 0 && (
+        {entry.kind === "transaction" && Number(transaction.fee) !== 0 && (
           <Text size="xs" c="dimmed">
             {text.withFee(format.money(transaction.fee, currency))}
           </Text>

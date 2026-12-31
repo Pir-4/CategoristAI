@@ -18,6 +18,7 @@ which rules keep the data trustworthy.
 | `transaction_cases.py` | which types may be filed, and what the uncategorised queue holds | `FILEABLE`, `QueueCase` |
 | `statistics_income_cases.py` | what is income, what is left of it, and from which day interest counts | `LeftCase`, `InterestCase` |
 | `statistics_comparison_cases.py` | how far the data goes, which months are full, what differs from a Typical Month, and how spending runs beside it | `DataThroughCase`, `FullMonthsCase`, `ComparisonCase`, `PaceCase` |
+| `statistics_spread_cases.py` | the parts of a Spread Payment, and which of them count | `PartsCase`, `SpreadCase` |
 | `period_cases.py` | the columns of a month and a week, and where the pages of Statistics end | `ColumnsCase`, `PagingCase` |
 | `category_cases.py` | when a Category name is taken: archived holders, case, surrounding whitespace | `NameCase` (a claim on the holder's name, written by `spelled()`) |
 | `ledger.py` | seed shapes the fixtures store | `SEED_*` constants |

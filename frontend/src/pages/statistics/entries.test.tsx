@@ -16,6 +16,7 @@ const SHOP: Entry = {
   kind: "transaction",
   day: "2026-04-10",
   amount: "12.00",
+  whole: null,
   transaction: { ...TRANSACTION, account_id: "a2", category_id: "c1", note: "For the picnic" },
   purchase: null,
 };
@@ -59,6 +60,7 @@ function entryOf(split: typeof SPLIT, purchase: Entry["purchase"], amount: strin
     kind: purchase ? "purchase" : "remainder",
     day: purchase?.date ?? "2026-04-10",
     amount,
+    whole: null,
     transaction,
     purchase,
   };
