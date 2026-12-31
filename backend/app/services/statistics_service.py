@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import Currency, elapsed_ms
 from app.models import Account, Transaction, User
-from app.schemas import StatisticsQuery
+from app.schemas import StatisticsQuery, StatisticsSwitches
 from app.services.category_group_service import list_groups
 from app.services.category_service import list_categories
 from app.services.filing_service import left_to_file, money_that_counts
@@ -68,7 +68,7 @@ async def read_statistics(
     period = reach.period(query.scale, query.day)
     figures = read_period(
         money,
-        await _read_shown(session, user, accounts, currency),
+        await _read_shown(session, user, accounts, currency, query),
         period,
         today,
     )
@@ -78,6 +78,8 @@ async def read_statistics(
         first=str(period.first),
         last=str(period.last),
         accounts=len(accounts),
+        hidden_accounts=len(query.hidden_account_id),
+        hidden_categories=len(query.hidden_category_id),
         count=len(money),
         duration_ms=elapsed_ms(started),
     )
@@ -106,12 +108,24 @@ async def _read_shown(
     user: User,
     accounts: Sequence[Account],
     currency: Currency | None,
+    switches: StatisticsSwitches,
 ) -> Shown:
     """Closed Accounts and archived Categories included: the past keeps its
-    figures."""
+    figures. What is switched off is taken out of the user's own, so an id
+    that is not one of them changes nothing."""
+    categories = await list_categories(session, user, include_archived=True)
     return Shown(
-        accounts=[each for each in accounts if each.currency == currency],
-        categories=await list_categories(session, user, include_archived=True),
+        accounts=[
+            each
+            for each in accounts
+            if each.currency == currency
+            and each.id not in switches.hidden_account_id
+        ],
+        categories=[
+            each
+            for each in categories
+            if each.id not in switches.hidden_category_id
+        ],
         groups=await list_groups(session, user),
     )
 

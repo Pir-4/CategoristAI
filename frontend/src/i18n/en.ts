@@ -571,6 +571,13 @@ export const en = {
     /** Before a link for each account that has some. */
     fileRest: "Transactions without a category are in no total. Give them one:",
     leftOn: (account: string, count: string) => `${account} (${count})`,
+    /** The button and the panel of switches behind it. */
+    whatToShow: "What to show",
+    whatToShowHint:
+      "What you switch off is in no figure on this page. Transactions without a category go with their account.",
+    switchesFailed: "Could not load your categories and accounts",
+    partial: "Some categories or accounts are hidden",
+    showEverything: "Show everything",
   },
 
   transactionTypes: {

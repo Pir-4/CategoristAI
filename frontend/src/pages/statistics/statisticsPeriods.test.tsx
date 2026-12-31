@@ -40,6 +40,8 @@ async function start(address: string) {
     "GET /accounts/left-to-file": () => [],
     "GET /accounts/balances": () => [],
     "GET /institutions": () => [],
+    "GET /categories": () => [],
+    "GET /category-groups": () => [],
     "GET /statistics": ({ query }) =>
       ({ year: STATISTICS, month: MONTH, week: WEEK })[query.get("scale") ?? "year"] ?? STATISTICS,
   });

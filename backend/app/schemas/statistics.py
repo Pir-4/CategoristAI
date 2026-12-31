@@ -7,11 +7,33 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core import Currency, Scale
 
 
-class StatisticsQuery(BaseModel):
-    """What the page is asked for. Every part of the page takes the same
-    choices, so that no two of them disagree."""
+class StatisticsSwitches(BaseModel):
+    """What the User switched off. The query of every part of the page extends
+    this one, so that no two of them disagree.
+
+    The hidden ones are named and not the shown, so that a Category created
+    tomorrow is shown."""
 
     model_config = ConfigDict(extra="forbid")
+
+    hidden_category_id: list[UUID] = Field(
+        default=[],
+        description=(
+            "Categories to leave out of every figure. One that is not the "
+            "User's is ignored: a bookmark outlives what it names."
+        ),
+    )
+    hidden_account_id: list[UUID] = Field(
+        default=[],
+        description=(
+            "Accounts to leave out, with all their money, filed or not. One "
+            "that is not the User's is ignored."
+        ),
+    )
+
+
+class StatisticsQuery(StatisticsSwitches):
+    """What the page is asked for."""
 
     scale: Scale = Field(
         default=Scale.YEAR,

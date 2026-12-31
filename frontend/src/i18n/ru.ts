@@ -547,6 +547,12 @@ export const ru: Messages = {
     notFiledOut: "Без категории, ушло",
     fileRest: "Операции без категории не входят в итоги. Укажите им категорию:",
     leftOn: (account, count) => `${account} (${count})`,
+    whatToShow: "Что показывать",
+    whatToShowHint:
+      "То, что вы отключите, не войдёт ни в одну цифру на этой странице. Операции без категории отключаются вместе со счётом.",
+    switchesFailed: "Не удалось загрузить категории и счета",
+    partial: "Часть категорий или счетов скрыта",
+    showEverything: "Показать всё",
   },
 
   transactionTypes: {
