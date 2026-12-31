@@ -557,7 +557,12 @@ export const en = {
     nothingHint:
       "Statistics are made of confirmed transactions that have a category. Upload a statement, create your categories, and give each transaction one. What was bought before the day an account is filed from does not count.",
     /** The table's name, for a screen reader. */
-    table: (period: string, currency: string) => `Spending in ${period}, ${currency}`,
+    table: (period: string, currency: string) => `Spending for ${period}, ${currency}`,
+    scale: "Show by",
+    scales: { year: "Year", month: "Month", week: "Week" },
+    previous: { year: "Previous year", month: "Previous month", week: "Previous week" },
+    next: { year: "Next year", month: "Next month", week: "Next week" },
+    current: { year: "This year", month: "This month", week: "This week" },
     category: "Category",
     total: "Total",
     spent: "Total spent",

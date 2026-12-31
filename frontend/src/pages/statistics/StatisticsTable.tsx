@@ -1,17 +1,20 @@
-import { Table, Text } from "@mantine/core";
+import { Anchor, Table, Text } from "@mantine/core";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { useFormat, useMessages } from "../../i18n";
 import { stickyName, whole } from "../tables";
+import { COLUMN_SCALE, columnName, periodName } from "./periodNames";
 import type { Column, KindLines, Line, Statistics } from "./queries";
+import { type Scale, useStatisticsView } from "./view";
 
 /**
  * Categories down, the period's columns across. The one table that a phone
- * scrolls sideways: a year does not fold, so the names stay in place instead.
+ * scrolls sideways: a period does not fold, so the names stay in place instead.
  */
 export function StatisticsTable({ statistics }: { statistics: Statistics }) {
   const { statistics: text } = useMessages();
   const format = useFormat();
-  const { columns, currency, spending, not_filed } = statistics;
+  const { period, columns, currency, spending, not_filed } = statistics;
   if (currency === null) {
     return null;
   }
@@ -20,15 +23,19 @@ export function StatisticsTable({ statistics }: { statistics: Statistics }) {
       <Table
         horizontalSpacing="xs"
         style={{ fontVariantNumeric: "tabular-nums" }}
-        aria-label={text.table(format.year(statistics.period.first), currency)}
+        aria-label={text.table(periodName(period, format), currency)}
       >
         <Table.Thead style={whole}>
           <Table.Tr>
-            <Table.Th style={stickyName}>{text.category}</Table.Th>
+            <Table.Th scope="col" style={stickyName}>
+              {text.category}
+            </Table.Th>
             {columns.map((column) => (
-              <ColumnHeading key={column.first} column={column} />
+              <ColumnHeading key={column.first} scale={period.scale} column={column} />
             ))}
-            <Table.Th ta="right">{text.total}</Table.Th>
+            <Table.Th scope="col" ta="right">
+              {text.total}
+            </Table.Th>
           </Table.Tr>
         </Table.Thead>
         <KindBody title={text.spent} lines={spending} currency={currency} />
@@ -38,9 +45,23 @@ export function StatisticsTable({ statistics }: { statistics: Statistics }) {
   );
 }
 
-function ColumnHeading({ column }: { column: Column }) {
+/** Leads to a closer look at its days, where there is one and something to see. */
+function ColumnHeading({ scale, column }: { scale: Scale; column: Column }) {
   const format = useFormat();
-  return <Table.Th ta="right">{format.monthName(column.first)}</Table.Th>;
+  const { periodPath } = useStatisticsView();
+  const name = columnName(scale, column, format);
+  const closer = COLUMN_SCALE[scale];
+  return (
+    <Table.Th scope="col" ta="right">
+      {closer && column.has_data ? (
+        <Anchor component={Link} to={periodPath(closer, column.first)} inherit>
+          {name}
+        </Anchor>
+      ) : (
+        name
+      )}
+    </Table.Th>
+  );
 }
 
 interface KindBodyProps {

@@ -108,7 +108,7 @@ it("says that something is hidden, until everything is shown again", async () =>
   );
   await user.keyboard("{Escape}");
   await screen.findByText("Some categories or accounts are hidden");
-  const links = within(screen.getByRole("main")).getAllByRole("link");
+  const links = within(screen.getByRole("main")).getAllByRole("link", { name: /\(\d+\)$/ });
   expect(links.map((link) => link.textContent)).toEqual(["Everyday (2)"]);
 
   // When the User shows everything, then nothing is left out or said.
@@ -117,6 +117,40 @@ it("says that something is hidden, until everything is shown again", async () =>
   await screen.findByRole("link", { name: "Joint (1)" });
   expect(screen.queryByText("Some categories or accounts are hidden")).toBeNull();
   expect(window.location.search).toBe("");
+});
+
+it("keeps what is hidden when another period is opened, and when Back returns", async () => {
+  // Given a year with a Category switched off, and months with others after them.
+  const { user, backend } = await start("/statistics", {
+    "GET /statistics": ({ query }) =>
+      query.get("scale") === "month"
+        ? { ...STATISTICS, period: { ...STATISTICS.period, scale: "month", next: "2026-05-02" } }
+        : STATISTICS,
+  });
+  await openPanel(user);
+  await user.click(theSwitch("Rent"));
+  await user.keyboard("{Escape}");
+
+  /** The period last asked for, still without the Category. */
+  const asked = (scale: string, day: string | null) =>
+    waitFor(() => {
+      const query = backend.sent("GET /statistics").at(-1)?.query;
+      expect([query?.get("scale"), query?.get("day")]).toEqual([scale, day]);
+      expect(hidden(backend)).toEqual({ categories: [RENT.id], accounts: [] });
+    });
+  await asked("year", null);
+
+  // When a month is opened, and the one after it, then it stays switched off.
+  await user.click(await screen.findByRole("link", { name: "Apr" }));
+  await asked("month", "2026-04-01");
+  await user.click(await screen.findByRole("link", { name: "Next month" }));
+  await asked("month", "2026-05-02");
+
+  // And Back returns through the periods, the year still without it.
+  window.history.back();
+  await waitFor(() => expect(window.location.search).toContain("day=2026-04-01"));
+  window.history.back();
+  await waitFor(() => expect(window.location.search).toBe(`?hidden_category_id=${RENT.id}`));
 });
 
 it("takes an address that names nothing of the User's for one that hides nothing", async () => {

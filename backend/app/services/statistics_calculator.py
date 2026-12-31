@@ -21,7 +21,7 @@ from uuid import UUID
 
 from app.core import CategoryKind
 from app.models import Account, Category, CategoryGroup
-from app.services.statistics_periods import Period, Span
+from app.services.statistics_periods import Period, Reach, Span
 
 ZERO = Decimal("0.00")
 
@@ -137,6 +137,21 @@ def read_period(
         spending=_of_kind(CategoryKind.SPENDING, inside, shown, columns),
         not_filed=_not_filed(inside, columns),
     )
+
+
+def read_reach(
+    accounts: Iterable[Account], money: Iterable[Money], today: date
+) -> Reach:
+    """How far back the page can be paged: to the earliest Filing Start, or,
+    when no Account has one, to the first money. All the Accounts and all the
+    money, whatever is shown, so that a switch does not move the ends.
+
+    Coarser than the days a column has data from: one Account without a Filing
+    Start, such as a vault, must not take the pages back to its first row.
+    """
+    starts = [each.filing_start for each in accounts if each.filing_start]
+    first = min(starts or [piece.day for piece in money], default=today)
+    return Reach(first=first, last=today)
 
 
 def _beginning(

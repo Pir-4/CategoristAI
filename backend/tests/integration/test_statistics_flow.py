@@ -133,7 +133,8 @@ async def test_only_confirmed_money_since_the_filing_start_counts(
     assert page["not_filed"]["money_out"]["total"] == "15.50"
     assert page["not_filed"]["money_in"]["total"] == "0.00"
     # And the columns say their days, and which of them have data.
-    assert page["period"] == {"first": "2026-01-01", "last": "2026-12-31"}
+    assert page["period"]["first"] == "2026-01-01"
+    assert page["period"]["last"] == "2026-12-31"
     assert page["columns"][1:3] == [
         {"first": "2026-02-01", "last": "2026-02-28", "has_data": False},
         {"first": "2026-03-01", "last": "2026-03-31", "has_data": True},
