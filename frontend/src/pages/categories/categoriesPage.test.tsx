@@ -114,6 +114,72 @@ it("renames a Category without taking back what another tab has changed", async 
   expect(rows()).toEqual(["Essential", "Groceries and homeFood for the week"]);
 });
 
+it("changes the Kind of an archived Category, and shows what is not spending", async () => {
+  // Given a group with a Category of each Kind, the income archived by mistake as spending.
+  let salary: Category = { ...TRAVEL, name: "Salary", group_id: "g1" };
+  const { user, backend } = await startApp("/categories", {
+    "GET /categories": () => [
+      { ...GROCERIES, group_id: "g1" },
+      salary,
+      { ...BOOKS, name: "Broker", group_id: "g1", kind: "savings" },
+    ],
+    "GET /category-groups": () => [ESSENTIAL],
+    "PATCH /categories/{category_id}": ({ body }) => {
+      salary = { ...salary, ...(body as Partial<Category>) };
+      return salary;
+    },
+  });
+  await user.click(await screen.findByRole("switch", { name: "Show archived" }));
+  expect(rows()).toEqual(["Essential", "Groceries", "SalaryArchived", "BrokerSavings"]);
+
+  // When the User opens it and says it is income.
+  await user.click(screen.getByRole("button", { name: "Actions for Salary" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  const panel = await screen.findByRole("dialog", { name: "Edit category" });
+  const radio = (name: string) => within(panel).getByRole<HTMLInputElement>("radio", { name });
+  expect(radio("Spending").checked).toBe(true);
+  await user.click(radio("Income"));
+  await user.click(within(panel).getByRole("button", { name: "Save" }));
+  await waitForElementToBeRemoved(panel);
+
+  // Then that alone is sent, and its row says so.
+  expect(backend.sent("PATCH /categories/{category_id}").map((each) => each.body)).toEqual([
+    { kind: "income" },
+  ]);
+  expect(rows()).toEqual(["Essential", "Groceries", "SalaryIncomeArchived", "BrokerSavings"]);
+});
+
+it("creates a Category of the Kind that was chosen", async () => {
+  // Given a User without Categories.
+  let categories: Category[] = [];
+  const { user, backend } = await startApp("/categories", {
+    "GET /categories": () => categories,
+    "GET /category-groups": () => [],
+    "POST /categories": ({ body }) => {
+      const created = { ...GROCERIES, name: body.name, kind: body.kind };
+      categories = [created];
+      return created;
+    },
+  });
+
+  // When they add one, and change nothing but its name and its Kind.
+  await user.click(await screen.findByRole("button", { name: "Add category" }));
+  const panel = await screen.findByRole("dialog", { name: "Add category" });
+  expect(within(panel).getByRole<HTMLInputElement>("radio", { name: "Spending" }).checked).toBe(
+    true,
+  );
+  await user.type(within(panel).getByRole("textbox", { name: "Name" }), "Broker");
+  await user.click(within(panel).getByRole("radio", { name: "Savings" }));
+  await user.click(within(panel).getByRole("button", { name: "Add category" }));
+  await waitForElementToBeRemoved(panel);
+
+  // Then that Kind is sent.
+  expect(backend.sent("POST /categories")).toMatchObject([
+    { body: { name: "Broker", kind: "savings" } },
+  ]);
+  expect(rows()).toEqual(["BrokerSavings"]);
+});
+
 it("lists Categories under their groups, an empty group too, and those without one last", async () => {
   // Given a group with a Category, a group without, and a Category in none.
   await startApp("/categories", {

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core import (
     BankState,
     BatchStatus,
+    CategoryKind,
     Currency,
     Institution,
     MissingPaymentAnswer,
@@ -179,6 +180,12 @@ class Category(BaseModel):
     position: Mapped[int | None] = mapped_column()
     """Its place within its group, or among those in none; none until the
     owner arranges them (`services/arrangement.py`)."""
+    kind: Mapped[CategoryKind] = mapped_column(
+        StrEnumType(CategoryKind, 20), server_default=CategoryKind.SPENDING
+    )
+    """Whether its money is spending, income or savings (GLOSSARY: Category
+    Kind, ADR-0008). Read whenever a total is made and copied nowhere, so
+    changing it changes every total, past ones too, and no Transaction."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
