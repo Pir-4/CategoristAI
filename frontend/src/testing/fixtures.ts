@@ -57,7 +57,13 @@ export const STATISTICS: Schemas["StatisticsResponse"] = (() => {
     total: april,
   });
   return {
-    period: { first: "2026-01-01", last: "2026-12-31" },
+    period: {
+      scale: "year",
+      first: "2026-01-01",
+      last: "2026-12-31",
+      previous: null,
+      next: null,
+    },
     columns: line("0.00").figures.map((figure, index) => {
       const day = (date: number) => new Date(date).toISOString().slice(0, 10);
       return {

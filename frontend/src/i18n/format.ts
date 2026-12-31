@@ -9,6 +9,8 @@ function calendarDay(value: string): Date {
   return new Date(`${value.slice(0, 10)}T00:00:00Z`);
 }
 
+export type Format = ReturnType<typeof createFormat>;
+
 export function createFormat(language: Language) {
   const { locale } = LANGUAGES[language];
   const days = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
@@ -53,6 +55,13 @@ export function createFormat(language: Language) {
   const monthNames = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const years = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" });
 
+  const daysOfMonth = new Intl.DateTimeFormat(locale, { day: "numeric", timeZone: "UTC" });
+  const daysOfWeek = new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
   const counts = new Intl.NumberFormat(locale);
   const shares = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
@@ -71,6 +80,11 @@ export function createFormat(language: Language) {
     day: (value: string) => days.format(calendarDay(value)),
     /** “Feb”, where the year is said beside it. */
     monthName: (value: string) => monthNames.format(calendarDay(value)),
+    /** “2–8” or “1”, where the month is said beside it. */
+    daysOfMonth: (first: string, last: string) =>
+      daysOfMonth.formatRange(calendarDay(first), calendarDay(last)),
+    /** “Mon 2”, where the week is said beside it. */
+    weekday: (value: string) => daysOfWeek.format(calendarDay(value)),
     year: (value: string) => years.format(calendarDay(value)),
     /** The User's own day at a moment the app recorded, which has a zone: `2026-02-03T23:30:00Z`. */
     dayHere: (instant: string) => daysHere.format(new Date(instant)),

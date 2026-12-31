@@ -1186,6 +1186,7 @@
         "type": "object"
       },
       "ColumnResponse": {
+        "description": "A month of the year, a week of the month or a day of the week. Its\nfirst day as `day` opens it at the next scale.",
         "properties": {
           "first": {
             "format": "date",
@@ -1872,6 +1873,58 @@
         "title": "OutsideNameUpdate",
         "type": "object"
       },
+      "PeriodResponse": {
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `day` to ask for to see the period after; null in the current one.",
+            "title": "Next"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `day` to ask for to see the period before; null in the one the User files from.",
+            "title": "Previous"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/Scale"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "scale",
+          "previous",
+          "next"
+        ],
+        "title": "PeriodResponse",
+        "type": "object"
+      },
       "Place": {
         "additionalProperties": false,
         "description": "Where to put a row of a list. Named by its neighbour and not by a\nnumber, so that it means the same after a change made elsewhere.",
@@ -2361,6 +2414,16 @@
         "title": "ReimbursementTransferAdd",
         "type": "object"
       },
+      "Scale": {
+        "description": "What one page of Statistics covers. A year is shown by months, a month\nby weeks and a week by days.",
+        "enum": [
+          "year",
+          "month",
+          "week"
+        ],
+        "title": "Scale",
+        "type": "string"
+      },
       "SkipReason": {
         "description": "Deliberate, expected reasons to leave a row out of the import.\n\nKept separate from ErrorCode on purpose: a skip is not an error, and\na closed enum makes \"I don't know what this is\" impossible to express\nas a skip.",
         "enum": [
@@ -2369,27 +2432,6 @@
         ],
         "title": "SkipReason",
         "type": "string"
-      },
-      "SpanResponse": {
-        "description": "Whole days, both ends included.",
-        "properties": {
-          "first": {
-            "format": "date",
-            "title": "First",
-            "type": "string"
-          },
-          "last": {
-            "format": "date",
-            "title": "Last",
-            "type": "string"
-          }
-        },
-        "required": [
-          "first",
-          "last"
-        ],
-        "title": "SpanResponse",
-        "type": "object"
       },
       "SpreadResponse": {
         "properties": {
@@ -2486,7 +2528,7 @@
             "$ref": "#/components/schemas/NotFiledResponse"
           },
           "period": {
-            "$ref": "#/components/schemas/SpanResponse"
+            "$ref": "#/components/schemas/PeriodResponse"
           },
           "savings": {
             "$ref": "#/components/schemas/KindLinesResponse",
@@ -5194,7 +5236,7 @@
     },
     "/api/v1/statistics": {
       "get": {
-        "description": "What was earned, spent and put aside, by Category and month of the\ncurrent year, and what is left of it, in one currency.",
+        "description": "What was earned, spent and put aside in a year, a month or a week, by\nCategory and by the months, weeks or days in it, and what is left of it,\nin one currency.",
         "operationId": "get_statistics_api_v1_statistics_get",
         "parameters": [
           {
@@ -5227,6 +5269,36 @@
               },
               "title": "Hidden Account Id",
               "type": "array"
+            }
+          },
+          {
+            "description": "How long a period: a year by months, a month by weeks or a week by days.",
+            "in": "query",
+            "name": "scale",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Scale",
+              "default": "year",
+              "description": "How long a period: a year by months, a month by weeks or a week by days."
+            }
+          },
+          {
+            "description": "Any day of the period. Without one, or with one still to come, the current period.",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any day of the period. Without one, or with one still to come, the current period.",
+              "title": "Day"
             }
           },
           {

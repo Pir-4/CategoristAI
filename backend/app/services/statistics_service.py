@@ -26,8 +26,8 @@ from app.services.statistics_calculator import (
     PeriodFigures,
     Shown,
     read_period,
+    read_reach,
 )
-from app.services.statistics_periods import year_of
 
 logger = structlog.get_logger(__name__)
 
@@ -37,6 +37,11 @@ class Statistics:
     """One period, with what the page around the figures needs."""
 
     figures: PeriodFigures
+
+    previous: date | None
+    next: date | None
+    """A day of the period before and of the one after; None where the pages
+    end."""
 
     currency: Currency | None
     """What the figures are in; None for a user with no Account."""
@@ -52,24 +57,27 @@ class Statistics:
 async def read_statistics(
     session: AsyncSession, user: User, query: StatisticsQuery, today: date
 ) -> Statistics:
-    """The figures of the current year. A fixed number of queries, however
-    many Accounts and Categories."""
+    """The figures of one period. A fixed number of queries, however many
+    Accounts and Categories."""
     started = time.perf_counter()
     accounts = await owned_accounts(session, user)
     currencies = list(dict.fromkeys(each.currency for each in accounts))
     currency = _currency_shown(query, currencies)
     money = await _read_money(session, user)
+    reach = read_reach(accounts, money, today)
+    period = reach.period(query.scale, query.day)
     figures = read_period(
         money,
         await _read_shown(session, user, accounts, currency, query),
-        year_of(today),
+        period,
         today,
-        filed_from=_filed_from(accounts, money),
+        filed_from=reach.first,
     )
     logger.info(
         "statistics.computed",
-        first=str(figures.period.first),
-        last=str(figures.period.last),
+        scale=str(period.scale),
+        first=str(period.first),
+        last=str(period.last),
         accounts=len(accounts),
         hidden_accounts=len(query.hidden_account_id),
         hidden_categories=len(query.hidden_category_id),
@@ -78,6 +86,8 @@ async def read_statistics(
     )
     return Statistics(
         figures=figures,
+        previous=reach.before(period),
+        next=reach.after(period),
         currency=currency,
         currencies=currencies,
         anything_filed=any(piece.category_id is not None for piece in money),
@@ -92,19 +102,6 @@ def _currency_shown(
     if query.currency in currencies:
         return query.currency
     return next(iter(currencies), None)
-
-
-def _filed_from(
-    accounts: Sequence[Account], money: Sequence[Money]
-) -> date | None:
-    """The day the user files from, over every Account, shown or not: the
-    earliest Filing Start, or, when none has one, the first money that can be
-    filed. None while there is nothing to file."""
-    starts = [each.filing_start for each in accounts if each.filing_start]
-    return min(
-        starts or [each.day for each in money if not each.is_interest],
-        default=None,
-    )
 
 
 async def _read_shown(

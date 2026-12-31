@@ -6,8 +6,10 @@ import { useSearchParams } from "react-router";
 import type { Schemas } from "../../api";
 
 type Currency = Schemas["Currency"];
+export type Scale = Schemas["Scale"];
 
 const CURRENCIES = ["GBP", "EUR", "USD"] as const satisfies Currency[];
+export const SCALES = ["year", "month", "week"] as const satisfies Scale[];
 
 /**
  * What is switched off, by id. Every request of the page takes these two. They
@@ -20,6 +22,9 @@ export interface Hidden {
 
 /** The choices as the API takes them; what is not chosen is left out. */
 export interface StatisticsView extends Hidden {
+  scale: Scale;
+  /** Any day of the period. Without one it is the current period, whatever day it is by then. */
+  day?: string;
   currency?: Currency;
 }
 
@@ -27,9 +32,12 @@ const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Anything the address has that is no choice is left out, not refused. */
 function read(params: URLSearchParams): StatisticsView {
+  const day = params.get("day");
   const currency = CURRENCIES.find((each) => each === params.get("currency"));
   const ids = (name: keyof Hidden) => params.getAll(name).filter((each) => ID.test(each));
   return {
+    scale: SCALES.find((each) => each === params.get("scale")) ?? "year",
+    ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) && { day }),
     ...(currency && { currency }),
     hidden_category_id: ids("hidden_category_id"),
     hidden_account_id: ids("hidden_account_id"),
@@ -59,6 +67,7 @@ export function useStatisticsView() {
   return {
     view: read(params),
     chooseCurrency: (currency: string) => choose((current) => current.set("currency", currency)),
+    chooseScale: (scale: Scale) => choose((current) => current.set("scale", scale)),
     /** Switches these on or off, all at once. */
     show: (what: keyof Hidden, ids: string[], shown: boolean) =>
       choose((current) => {
@@ -73,5 +82,20 @@ export function useStatisticsView() {
         current.delete("hidden_category_id");
         current.delete("hidden_account_id");
       }),
+    /**
+     * Where another period is, the other choices kept, for a link: opening one
+     * is a step, and Back returns from it. The day is one the backend gave;
+     * null is the current period.
+     */
+    periodPath(scale: Scale, day: string | null): string {
+      const next = new URLSearchParams(params);
+      next.set("scale", scale);
+      if (day === null) {
+        next.delete("day");
+      } else {
+        next.set("day", day);
+      }
+      return `?${next}`;
+    },
   };
 }

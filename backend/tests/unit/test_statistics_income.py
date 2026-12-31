@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 
 from app.services.statistics_calculator import read_period
-from app.services.statistics_periods import Period, Span, year_of
+from app.services.statistics_periods import Period, month_of, week_of, year_of
 from tests.test_data.statistics_cases import TODAY, money, shown
 from tests.test_data.statistics_income_cases import (
     INTEREST_CASES,
@@ -62,14 +62,13 @@ def test_a_week_has_no_savings_rate():
     """The salary is in one week of four: its rate would say nothing."""
     pieces = [money("100.00", "Salary"), money("-10.00")]
 
-    def rate(*columns: Span) -> Decimal | None:
-        page = read_period(pieces, shown(), Period(columns=columns), TODAY)
+    def rate(period: Period) -> Decimal | None:
+        page = read_period(pieces, shown(), period, TODAY)
         assert page.what_is_left.net_income == Decimal("90.00")
         return page.what_is_left.savings_rate
 
-    # Monday to Sunday, around the money's day; then a month.
-    assert rate(Span(date(2026, 4, 6), date(2026, 4, 12))) is None
-    assert rate(Span(date(2026, 4, 1), date(2026, 4, 30))) == Decimal("0.9")
+    assert rate(week_of(pieces[0].day)) is None
+    assert rate(month_of(pieces[0].day)) == Decimal("0.9")
 
 
 def test_a_period_without_data_has_nothing_left_to_tell():

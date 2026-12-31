@@ -14,21 +14,19 @@ nothing was asked about that time yet, or it has not come.
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from enum import Enum, auto
 from uuid import UUID
 
-from app.core import CategoryKind
+from app.core import CategoryKind, Scale
 from app.models import Account, Category, CategoryGroup
-from app.services.statistics_periods import Period, Span
+from app.services.statistics_periods import Period, Reach, Span
 
 ZERO = Decimal("0.00")
 
 _RATE = Decimal("0.001")
 """A Savings Rate is given to a tenth of a per cent."""
-
-_WEEK = timedelta(days=7)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,8 +159,8 @@ def read_period(
     `money` may be all there is, not only the period's: without a Filing
     Start it is the first of an Account's money that opens its columns.
     `filed_from` is the day an Account with interest and nothing to file, such
-    as a vault, counts from, as nothing about it says; without it, it does not
-    count at all.
+    as a vault, counts from, as nothing about it says: the first day of the
+    `Reach`. Without it such an Account does not count at all.
     """
     accounts = {account.id for account in shown.accounts}
     # What is dated ahead counts when its day comes.
@@ -199,6 +197,23 @@ def read_period(
             period, income.line, spending.line, savings.line, not_filed
         ),
     )
+
+
+def read_reach(
+    accounts: Iterable[Account], money: Iterable[Money], today: date
+) -> Reach:
+    """How far back the page can be paged: to the earliest Filing Start, or,
+    when no Account has one, to the first money that can be filed. All the
+    Accounts and all the money, whatever is shown, so that a switch does not
+    move the ends.
+
+    Coarser than the days a column has data from: one Account without a Filing
+    Start, such as a vault, must not take the pages back to its first row.
+    """
+    starts = [each.filing_start for each in accounts if each.filing_start]
+    fileable = [piece.day for piece in money if not piece.is_interest]
+    first = min(starts or fileable, default=today)
+    return Reach(first=first, last=today)
 
 
 def _beginnings(
@@ -359,12 +374,11 @@ def _what_is_left(
     # Spending above income is no savings: it adds nothing to what was put
     # aside out of earlier money.
     from_earlier = savings.total - max(net_income, ZERO)
-    is_a_week = period.last - period.first < _WEEK
     return WhatIsLeft(
         net_income=net_income,
         savings_rate=(
             _share(net_income, income.total)
-            if income.total > ZERO and not is_a_week
+            if income.total > ZERO and period.scale is not Scale.WEEK
             else None
         ),
         from_earlier_money=from_earlier if from_earlier > ZERO else None,
