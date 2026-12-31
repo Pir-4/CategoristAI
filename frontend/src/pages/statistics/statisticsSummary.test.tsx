@@ -3,7 +3,7 @@
 import { screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { startApp } from "../../testing/app";
-import { ACCOUNT, STATISTICS } from "../../testing/fixtures";
+import { ACCOUNT, GROCERIES, STATISTICS } from "../../testing/fixtures";
 
 type Statistics = typeof STATISTICS;
 
@@ -11,6 +11,8 @@ function start(statistics: Statistics) {
   return startApp("/statistics", {
     "GET /accounts": () => [ACCOUNT],
     "GET /accounts/left-to-file": () => [{ account_id: "a1", count: 0 }],
+    "GET /categories": () => [GROCERIES],
+    "GET /category-groups": () => [],
     "GET /statistics": () => statistics,
   });
 }

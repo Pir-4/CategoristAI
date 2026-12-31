@@ -3533,6 +3533,10 @@ export interface operations {
     get_statistics_api_v1_statistics_get: {
         parameters: {
             query?: {
+                /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
+                hidden_category_id?: string[];
+                /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
+                hidden_account_id?: string[];
                 /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
                 currency?: components["schemas"]["Currency"] | null;
             };

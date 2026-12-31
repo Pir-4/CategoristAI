@@ -122,7 +122,9 @@ bank, keeps its picker, which then shows a dash instead of asking to choose.
 
 The Statistics page (`src/pages/statistics/`) shows what the backend computed, dates and
 totals included, and adds nothing up. What the User chose to see is in its address
-(`view.ts`) and is sent with every request of the page. All its queries are under
+(`view.ts`) and is sent with every request of the page: what is switched off (`Hidden`, the
+panel `Switches`) too, which a list the page reads elsewhere has to be narrowed by itself, as
+`LeftToFile` is. A new choice changes the address through `choose`, once per click. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on

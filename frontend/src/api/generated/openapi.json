@@ -5198,6 +5198,38 @@
         "operationId": "get_statistics_api_v1_statistics_get",
         "parameters": [
           {
+            "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+            "in": "query",
+            "name": "hidden_category_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Category Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+            "in": "query",
+            "name": "hidden_account_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Account Id",
+              "type": "array"
+            }
+          },
+          {
             "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
             "in": "query",
             "name": "currency",
