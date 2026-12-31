@@ -1,5 +1,5 @@
-"""A month by weeks, a week by days, and how far the page can be paged. Pure:
-no database and no clock.
+"""A year by months, a month by weeks, a week by days, and how far the page can
+be paged. Pure: no database and no clock.
 
 The cases are in `tests/test_data/period_cases.py`.
 """

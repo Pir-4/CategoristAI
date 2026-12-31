@@ -4,19 +4,24 @@ Which columns they give and where the pages end is decided in
 `tests/unit/test_statistics_periods.py`.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
-from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
 
-from app.api.dependencies import get_today
 from app.core import ErrorCode
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    auto_test_name,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 
 async def test_a_month_is_read_by_weeks_with_the_days_beside_it(
@@ -28,36 +33,21 @@ async def test_a_month_is_read_by_weeks_with_the_days_beside_it(
     in another currency included."""
     # Given Accounts in pounds and in euros, the second filed from earlier,
     # and a purchase in April, on a day in May.
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
     user: RegisteredUser = await register_user()
-    ids = []
-    for name, currency, start in (
-        ("A", "GBP", "2026-04-08"),
-        ("B", "EUR", "2026-03-17"),
-    ):
-        response = await client.post(
-            "/accounts",
-            json={
-                "name": name,
-                "institution": "revolut",
-                "product": "Current",
-                "currency": currency,
-                "aliases": [],
-                "filing_start": start,
-            },
-            headers=user.headers,
-        )
-        assert response.is_success, response.text
-        ids.append(UUID(response.json()["id"]))
-    response = await client.post(
-        "/categories", json={"name": auto_test_name(6)}, headers=user.headers
+    # In this order, as unplaced Accounts are listed by name.
+    first, second = sorted(auto_test_name(6) for _ in range(2))
+    account = await create_account(
+        client, user, name=first, filing_start="2026-04-08"
+    )
+    await create_account(
+        client, user, name=second, currency="EUR", filing_start="2026-03-17"
     )
     await transaction_factory(
         user.user_id,
-        account_id=ids[0],
+        account_id=account,
         amount=Decimal("-5.00"),
         start_date=datetime(2026, 4, 14, 9, 15),
-        category_id=UUID(response.json()["id"]),
+        category_id=await create_category(client, user),
     )
 
     # When April is read, then it is by weeks, and leads both ways.

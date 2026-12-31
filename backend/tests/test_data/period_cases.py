@@ -1,5 +1,5 @@
-"""Period cases - the columns of a month and a week, and how far the page can
-be paged.
+"""Period cases - the columns of a year, a month and a week, and how far the
+page can be paged.
 
 Every day is written out from a calendar, never worked out by the code: 1 March
 2026 is a Sunday, 1 June 2026 a Monday and 1 January 2026 a Thursday.
@@ -29,6 +29,26 @@ def _each(*days: date) -> list[tuple[date, date]]:
 
 
 COLUMNS_CASES: list[ColumnsCase] = [
+    ColumnsCase(
+        # A leap one.
+        id="a_year_is_its_twelve_months",
+        scale=Scale.YEAR,
+        day=date(2028, 2, 29),
+        columns=[
+            (date(2028, 1, 1), date(2028, 1, 31)),
+            (date(2028, 2, 1), date(2028, 2, 29)),
+            (date(2028, 3, 1), date(2028, 3, 31)),
+            (date(2028, 4, 1), date(2028, 4, 30)),
+            (date(2028, 5, 1), date(2028, 5, 31)),
+            (date(2028, 6, 1), date(2028, 6, 30)),
+            (date(2028, 7, 1), date(2028, 7, 31)),
+            (date(2028, 8, 1), date(2028, 8, 31)),
+            (date(2028, 9, 1), date(2028, 9, 30)),
+            (date(2028, 10, 1), date(2028, 10, 31)),
+            (date(2028, 11, 1), date(2028, 11, 30)),
+            (date(2028, 12, 1), date(2028, 12, 31)),
+        ],
+    ),
     ColumnsCase(
         # Begins with one day of a week and ends with two of another.
         id="the_weeks_of_a_month_are_cut_at_its_edges",

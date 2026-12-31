@@ -5,28 +5,26 @@ What the parts are and which of them count is decided in
 `tests/unit/test_statistics_spread.py`.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
 
-from app.api.dependencies import get_today
 from app.core import BatchStatus
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 SPREAD = {"spread": "true"}
-
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
 
 
 async def _request(
@@ -47,23 +45,8 @@ async def test_a_payment_counts_as_paid_or_by_the_months_it_covers(
     # Given an Account filed from March, a year's rent paid in January, three
     # months of insurance paid in April, and a Draft with such a payment too.
     user: RegisteredUser = await register_user()
-    account = await _request(
-        client,
-        user,
-        "POST",
-        "/accounts",
-        json={
-            "name": auto_test_name(6),
-            "institution": "revolut",
-            "product": "Current",
-            "currency": "GBP",
-            "aliases": [],
-            "filing_start": "2026-03-01",
-        },
-    )
-    home = await _request(
-        client, user, "POST", "/categories", json={"name": auto_test_name(6)}
-    )
+    account = await create_account(client, user, filing_start="2026-03-01")
+    home = await create_category(client, user)
     payments = {}
     for name, amount, fee, day, months, status in (
         ("rent", "-1199.00", "1.00", datetime(2026, 1, 10, 9, 15), 12, None),
@@ -79,11 +62,11 @@ async def test_a_payment_counts_as_paid_or_by_the_months_it_covers(
     ):
         payment = await transaction_factory(
             user.user_id,
-            account_id=UUID(account["id"]),
+            account_id=account,
             amount=Decimal(amount),
             fee=Decimal(fee),
             start_date=day,
-            category_id=UUID(home["id"]),
+            category_id=home,
             batch_status=status,
         )
         payments[name] = str(payment.id)
@@ -107,7 +90,7 @@ async def test_a_payment_counts_as_paid_or_by_the_months_it_covers(
             "/statistics/entries",
             params={
                 "row": "category",
-                "category_id": home["id"],
+                "category_id": str(home),
                 "first": "2026-04-01",
                 "last": "2026-04-30",
                 **query,

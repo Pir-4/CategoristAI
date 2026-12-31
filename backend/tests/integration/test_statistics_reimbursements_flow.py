@@ -5,48 +5,24 @@ Whether a Reimbursement is settled is `settle`'s
 (`tests/unit/test_settlement.py`).
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
 
-from app.api.dependencies import get_today
 from app.core import TransactionType
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    create_account,
+    create_category,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
-
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
-
-
-async def _account(
-    client: AsyncClient,
-    user: RegisteredUser,
-    start: str | None,
-    currency: str = "GBP",
-) -> dict:
-    """An Account filed from that day, or, without one, from its first money."""
-    response = await client.post(
-        "/accounts",
-        json={
-            "name": auto_test_name(6),
-            "institution": "revolut",
-            "product": "Current",
-            "currency": currency,
-            "aliases": [],
-            "filing_start": start,
-        },
-        headers=user.headers,
-    )
-    assert response.status_code in (200, 201), response.text
-    return response.json()
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 
 async def _split(
@@ -111,7 +87,7 @@ async def test_purchases_count_on_their_days_and_the_rest_is_not_filed(
     transfers = [
         await transaction_factory(
             user.user_id,
-            account_id=UUID((await _account(client, user, start))["id"]),
+            account_id=await create_account(client, user, filing_start=start),
             amount=Decimal(amount),
             start_date=day,
             transaction_type=TransactionType.EXTERNAL_TRANSFER,
@@ -168,12 +144,14 @@ async def test_a_split_follows_the_account_of_its_earliest_transfer(
     # side of that day, and one in pounds.
     user: RegisteredUser = await register_user()
     food = await category_factory(user.user_id)
-    await _account(client, user, "2026-03-01")
-    account = await _account(client, user, "2026-03-05", currency="EUR")
+    await create_account(client, user, filing_start="2026-03-01")
+    account = await create_account(
+        client, user, filing_start="2026-03-05", currency="EUR"
+    )
     transfers = [
         await transaction_factory(
             user.user_id,
-            account_id=UUID(account["id"]),
+            account_id=account,
             amount=Decimal(amount),
             start_date=day,
             transaction_type=TransactionType.EXTERNAL_TRANSFER,
@@ -207,16 +185,10 @@ async def test_a_split_is_in_the_totals_and_the_pages_as_any_other_money(
     """
     # Given a transfer from an Account without a Filing Start, nothing else.
     user: RegisteredUser = await register_user()
-    response = await client.post(
-        "/categories",
-        json={"name": auto_test_name(6), "kind": "savings"},
-        headers=user.headers,
-    )
-    assert response.status_code in (200, 201), response.text
-    broker = UUID(response.json()["id"])
+    broker = await create_category(client, user, kind="savings")
     transfer = await transaction_factory(
         user.user_id,
-        account_id=UUID((await _account(client, user, None))["id"]),
+        account_id=await create_account(client, user),
         amount=Decimal("-100.00"),
         start_date=datetime(2026, 4, 10, 9, 15),
         transaction_type=TransactionType.EXTERNAL_TRANSFER,

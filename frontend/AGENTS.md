@@ -101,8 +101,9 @@ feature's list included: `ACCOUNTS`, `BATCHES` when the type of a saved row can
 move, as an Alias moves it, `TRANSFER_NAMES` when transfers come, go or turn
 internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
-`Paged` shows a long list a page at a time. Transactions have two tables, over shared cells
-(`transactionCells.tsx`): `HistoryTable`, an Account's by Purchase Day with its time
+`Paged` shows a long list a page at a time. Transactions have three tables, over shared cells
+(`transactionCells.tsx`): `Entries`, what a figure of the Statistics is made of (below),
+`HistoryTable`, an Account's by Purchase Day with its time
 (`format.moment`), with the User's Category (`TransactionCategory`), Note
 (`TransactionNote`) and the months it covers (`TransactionSpread`), and `StatementTable`, the rows of one file by the day the bank booked
 them. What a row of the history offers is in `accounts/filing.ts`. Every change of a saved Transaction
@@ -111,8 +112,8 @@ the answer into the row instead of all of it being read again.
 
 What is left to file is a list of an Account (`useLeftToFile`) and a number beside each
 (`useLeftToFileCounts`); the backend has the one rule for both. Every write that can change
-it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers and the
-Statistics again and never the list: a filed row keeps its place until the list is opened again. So that list is
+it calls `refreshLeftToFile` (`forgetConfirmed` does), which reads the numbers again
+and never the list: a filed row keeps its place until the list is opened again. So that list is
 read once each time it is shown, not on coming back to the window, and is not kept after.
 Which of the two an Account's page shows is in its address (`leftToFileView.ts`).
 A confirmed Draft leads there too (`StatementSaved`): it says at once that the statement is
@@ -130,8 +131,8 @@ replaces the address instead, through `choose`, once per click. A period and its
 named by `periodNames.ts`. Payments that cover several months are read "as paid" or, with
 `spread` in the address, by their parts: that choice is there also when the page has nothing to
 show, as there may be something only when it is spread. What a month is compared to (`MonthComparison`) is a query of its own, so
-that its failure leaves the rest of the page. All its queries are under
-`STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
+that its failure leaves the rest of the page. Both are under
+`STATISTICS` (`refresh.ts`), the lists behind the figures are not (below): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
 a phone, with the names in place (`stickyName` in `src/pages/tables.ts`). A period opens on
@@ -154,7 +155,7 @@ A figure with something behind it is a `FigureButton` and opens `Entries`, the l
 made of. That list has a key of its own (`STATISTICS_ENTRIES`) and is read once each time it is
 opened, so a row filed there keeps its place while the figures are read again. The parts of a
 payment are one row there: the backend adds them up, and the picker files the payment. `changeRows`
-changes its rows where they stand, and `changeEntries` does it for a write to a split, whose
+changes its rows where they stand, and `changeEntries` (`refresh.ts`) does it for a write to a split, whose
 purchases no other list has.
 
 A form that edits sends only what was changed in it: what it was opened with may be old by

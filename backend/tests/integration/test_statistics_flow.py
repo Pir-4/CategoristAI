@@ -4,7 +4,7 @@ What the figures then add up to is the calculator's
 (`tests/unit/test_statistics_calculator.py`).
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -12,44 +12,20 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_today
 from app.core import BankState, BatchStatus, TransactionType
-from app.main import app
-from tests.helpers import RegisteredUser, auto_test_name
+from tests.helpers import (
+    RegisteredUser,
+    auto_test_name,
+    create,
+    create_account,
+)
 
-pytestmark = pytest.mark.asyncio(loop_scope="session")
+pytestmark = [
+    pytest.mark.asyncio(loop_scope="session"),
+    pytest.mark.usefixtures("today"),
+]
 
 DAY = datetime(2026, 3, 10, 9, 15)
-
-
-@pytest.fixture(autouse=True)
-def today(client: AsyncClient):
-    """`client` clears the overrides when the test ends."""
-    app.dependency_overrides[get_today] = lambda: date(2026, 5, 20)
-
-
-async def _create(
-    client: AsyncClient, user: RegisteredUser, path: str, **body
-) -> dict:
-    response = await client.post(path, json=body, headers=user.headers)
-    assert response.status_code in (200, 201), response.text
-    return response.json()
-
-
-async def _account(client: AsyncClient, user: RegisteredUser, **body) -> dict:
-    return await _create(
-        client,
-        user,
-        "/accounts",
-        **{
-            "name": auto_test_name(6),
-            "institution": "revolut",
-            "product": "Current",
-            "currency": "GBP",
-            "aliases": [],
-            **body,
-        },
-    )
 
 
 async def _statistics(
@@ -76,13 +52,13 @@ async def test_only_confirmed_money_since_the_filing_start_counts(
     """
     # Given an Account filed from 5 March.
     user: RegisteredUser = await register_user()
-    account = await _account(client, user, filing_start="2026-03-05")
-    food = await _create(client, user, "/categories", name=auto_test_name(6))
+    account = await create_account(client, user, filing_start="2026-03-05")
+    food = await create(client, user, "/categories", name=auto_test_name(6))
 
     async def add(amount: str, category: str | None, **shape):
         return await transaction_factory(
             user.user_id,
-            account_id=UUID(account["id"]),
+            account_id=account,
             amount=Decimal(amount),
             category_id=category and UUID(category),
             **{"start_date": DAY, **shape},
@@ -147,11 +123,11 @@ async def test_archiving_and_closing_do_not_change_the_past(
     """A Category archived and an Account closed since keep their figures."""
     # Given a purchase, filed.
     user: RegisteredUser = await register_user()
-    account = await _account(client, user)
-    food = await _create(client, user, "/categories", name=auto_test_name(6))
+    account = await create_account(client, user)
+    food = await create(client, user, "/categories", name=auto_test_name(6))
     await transaction_factory(
         user.user_id,
-        account_id=UUID(account["id"]),
+        account_id=account,
         amount=Decimal("-5.00"),
         start_date=DAY,
         category_id=UUID(food["id"]),
@@ -159,7 +135,7 @@ async def test_archiving_and_closing_do_not_change_the_past(
     before = await _statistics(client, user)
 
     # When its Category is archived and its Account closed.
-    for path in (f"/categories/{food['id']}", f"/accounts/{account['id']}"):
+    for path in (f"/categories/{food['id']}", f"/accounts/{account}"):
         response = await client.patch(
             path, json={"is_active": False}, headers=user.headers
         )
@@ -178,16 +154,19 @@ async def test_currencies_are_never_added(
     shows the first again."""
     # Given a purchase in pounds and one in euros.
     user: RegisteredUser = await register_user()
-    food = await _create(client, user, "/categories", name=auto_test_name(6))
-    # Named, as unplaced Accounts are listed by name.
+    food = await create(client, user, "/categories", name=auto_test_name(6))
+    # In this order, as unplaced Accounts are listed by name.
+    first, second = sorted(auto_test_name(6) for _ in range(2))
     for name, currency, amount in (
-        ("A", "GBP", "-5.00"),
-        ("B", "EUR", "-7.00"),
+        (first, "GBP", "-5.00"),
+        (second, "EUR", "-7.00"),
     ):
-        account = await _account(client, user, name=name, currency=currency)
+        account = await create_account(
+            client, user, name=name, currency=currency
+        )
         await transaction_factory(
             user.user_id,
-            account_id=UUID(account["id"]),
+            account_id=account,
             amount=Decimal(amount),
             start_date=DAY,
             category_id=UUID(food["id"]),
@@ -212,11 +191,11 @@ async def test_nothing_filed_is_said_and_nobody_elses_money_is_seen(
     whatever another User has."""
     # Given another User with a purchase filed.
     other: RegisteredUser = await register_user()
-    account = await _account(client, other)
-    food = await _create(client, other, "/categories", name=auto_test_name(6))
+    account = await create_account(client, other)
+    food = await create(client, other, "/categories", name=auto_test_name(6))
     await transaction_factory(
         other.user_id,
-        account_id=UUID(account["id"]),
+        account_id=account,
         amount=Decimal("-5.00"),
         start_date=DAY,
         category_id=UUID(food["id"]),
@@ -235,10 +214,10 @@ async def test_nothing_filed_is_said_and_nobody_elses_money_is_seen(
     }
 
     # And with an unfiled purchase of their own, still nothing is filed.
-    mine = await _account(client, user)
+    mine = await create_account(client, user)
     await transaction_factory(
         user.user_id,
-        account_id=UUID(mine["id"]),
+        account_id=mine,
         amount=Decimal("-3.00"),
         start_date=DAY,
     )

@@ -12,6 +12,7 @@ section before acting on a row below. Anything that touches files under
 | how one CSV row parses (type, sign, state, money, date, refusal) | a case in the matching section of `tests/test_data/revolut_cases.py` | `tests/test_data/AGENTS.md`, §6 |
 | a rule only a whole statement shows (order, ties, identical rows, chain, links) | a new golden scenario directory | `tests/test_data/AGENTS.md`, §5 |
 | a balance rule (booked, available, divergence, chain order) | a case in `tests/test_data/balance_cases.py` | §2, §6 |
+| a statistics rule (what a row adds up to, income, periods, a Spread Payment, what differs from usual) | a case in the module of `tests/test_data/` that owns it: `statistics_*_cases.py` or `period_cases.py`; a `test_statistics_*` in `tests/integration/` only for which money is read, with the `today` fixture | `tests/test_data/AGENTS.md`, §6 |
 | routing, auth, serialisation, what is stored and read back, SQL agreeing with Python | one test in `tests/integration/` | §3, §4, §6 |
 | what a page itself decides (what a choice sends, what shows after it, where the focus goes) | not here: a screen test in `frontend/src/` | §3, `frontend/AGENTS.md` |
 | a bug that reached a user | a regression case named after the mistake | §2, §6 |
