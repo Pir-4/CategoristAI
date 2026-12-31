@@ -1017,7 +1017,7 @@
             "type": "string"
           },
           "figures": {
-            "description": "In the order of the columns; null in one without data.",
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
             "items": {
               "anyOf": [
                 {
@@ -1046,7 +1046,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of the whole period; null when no column has data.",
+            "description": "Of the whole period; null when every figure is.",
             "title": "Total"
           }
         },
@@ -1236,7 +1236,7 @@
             "type": "string"
           },
           "has_data": {
-            "description": "Whether there is anything to say about these days. False before the Filing Start and for days to come: empty, which is not zero.",
+            "description": "Whether there is anything to say about these days. False before the Filing Start, for days to come, and past \"data through\" unless there is money all the same: empty, which is not zero.",
             "title": "Has Data",
             "type": "boolean"
           },
@@ -1277,7 +1277,7 @@
           },
           "compared_to": {
             "$ref": "#/components/schemas/ComparedTo",
-            "description": "`typical_month`: the median of the full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month."
+            "description": "`typical_month`: the median of the other full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month."
           },
           "compared_with": {
             "description": "The months that say what is usual.",
@@ -1299,6 +1299,7 @@
             "description": "What every figure is in; null for a User with no Account."
           },
           "full_months": {
+            "description": "Those there are to compare it with: never this month.",
             "items": {
               "$ref": "#/components/schemas/SpanResponse"
             },
@@ -1778,7 +1779,7 @@
             "type": "array"
           },
           "figures": {
-            "description": "In the order of the columns; null in one without data.",
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
             "items": {
               "anyOf": [
                 {
@@ -1827,7 +1828,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of the whole period; null when no column has data.",
+            "description": "Of the whole period; null when every figure is.",
             "title": "Total"
           }
         },
@@ -1888,7 +1889,7 @@
         "description": "All the Categories of one Kind: their total and, in the owner's order,\ntheir groups.",
         "properties": {
           "figures": {
-            "description": "In the order of the columns; null in one without data.",
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
             "items": {
               "anyOf": [
                 {
@@ -1920,7 +1921,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of the whole period; null when no column has data.",
+            "description": "Of the whole period; null when every figure is.",
             "title": "Total"
           }
         },
@@ -2000,7 +2001,7 @@
         "description": "One row of figures, one per column.",
         "properties": {
           "figures": {
-            "description": "In the order of the columns; null in one without data.",
+            "description": "In the order of the columns; null in one without data, and where this row has no money past \"data through\".",
             "items": {
               "anyOf": [
                 {
@@ -2025,7 +2026,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of the whole period; null when no column has data.",
+            "description": "Of the whole period; null when every figure is.",
             "title": "Total"
           }
         },

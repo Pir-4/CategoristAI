@@ -326,6 +326,36 @@ COMPARISON_CASES: list[ComparisonCase] = [
         changes=[("Groceries", "0.00", "10.00", "-10.00")],
         spending=("0.00", "10.00", "-10.00"),
     ),
+    ComparisonCase(
+        # April is full, and the usual is of the three before it: with its own
+        # 90.00 among them it would be 25.00.
+        id="a_full_month_is_not_in_its_own_typical_month",
+        month=date(2026, 4, 1),
+        money=[
+            on("01-02", "-10.00"),
+            on("02-02", "-20.00"),
+            on("03-02", "-30.00"),
+            on("04-02", "-90.00"),
+        ],
+        compared_to=ComparedTo.TYPICAL_MONTH,
+        months=["2026-01", "2026-02", "2026-03"],
+        through=date(2026, 4, 30),
+        changes=[("Groceries", "90.00", "20.00", "70.00")],
+        spending=("90.00", "20.00", "70.00"),
+    ),
+    ComparisonCase(
+        # January to March are full, which leaves two beside March itself.
+        id="nor_does_it_count_towards_the_three",
+        month=_MARCH,
+        checked=_WHOLE_MARCH,
+        today=date(2026, 4, 2),
+        money=[on("02-02", "-20.00"), on("03-02", "-30.00")],
+        compared_to=ComparedTo.PREVIOUS_MONTH,
+        months=["2026-02"],
+        through=_WHOLE_MARCH,
+        changes=[("Groceries", "30.00", "20.00", "10.00")],
+        spending=("30.00", "20.00", "10.00"),
+    ),
     # Only as many days of the others as this one has.
     ComparisonCase(
         # The 14th is in and the 15th is not, in every month; a payment not

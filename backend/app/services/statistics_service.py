@@ -113,6 +113,7 @@ async def read_statistics(
     started = time.perf_counter()
     basis = await _read_basis(session, user, query, today)
     checked = await _read_checked(session, user, basis.accounts)
+    data_through = read_data_through(basis.shown.accounts, checked)
     period = basis.reach.period(query.scale, query.day)
     figures = read_period(
         basis.money,
@@ -120,6 +121,7 @@ async def read_statistics(
         period,
         today,
         filed_from=basis.reach.first,
+        data_through=data_through.day,
     )
     logger.info(
         "statistics.computed",
@@ -140,7 +142,7 @@ async def read_statistics(
         anything_filed=any(
             piece.category_id is not None for piece in basis.money
         ),
-        data_through=read_data_through(basis.shown.accounts, checked),
+        data_through=data_through,
     )
 
 

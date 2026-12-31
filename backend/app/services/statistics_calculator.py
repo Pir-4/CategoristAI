@@ -104,6 +104,12 @@ class Shown:
 class Column:
     span: Span
     has_data: bool
+    """Whether any row has a figure in it."""
+
+    is_reached: bool
+    """Whether all the statements go as far as its first day. Where they do
+    not, a row has a figure only if it has money: a zero would say that
+    nothing was spent, when it is not known."""
 
 
 class Way(Enum):
@@ -126,10 +132,10 @@ class Line:
     """One row of figures."""
 
     figures: tuple[Decimal | None, ...]
-    """One per column, None in a column without data."""
+    """One per column, None where there is nothing to say (`Column`)."""
 
     total: Decimal | None
-    """Of the whole period; None when no column has data."""
+    """Of the whole period; None when no column has a figure."""
 
     pieces: tuple[Money, ...]
     """What the total is the sum of, in no order, as it came in."""
@@ -221,6 +227,7 @@ def read_period(
     today: date,
     *,
     filed_from: date | None = None,
+    data_through: date | None = None,
 ) -> PeriodFigures:
     """The figures of one period.
 
@@ -228,9 +235,13 @@ def read_period(
     Start it is the first of an Account's money that opens its columns.
     `filed_from` is the day an Account with interest and nothing to file, such
     as a vault, counts from, as nothing about it says: the first day of the
-    `Reach`. Without it such an Account does not count at all.
+    `Reach`. Without it such an Account does not count at all. `data_through` is
+    the last day all the Accounts shown have data for; None when that is not
+    known, and then every day through today is taken to have it.
     """
-    figures = _read_figures(money, shown, period.columns, today, filed_from)
+    figures = _read_figures(
+        money, shown, period.columns, today, filed_from, data_through
+    )
     return PeriodFigures(
         columns=figures.columns,
         spending=figures.spending,
@@ -249,17 +260,25 @@ def _read_figures(
     spans: Sequence[Span],
     today: date,
     filed_from: date | None,
+    data_through: date | None = None,
 ) -> Figures:
     """Over spans of days that follow each other without a gap."""
     counted = what_counts(money, shown.accounts, today, filed_from)
-    columns = _columns(
-        spans, min(counted.beginnings.values(), default=None), today
-    )
+    # Without what is switched off, which must not open a column either.
+    listed = {category.id for category in shown.categories}
     inside = [
         piece
         for piece in counted.money
         if spans[0].first <= piece.day <= spans[-1].last
+        and (piece.category_id is None or piece.category_id in listed)
     ]
+    columns = _columns(
+        spans,
+        min(counted.beginnings.values(), default=None),
+        today,
+        data_through,
+        {piece.day for piece in inside},
+    )
     interest = [piece for piece in inside if piece.is_interest]
     return Figures(
         columns=columns,
@@ -313,7 +332,8 @@ def read_entries(
     Category, or one that is switched off.
 
     The figure is read again, as the only column, for the pieces its line was
-    added up from: there is no second rule of what is in a row.
+    added up from: there is no second rule of what is in a row. Where the data
+    ends is not asked: it decides which zeros are shown, not what is in them.
     """
     figures = _read_figures(money, shown, (cell.span,), today, filed_from)
     line = _line_of(figures, cell)
@@ -493,29 +513,44 @@ def beginnings_of(
 
 
 def _columns(
-    spans: Iterable[Span], beginning: date | None, today: date
+    spans: Iterable[Span],
+    beginning: date | None,
+    today: date,
+    data_through: date | None,
+    days_with_money: Collection[date],
 ) -> tuple[Column, ...]:
-    return tuple(
-        Column(
-            span=span,
-            has_data=beginning is not None
-            and span.last >= beginning
-            and span.first <= today,
+    columns = []
+    for span in spans:
+        is_reached = data_through is None or span.first <= data_through
+        columns.append(
+            Column(
+                span=span,
+                has_data=beginning is not None
+                and span.last >= beginning
+                and span.first <= today
+                and (
+                    is_reached
+                    or any(
+                        span.first <= day <= span.last
+                        for day in days_with_money
+                    )
+                ),
+                is_reached=is_reached,
+            )
         )
-        for span in spans
-    )
+    return tuple(columns)
 
 
 def _line(money: Sequence[Money], columns: Sequence[Column], way: Way) -> Line:
     """These pieces, added up by column. All of them fall in the period."""
-    sums = [ZERO] * len(columns)
+    sums = [ZERO if column.is_reached else None for column in columns]
     for piece in money:
         for index, column in enumerate(columns):
             if piece.day <= column.span.last:
-                sums[index] += piece.amount
+                sums[index] = (sums[index] or ZERO) + piece.amount
                 break
     figures = tuple(
-        way.shown(each) if column.has_data else None
+        way.shown(each) if column.has_data and each is not None else None
         for each, column in zip(sums, columns, strict=True)
     )
     known = [each for each in figures if each is not None]
@@ -602,7 +637,7 @@ def _what_is_left(figures: Figures, scale: Scale) -> WhatIsLeft:
     savings = figures.savings.line
     not_filed = figures.not_filed
     provisional = bool(not_filed.money_in.total or not_filed.money_out.total)
-    if income.total is None or spending.total is None or savings.total is None:
+    if income.total is None or spending.total is None:
         return WhatIsLeft(
             net_income=None,
             savings_rate=None,
@@ -612,7 +647,7 @@ def _what_is_left(figures: Figures, scale: Scale) -> WhatIsLeft:
     net_income = income.total - spending.total
     # Spending above income is no savings: it adds nothing to what was put
     # aside out of earlier money.
-    from_earlier = savings.total - max(net_income, ZERO)
+    from_earlier = (savings.total or ZERO) - max(net_income, ZERO)
     return WhatIsLeft(
         net_income=net_income,
         savings_rate=(

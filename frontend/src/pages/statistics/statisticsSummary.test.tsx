@@ -75,3 +75,18 @@ it("leaves out a rate, savings and marks there are none of", async () => {
   expect(screen.queryByText("Provisional")).toBeNull();
   expect(rowNames()).toEqual(["Groceries", "Total spent"]);
 });
+
+it("says what was spent while the income is not known yet", async () => {
+  // Given days past the statements, with money of spending alone.
+  const unknown = { figures: STATISTICS.columns.map(() => null), total: null };
+  await start({
+    ...STATISTICS,
+    income: { ...unknown, groups: [] },
+    savings: { ...unknown, groups: [] },
+    what_is_left: { ...STATISTICS.what_is_left, net_income: null },
+  });
+
+  expect((await screen.findByText("Spending")).nextSibling?.textContent).toBe("£12.00");
+  expect(screen.queryByText("Income")).toBeNull();
+  expect(screen.queryByText("Net income")).toBeNull();
+});

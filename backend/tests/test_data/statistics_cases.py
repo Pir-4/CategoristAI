@@ -49,7 +49,9 @@ CATEGORIES = [
     _category("Salary", HOME, CategoryKind.INCOME),
     _category("Broker", kind=CategoryKind.SAVINGS),
 ]
-_BY_NAME = {category.name: category for category in CATEGORIES}
+_HIDDEN = _category("Hidden")
+"""Switched off: money of it is there, and `shown` does not have it."""
+_BY_NAME = {category.name: category for category in (*CATEGORIES, _HIDDEN)}
 
 MAIN = Account(id=uuid4(), filing_start=date(2026, 3, 15))
 
@@ -209,5 +211,71 @@ EMPTY_CASES: list[EmptyCase] = [
             money("-1.00", day=date(2026, 1, 1), account_id=_NO_START.id),
         ],
         months=["1.00", "0.00", "0.00", "0.00", "0.00"],
+    ),
+]
+
+
+@dataclass(frozen=True)
+class DataEndCase:
+    id: str
+    money: list[Money]
+    spending: dict[str, list[str | None]]
+    """The week of TODAY, Monday 18 to Wednesday 20 May, by row; "" is all of
+    it. The days after TODAY have none."""
+    has_data: list[bool]
+    through: date | None = date(2026, 5, 18)
+    """The last day all the Accounts have data for."""
+
+
+_TUESDAY = date(2026, 5, 19)
+
+# Past the statements a zero would say that nothing was spent, when it is not
+# known. Money that is there all the same is shown: the total has it.
+DATA_END_CASES: list[DataEndCase] = [
+    DataEndCase(
+        id="the_days_after_the_last_statement_are_empty",
+        money=[money("-3.00", day=date(2026, 5, 18))],
+        spending={
+            "Groceries": ["3.00", None, None],
+            "Rent": ["0.00", None, None],
+            "": ["3.00", None, None],
+        },
+        has_data=[True, False, False],
+    ),
+    DataEndCase(
+        # Such as that of an Account whose statements go further, a pending
+        # payment, or a part of a rent paid before.
+        id="money_after_it_is_shown_and_what_has_none_stays_empty",
+        money=[money("-5.00", "Rent", day=_TUESDAY)],
+        spending={
+            "Groceries": ["0.00", None, None],
+            "Rent": ["0.00", "5.00", None],
+            "": ["0.00", "5.00", None],
+        },
+        has_data=[True, True, False],
+    ),
+    DataEndCase(
+        # Bought and given back: 0.00 is known here.
+        id="money_that_comes_to_nothing_is_a_zero",
+        money=[money("-5.00", day=_TUESDAY), money("5.00", day=_TUESDAY)],
+        spending={
+            "Groceries": ["0.00", "0.00", None],
+            "Rent": ["0.00", None, None],
+            "": ["0.00", "0.00", None],
+        },
+        has_data=[True, True, False],
+    ),
+    DataEndCase(
+        id="money_of_a_category_that_is_switched_off_opens_no_day",
+        money=[money("-5.00", "Hidden", day=_TUESDAY)],
+        spending={"": ["0.00", None, None]},
+        has_data=[True, False, False],
+    ),
+    DataEndCase(
+        id="while_it_is_not_known_where_the_data_ends_no_day_is_emptied",
+        money=[],
+        spending={"": ["0.00", "0.00", "0.00"]},
+        has_data=[True, True, True],
+        through=None,
     ),
 ]

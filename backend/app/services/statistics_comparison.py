@@ -107,6 +107,8 @@ class Comparison:
     nothing to compare it to."""
 
     full_months: tuple[Span, ...]
+    """Those there are to compare it to, so without the month itself."""
+
     left_out: tuple[LeftOutMonth, ...]
     spending: Difference | None
     """All of it. What is usual is the median of the totals, which is not the
@@ -147,7 +149,9 @@ def compare_month(
     checked: CheckedThrough,
 ) -> Comparison:
     """The month this day is in, against the median of the full months, or,
-    before there are three, against the previous month.
+    before there are three, against the previous month. The month is not one
+    of the full ones, even when it is over and full: it would be compared to
+    itself in part, and look more usual than it is.
 
     `money` is all there is, not only the month's. The month itself must be
     counted from its first day, as the previous one must: part of a month
@@ -156,9 +160,10 @@ def compare_month(
     come = what_counts(money, shown.accounts, today).money
     filed = [account for account in shown.accounts if account.id in checked]
     beginnings = _whole_from(money, filed, today)
-    full, left_out = _full_months(come, filed, beginnings, today, checked)
-
     month = month_span(day)
+    every_full, left_out = _full_months(come, filed, beginnings, today, checked)
+    full = tuple(each for each in every_full if each != month)
+
     previous = month_span(month.first - DAY)
     data_through = read_data_through(filed, checked).day
     through = min(data_through or date.min, month.last, today)

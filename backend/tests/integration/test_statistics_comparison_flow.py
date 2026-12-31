@@ -158,6 +158,14 @@ async def test_a_month_is_compared_with_the_switches_of_the_page(
     hidden = {"hidden_account_id": str(joint)}
     page = await _read(client, user, "/statistics", **hidden)
     assert page["data_through"] == {"day": "2026-05-14", "behind": []}
+    # And the days no statement reaches are empty, from Friday the 15th on.
+    week = await _read(
+        client, user, "/statistics", scale="week", day="2026-05-14", **hidden
+    )
+    assert [each["has_data"] for each in week["columns"]] == [
+        *[True] * 4,
+        *[False] * 3,
+    ]
     typical = await _read(client, user, "/statistics/comparison", **hidden)
     assert typical["compared_to"] == "typical_month"
     assert typical["through"] == "2026-05-14"

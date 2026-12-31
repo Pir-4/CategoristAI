@@ -199,7 +199,8 @@ class ColumnResponse(SpanResponse):
     has_data: bool = Field(
         description=(
             "Whether there is anything to say about these days. False before "
-            "the Filing Start and for days to come: empty, which is not zero."
+            'the Filing Start, for days to come, and past "data through" '
+            "unless there is money all the same: empty, which is not zero."
         ),
     )
 
@@ -208,10 +209,13 @@ class LineResponse(BaseModel):
     """One row of figures, one per column."""
 
     figures: list[Decimal | None] = Field(
-        description="In the order of the columns; null in one without data."
+        description=(
+            "In the order of the columns; null in one without data, and where "
+            'this row has no money past "data through".'
+        )
     )
     total: Decimal | None = Field(
-        description="Of the whole period; null when no column has data."
+        description="Of the whole period; null when every figure is."
     )
 
     @staticmethod
@@ -443,9 +447,9 @@ class ComparisonResponse(BaseModel):
     )
     compared_to: ComparedTo = Field(
         description=(
-            "`typical_month`: the median of the full months, once there are "
-            "three; until then `previous_month`. `nothing` when there is none "
-            "either, or the data does not reach this month."
+            "`typical_month`: the median of the other full months, once there "
+            "are three; until then `previous_month`. `nothing` when there is "
+            "none either, or the data does not reach this month."
         )
     )
     compared_with: list[SpanResponse] = Field(
@@ -464,7 +468,9 @@ class ComparisonResponse(BaseModel):
             "compared to nothing."
         )
     )
-    full_months: list[SpanResponse]
+    full_months: list[SpanResponse] = Field(
+        description="Those there are to compare it with: never this month."
+    )
     left_out: list[LeftOutMonthResponse] = Field(
         description=(
             "The months that are over and not full, with the reason. The "

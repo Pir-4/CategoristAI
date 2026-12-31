@@ -646,9 +646,9 @@ export const en = {
     title: "What differs from usual",
     loadFailed: "Could not compare this month with the others",
     typical: (month: string, count: string) =>
-      `${month} is compared with a typical month: the middle value of the full months, ${count} so far. The total has a middle value of its own, so the categories do not add up to it.`,
+      `${month} is compared with a typical month: the middle value of the other full months, ${count} so far. The total has a middle value of its own, so the categories do not add up to it.`,
     previous: (month: string, other: string, count: string) =>
-      `${month} is compared with ${other}. There is no typical month until three months are full; full so far: ${count}.`,
+      `${month} is compared with ${other}. There is no typical month until three other months are full; full so far: ${count}.`,
     nothing: (month: string) =>
       `There is nothing to compare ${month} with yet. It takes a whole month before it, and statements that reach it.`,
     /** When there are months to compare it with, but not all accounts have statements for it. */

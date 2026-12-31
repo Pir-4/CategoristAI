@@ -1355,14 +1355,14 @@ export interface components {
             category_id: string;
             /**
              * Figures
-             * @description In the order of the columns; null in one without data.
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
              */
             figures: (string | null)[];
             /** Name */
             name: string;
             /**
              * Total
-             * @description Of the whole period; null when no column has data.
+             * @description Of the whole period; null when every figure is.
              */
             total: string | null;
         };
@@ -1442,7 +1442,7 @@ export interface components {
             first: string;
             /**
              * Has Data
-             * @description Whether there is anything to say about these days. False before the Filing Start and for days to come: empty, which is not zero.
+             * @description Whether there is anything to say about these days. False before the Filing Start, for days to come, and past "data through" unless there is money all the same: empty, which is not zero.
              */
             has_data: boolean;
             /**
@@ -1467,7 +1467,7 @@ export interface components {
              * @description The Categories, of every Kind, that differ from usual: the largest difference first.
              */
             changes: components["schemas"]["CategoryChangeResponse"][];
-            /** @description `typical_month`: the median of the full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month. */
+            /** @description `typical_month`: the median of the other full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month. */
             compared_to: components["schemas"]["ComparedTo"];
             /**
              * Compared With
@@ -1476,7 +1476,10 @@ export interface components {
             compared_with: components["schemas"]["SpanResponse"][];
             /** @description What every figure is in; null for a User with no Account. */
             currency: components["schemas"]["Currency"] | null;
-            /** Full Months */
+            /**
+             * Full Months
+             * @description Those there are to compare it with: never this month.
+             */
             full_months: components["schemas"]["SpanResponse"][];
             /**
              * Left Out
@@ -1680,7 +1683,7 @@ export interface components {
             categories: components["schemas"]["CategoryLineResponse"][];
             /**
              * Figures
-             * @description In the order of the columns; null in one without data.
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
              */
             figures: (string | null)[];
             /**
@@ -1692,7 +1695,7 @@ export interface components {
             name: string | null;
             /**
              * Total
-             * @description Of the whole period; null when no column has data.
+             * @description Of the whole period; null when every figure is.
              */
             total: string | null;
         };
@@ -1726,14 +1729,14 @@ export interface components {
         KindLinesResponse: {
             /**
              * Figures
-             * @description In the order of the columns; null in one without data.
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
              */
             figures: (string | null)[];
             /** Groups */
             groups: components["schemas"]["GroupLineResponse"][];
             /**
              * Total
-             * @description Of the whole period; null when no column has data.
+             * @description Of the whole period; null when every figure is.
              */
             total: string | null;
         };
@@ -1786,12 +1789,12 @@ export interface components {
         LineResponse: {
             /**
              * Figures
-             * @description In the order of the columns; null in one without data.
+             * @description In the order of the columns; null in one without data, and where this row has no money past "data through".
              */
             figures: (string | null)[];
             /**
              * Total
-             * @description Of the whole period; null when no column has data.
+             * @description Of the whole period; null when every figure is.
              */
             total: string | null;
         };

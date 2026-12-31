@@ -16,38 +16,47 @@ export function StatisticsSummary({
   const { statistics: text } = useMessages();
   const format = useFormat();
   const { currency, income, spending, savings, what_is_left: left } = statistics;
-  if (
-    currency === null ||
-    income.total === null ||
-    spending.total === null ||
-    savings.total === null ||
-    left.net_income === null
-  ) {
+  const totals = [income.total, spending.total, savings.total];
+  if (currency === null || totals.every((each) => each === null)) {
     return null;
   }
-  /** The total of a Kind, which stands for a list, as what is left does not. */
-  const total = (kind: Kind, name: string, amount: string) => {
+  /**
+   * The total of a Kind, which stands for a list, as what is left does not.
+   * Nothing for one that is not known yet: past the statements another can be.
+   */
+  const total = (kind: Kind, name: string) => {
+    const amount = statistics[kind].total;
+    if (amount === null) {
+      return null;
+    }
     const value = format.money(amount, currency);
-    return isNothing(amount) ? (
-      value
-    ) : (
-      <FigureButton onOpen={(button) => onOpen({ row: "kind", kind }, name, null, button)}>
-        {value}
-      </FigureButton>
+    return (
+      <Figure
+        label={name}
+        value={
+          isNothing(amount) ? (
+            value
+          ) : (
+            <FigureButton onOpen={(button) => onOpen({ row: "kind", kind }, name, null, button)}>
+              {value}
+            </FigureButton>
+          )
+        }
+      />
     );
   };
   return (
     <Stack gap="xs">
       <Group gap="xl" align="flex-start" style={{ rowGap: "var(--mantine-spacing-xs)" }}>
-        <Figure label={text.income} value={total("income", text.income, income.total)} />
-        <Figure label={text.spending} value={total("spending", text.spending, spending.total)} />
-        <Figure label={text.netIncome} value={format.money(left.net_income, currency)} />
+        {total("income", text.income)}
+        {total("spending", text.spending)}
+        {left.net_income !== null && (
+          <Figure label={text.netIncome} value={format.money(left.net_income, currency)} />
+        )}
         {left.savings_rate !== null && (
           <Figure label={text.savingsRate} value={format.share(left.savings_rate)} />
         )}
-        {savings.groups.length > 0 && (
-          <Figure label={text.putAside} value={total("savings", text.putAside, savings.total)} />
-        )}
+        {savings.groups.length > 0 && total("savings", text.putAside)}
       </Group>
       {left.from_earlier_money !== null && (
         <Text size="sm">{text.fromEarlier(format.money(left.from_earlier_money, currency))}</Text>

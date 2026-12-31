@@ -168,8 +168,9 @@ Net Income as a share of the income of the same period.
 
 **Typical Month**:
 The median of the full months since the Filing Start, for one Category or for all of them.
-A month in which nothing was spent counts as zero, and the current month never counts.
-There is none until three months are full: covered to their last day by the statements of
+A month in which nothing was spent counts as zero. The current month never counts, nor
+does the month that is compared: it would be compared with itself in part.
+There is none until three other months are full: covered to their last day by the statements of
 every Account that is counted, with nothing left to file.
 _Avoid_: average month, plan
 
