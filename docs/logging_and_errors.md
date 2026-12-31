@@ -48,6 +48,7 @@ batch.confirm.started  batch.confirmed        balance.total.computed
 batch.discard.started  batch.discarded        reconciliations.listed
 balances.listed        aliases.previewed      aliases.applied
 aliases.names.listed   filing.left.counted    statistics.computed
+statistics.compared
 ```
 
 Group by prefix so `grep "csv.row."` gives you the per-row story and

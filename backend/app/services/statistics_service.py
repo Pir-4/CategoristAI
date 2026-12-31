@@ -17,18 +17,30 @@ from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.core import Currency, EntryKind, TransactionType, elapsed_ms
+from app.core import (
+    Currency,
+    EntryKind,
+    Scale,
+    TransactionType,
+    elapsed_ms,
+)
 from app.models import Account, ReimbursedPurchase, Transaction, User
 from app.schemas import (
+    ComparisonQuery,
     StatisticsEntriesQuery,
     StatisticsQuery,
     StatisticsSwitches,
 )
 from app.services import statistics_calculator
 from app.services.balance_calculator import newest_purchase_first
+from app.services.balance_service import reconciled_days
 from app.services.category_group_service import list_groups
 from app.services.category_service import list_categories
-from app.services.filing_service import money_that_counts, without_category
+from app.services.filing_service import (
+    fileable_accounts,
+    money_that_counts,
+    without_category,
+)
 from app.services.ownership import (
     owned_accounts,
     owned_purchases,
@@ -42,6 +54,13 @@ from app.services.statistics_calculator import (
     Shown,
     read_period,
     read_reach,
+)
+from app.services.statistics_comparison import (
+    CheckedThrough,
+    Comparison,
+    DataThrough,
+    compare_month,
+    read_data_through,
 )
 from app.services.statistics_periods import Span
 
@@ -69,6 +88,15 @@ class Statistics:
     """Whether any money that counts has a Category, in any period and
     currency. Until then the page has nothing to show."""
 
+    data_through: DataThrough
+
+
+@dataclass(frozen=True, slots=True)
+class MonthComparison:
+    comparison: Comparison
+    currency: Currency | None
+    """As in `Statistics`."""
+
 
 async def read_statistics(
     session: AsyncSession, user: User, query: StatisticsQuery, today: date
@@ -80,11 +108,13 @@ async def read_statistics(
     currencies = list(dict.fromkeys(each.currency for each in accounts))
     currency = _currency_shown(query, currencies)
     money = await _read_money(session, user, accounts)
+    shown = await _read_shown(session, user, accounts, currency, query)
+    checked = await _read_checked(session, user, accounts)
     reach = read_reach(accounts, money, today)
     period = reach.period(query.scale, query.day)
     figures = read_period(
         money,
-        await _read_shown(session, user, accounts, currency, query),
+        shown,
         period,
         today,
         filed_from=reach.first,
@@ -107,6 +137,7 @@ async def read_statistics(
         currency=currency,
         currencies=currencies,
         anything_filed=any(piece.category_id is not None for piece in money),
+        data_through=read_data_through(shown.accounts, checked),
     )
 
 
@@ -213,6 +244,41 @@ async def _purchases(
     return {each.id: each for each in rows.scalars()}
 
 
+async def read_comparison(
+    session: AsyncSession, user: User, query: ComparisonQuery, today: date
+) -> MonthComparison:
+    """One month against a Typical Month, made of the same money and with the
+    same switches as its figures. A fixed number of queries."""
+    started = time.perf_counter()
+    accounts = await owned_accounts(session, user)
+    currency = _currency_shown(
+        query, list(dict.fromkeys(each.currency for each in accounts))
+    )
+    money = await _read_money(session, user, accounts)
+    comparison = compare_month(
+        money,
+        await _read_shown(session, user, accounts, currency, query),
+        # The month `read_statistics` shows for the same day.
+        read_reach(accounts, money, today).period(Scale.MONTH, query.day).first,
+        today,
+        await _read_checked(session, user, accounts),
+    )
+    logger.info(
+        "statistics.compared",
+        first=str(comparison.month.first),
+        last=str(comparison.month.last),
+        compared_to=str(comparison.compared_to),
+        full_months=len(comparison.full_months),
+        left_out_months=len(comparison.left_out),
+        accounts=len(accounts),
+        hidden_accounts=len(query.hidden_account_id),
+        hidden_categories=len(query.hidden_category_id),
+        count=len(money),
+        duration_ms=elapsed_ms(started),
+    )
+    return MonthComparison(comparison=comparison, currency=currency)
+
+
 def _currency_shown(
     query: StatisticsSwitches, currencies: Sequence[Currency]
 ) -> Currency | None:
@@ -248,6 +314,15 @@ async def _read_shown(
         ],
         groups=await list_groups(session, user),
     )
+
+
+async def _read_checked(
+    session: AsyncSession, user: User, accounts: Sequence[Account]
+) -> CheckedThrough:
+    """The Accounts with something to file, and how far each was checked."""
+    fileable = await fileable_accounts(session, user)
+    days = await reconciled_days(session, accounts)
+    return {account_id: days.get(account_id) for account_id in fileable}
 
 
 async def _read_money(

@@ -14,11 +14,14 @@ import { useFormat, useMessages } from "../../i18n";
 import { LoadFailed } from "../LoadFailed";
 import { usePanel } from "../usePanel";
 import type { Cell, OpenFigure } from "./cells";
+import { DataThrough } from "./DataThrough";
 import { Entries } from "./Entries";
 import { LeftToFile } from "./LeftToFile";
+import { MonthComparison } from "./MonthComparison";
 import { PeriodBar } from "./PeriodBar";
 import { columnFullName, periodName } from "./periodNames";
 import { useStatistics } from "./queries";
+import { SpendingCharts } from "./SpendingCharts";
 import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTable } from "./StatisticsTable";
 import { Switches } from "./Switches";
@@ -108,7 +111,9 @@ export function StatisticsPage() {
       {data?.anything_filed && (
         <Stack aria-busy={statistics.isPlaceholderData}>
           <PeriodBar period={data.period} />
+          <DataThrough through={data.data_through} />
           <StatisticsSummary statistics={data} onOpen={openFigure} />
+          <SpendingCharts statistics={data} />
           <Text size="xs" c="dimmed">
             {text.openHint}
           </Text>
@@ -116,6 +121,7 @@ export function StatisticsPage() {
           <Entries panel={opened} statistics={data} />
         </Stack>
       )}
+      {data?.anything_filed && view.scale === "month" && <MonthComparison view={view} />}
       {data?.currency && (
         <LeftToFile
           currency={data.currency}

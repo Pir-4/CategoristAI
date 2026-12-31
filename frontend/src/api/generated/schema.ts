@@ -609,6 +609,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Comparison
+         * @description What differs in a month from a Typical Month, by Category, and which
+         *     months the Typical Month is made of.
+         */
+        get: operations["get_comparison_api_v1_statistics_comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statistics/entries": {
         parameters: {
             query?: never;
@@ -1258,6 +1279,26 @@ export interface components {
             /** Upload File */
             upload_file: string;
         };
+        /** CategoryChangeResponse */
+        CategoryChangeResponse: {
+            /** Amount */
+            amount: string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Difference
+             * @description `amount` less `usual`.
+             */
+            difference: string;
+            kind: components["schemas"]["CategoryKind"];
+            /** Name */
+            name: string;
+            /** Usual */
+            usual: string;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Description */
@@ -1411,6 +1452,47 @@ export interface components {
             last: string;
         };
         /**
+         * ComparedTo
+         * @description What a month is compared to on the Statistics page.
+         * @enum {string}
+         */
+        ComparedTo: "typical_month" | "previous_month" | "nothing";
+        /**
+         * ComparisonResponse
+         * @description One month against what is usual.
+         */
+        ComparisonResponse: {
+            /**
+             * Changes
+             * @description The Categories, of every Kind, that differ from usual: the largest difference first.
+             */
+            changes: components["schemas"]["CategoryChangeResponse"][];
+            /** @description `typical_month`: the median of the full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month. */
+            compared_to: components["schemas"]["ComparedTo"];
+            /**
+             * Compared With
+             * @description The months that say what is usual.
+             */
+            compared_with: components["schemas"]["SpanResponse"][];
+            /** @description What every figure is in; null for a User with no Account. */
+            currency: components["schemas"]["Currency"] | null;
+            /** Full Months */
+            full_months: components["schemas"]["SpanResponse"][];
+            /**
+             * Left Out
+             * @description The months that are over and not full, with the reason. The current month is in neither list.
+             */
+            left_out: components["schemas"]["LeftOutMonthResponse"][];
+            month: components["schemas"]["SpanResponse"];
+            /** @description All of the spending. Its usual is the median of the totals, not the sum of the Categories'. Null when compared to nothing. */
+            spending: components["schemas"]["DifferenceResponse"] | null;
+            /**
+             * Through
+             * @description The last day compared, here and as many days into the other months. The month's own last day when it is over; null when compared to nothing.
+             */
+            through: string | null;
+        };
+        /**
          * ConfirmBatchRequest
          * @description Confirming is reconciling: the figure the owner read in their app.
          */
@@ -1431,6 +1513,38 @@ export interface components {
          * @enum {string}
          */
         Currency: "GBP" | "EUR" | "USD";
+        /**
+         * DataThroughResponse
+         * @description How far the data goes, of the Accounts shown that have something to
+         *     file. A closed one is waited for by nobody.
+         */
+        DataThroughResponse: {
+            /**
+             * Behind
+             * @description Those whose statements end there while another's go further; with a null day, those with nothing booked.
+             */
+            behind: components["schemas"]["NamedAccountResponse"][];
+            /**
+             * Day
+             * @description The last day every one of them is reconciled through. Null when one has nothing booked, or none has anything to file.
+             */
+            day: string | null;
+        };
+        /**
+         * DifferenceResponse
+         * @description A figure of the month against what is usual, signed as in the table.
+         */
+        DifferenceResponse: {
+            /** Amount */
+            amount: string;
+            /**
+             * Difference
+             * @description `amount` less `usual`.
+             */
+            difference: string;
+            /** Usual */
+            usual: string;
+        };
         /** DiscardBatchResponse */
         DiscardBatchResponse: {
             /**
@@ -1614,6 +1728,34 @@ export interface components {
             total: string | null;
         };
         /**
+         * LeftOutMonthResponse
+         * @description A month that is over and not full.
+         */
+        LeftOutMonthResponse: {
+            /**
+             * Accounts
+             * @description Those it is because of.
+             */
+            accounts: components["schemas"]["NamedAccountResponse"][];
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            reason: components["schemas"]["LeftOutReason"];
+        };
+        /**
+         * LeftOutReason
+         * @description Why a month that is over is not full, so not in the Typical Month.
+         * @enum {string}
+         */
+        LeftOutReason: "filed_from_later" | "data_ends_earlier" | "not_filed";
+        /**
          * LeftToFileResponse
          * @description How many of an account's transactions still need a category. Not a
          *     field of the account, so that filing one reads only the numbers again.
@@ -1672,6 +1814,16 @@ export interface components {
             /** Same As Id */
             same_as_id: string | null;
             transaction: components["schemas"]["TransactionResponse"];
+        };
+        /** NamedAccountResponse */
+        NamedAccountResponse: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Name */
+            name: string;
         };
         /**
          * NotFiledResponse
@@ -1936,6 +2088,22 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "pending_refund" | "foreign_product";
+        /**
+         * SpanResponse
+         * @description Whole days, both ends included.
+         */
+        SpanResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+        };
         /** SpreadResponse */
         SpreadResponse: {
             /**
@@ -2000,6 +2168,7 @@ export interface components {
             currencies: components["schemas"]["Currency"][];
             /** @description What every figure is in; null for a User with no Account. */
             currency: components["schemas"]["Currency"] | null;
+            data_through: components["schemas"]["DataThroughResponse"];
             /** @description Money in is positive. The total has the interest too, which is in none of the groups. */
             income: components["schemas"]["KindLinesResponse"];
             /** @description Income without a Category: it is never filed. */
@@ -3635,6 +3804,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatisticsResponse"];
+                };
+            };
+            /** @description Any error: the envelope with a stable `code`. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_comparison_api_v1_statistics_comparison_get: {
+        parameters: {
+            query?: {
+                /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
+                currency?: components["schemas"]["Currency"] | null;
+                /** @description Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names. */
+                hidden_category_id?: string[];
+                /** @description Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored. */
+                hidden_account_id?: string[];
+                /** @description Any day of the month. Without one, or with one still to come, the current month. */
+                day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonResponse"];
                 };
             };
             /** @description Any error: the envelope with a stable `code`. */

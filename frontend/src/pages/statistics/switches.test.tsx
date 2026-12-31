@@ -4,7 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { startApp } from "../../testing/app";
 import type { Routes } from "../../testing/backend";
-import { ACCOUNT, GROCERIES, STATISTICS } from "../../testing/fixtures";
+import { ACCOUNT, COMPARISON, GROCERIES, STATISTICS } from "../../testing/fixtures";
 
 // Ids as the backend makes them: the address is read for nothing else.
 const id = (last: number) => `0197a5b0-0000-7000-8000-00000000000${last}`;
@@ -26,6 +26,7 @@ function start(address: string, routes: Routes = {}) {
     ],
     "GET /categories": () => [FOOD, RENT, SALARY],
     "GET /category-groups": () => [HOME],
+    "GET /statistics/comparison": () => COMPARISON,
     "GET /statistics": () => STATISTICS,
     ...routes,
   });

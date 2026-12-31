@@ -858,6 +858,48 @@
         "title": "Body_upload_batch_api_v1_uploads_post",
         "type": "object"
       },
+      "CategoryChangeResponse": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "difference": {
+            "description": "`amount` less `usual`.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Difference",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CategoryKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "usual": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Usual",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "usual",
+          "difference",
+          "category_id",
+          "name",
+          "kind"
+        ],
+        "title": "CategoryChangeResponse",
+        "type": "object"
+      },
       "CategoryCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1212,6 +1254,107 @@
         "title": "ColumnResponse",
         "type": "object"
       },
+      "ComparedTo": {
+        "description": "What a month is compared to on the Statistics page.",
+        "enum": [
+          "typical_month",
+          "previous_month",
+          "nothing"
+        ],
+        "title": "ComparedTo",
+        "type": "string"
+      },
+      "ComparisonResponse": {
+        "description": "One month against what is usual.",
+        "properties": {
+          "changes": {
+            "description": "The Categories, of every Kind, that differ from usual: the largest difference first.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryChangeResponse"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "compared_to": {
+            "$ref": "#/components/schemas/ComparedTo",
+            "description": "`typical_month`: the median of the full months, once there are three; until then `previous_month`. `nothing` when there is none either, or the data does not reach this month."
+          },
+          "compared_with": {
+            "description": "The months that say what is usual.",
+            "items": {
+              "$ref": "#/components/schemas/SpanResponse"
+            },
+            "title": "Compared With",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What every figure is in; null for a User with no Account."
+          },
+          "full_months": {
+            "items": {
+              "$ref": "#/components/schemas/SpanResponse"
+            },
+            "title": "Full Months",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "The months that are over and not full, with the reason. The current month is in neither list.",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutMonthResponse"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "month": {
+            "$ref": "#/components/schemas/SpanResponse"
+          },
+          "spending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifferenceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All of the spending. Its usual is the median of the totals, not the sum of the Categories'. Null when compared to nothing."
+          },
+          "through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day compared, here and as many days into the other months. The month's own last day when it is over; null when compared to nothing.",
+            "title": "Through"
+          }
+        },
+        "required": [
+          "month",
+          "currency",
+          "compared_to",
+          "compared_with",
+          "through",
+          "full_months",
+          "left_out",
+          "spending",
+          "changes"
+        ],
+        "title": "ComparisonResponse",
+        "type": "object"
+      },
       "ConfirmBatchRequest": {
         "additionalProperties": false,
         "description": "Confirming is reconciling: the figure the owner read in their app.",
@@ -1245,6 +1388,66 @@
         ],
         "title": "Currency",
         "type": "string"
+      },
+      "DataThroughResponse": {
+        "description": "How far the data goes, of the Accounts shown that have something to\nfile. A closed one is waited for by nobody.",
+        "properties": {
+          "behind": {
+            "description": "Those whose statements end there while another's go further; with a null day, those with nothing booked.",
+            "items": {
+              "$ref": "#/components/schemas/NamedAccountResponse"
+            },
+            "title": "Behind",
+            "type": "array"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day every one of them is reconciled through. Null when one has nothing booked, or none has anything to file.",
+            "title": "Day"
+          }
+        },
+        "required": [
+          "day",
+          "behind"
+        ],
+        "title": "DataThroughResponse",
+        "type": "object"
+      },
+      "DifferenceResponse": {
+        "description": "A figure of the month against what is usual, signed as in the table.",
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "difference": {
+            "description": "`amount` less `usual`.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Difference",
+            "type": "string"
+          },
+          "usual": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Usual",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "usual",
+          "difference"
+        ],
+        "title": "DifferenceResponse",
+        "type": "object"
       },
       "DiscardBatchResponse": {
         "properties": {
@@ -1713,6 +1916,50 @@
         "title": "KindLinesResponse",
         "type": "object"
       },
+      "LeftOutMonthResponse": {
+        "description": "A month that is over and not full.",
+        "properties": {
+          "accounts": {
+            "description": "Those it is because of.",
+            "items": {
+              "$ref": "#/components/schemas/NamedAccountResponse"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "reason",
+          "accounts"
+        ],
+        "title": "LeftOutMonthResponse",
+        "type": "object"
+      },
+      "LeftOutReason": {
+        "description": "Why a month that is over is not full, so not in the Typical Month.",
+        "enum": [
+          "filed_from_later",
+          "data_ends_earlier",
+          "not_filed"
+        ],
+        "title": "LeftOutReason",
+        "type": "string"
+      },
       "LeftToFileResponse": {
         "description": "How many of an account's transactions still need a category. Not a\nfield of the account, so that filing one reads only the numbers again.",
         "properties": {
@@ -1841,6 +2088,25 @@
           "candidates"
         ],
         "title": "MissingPaymentResponse",
+        "type": "object"
+      },
+      "NamedAccountResponse": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "name"
+        ],
+        "title": "NamedAccountResponse",
         "type": "object"
       },
       "NotFiledResponse": {
@@ -2443,6 +2709,27 @@
         "title": "SkipReason",
         "type": "string"
       },
+      "SpanResponse": {
+        "description": "Whole days, both ends included.",
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "title": "SpanResponse",
+        "type": "object"
+      },
       "SpreadResponse": {
         "properties": {
           "first_month": {
@@ -2571,6 +2858,9 @@
             ],
             "description": "What every figure is in; null for a User with no Account."
           },
+          "data_through": {
+            "$ref": "#/components/schemas/DataThroughResponse"
+          },
           "income": {
             "$ref": "#/components/schemas/KindLinesResponse",
             "description": "Money in is positive. The total has the interest too, which is in none of the groups."
@@ -2608,7 +2898,8 @@
           "interest",
           "savings",
           "not_filed",
-          "what_is_left"
+          "what_is_left",
+          "data_through"
         ],
         "title": "StatisticsResponse",
         "type": "object"
@@ -5416,6 +5707,114 @@
           }
         ],
         "summary": "Get Statistics",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/statistics/comparison": {
+      "get": {
+        "description": "What differs in a month from a Typical Month, by Category, and which\nmonths the Typical Month is made of.",
+        "operationId": "get_comparison_api_v1_statistics_comparison_get",
+        "parameters": [
+          {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          },
+          {
+            "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+            "in": "query",
+            "name": "hidden_category_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Category Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+            "in": "query",
+            "name": "hidden_account_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Account Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Any day of the month. Without one, or with one still to come, the current month.",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any day of the month. Without one, or with one still to come, the current month.",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Comparison",
         "tags": [
           "statistics"
         ]

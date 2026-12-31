@@ -159,6 +159,21 @@ async def _latest_reconciliations(
     return {record.account_id: record for record in result.scalars()}
 
 
+async def reconciled_days(
+    session: AsyncSession, accounts: Sequence[Account]
+) -> dict[UUID, date]:
+    """The day each of these Accounts is reconciled through. One with nothing
+    confirmed yet, or nothing the bank has booked, is left out."""
+    records = await _latest_reconciliations(
+        session, [account.id for account in accounts]
+    )
+    return {
+        account_id: record.reconciled_through.date()
+        for account_id, record in records.items()
+        if record.reconciled_through is not None
+    }
+
+
 async def reconciliation_history(
     session: AsyncSession, user: User, account_id: UUID
 ) -> list[Reconciliation]:

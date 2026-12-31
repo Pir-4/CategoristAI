@@ -96,5 +96,31 @@ export const STATISTICS: Schemas["StatisticsResponse"] = (() => {
       from_earlier_money: null,
       provisional: false,
     },
+    data_through: { day: "2026-05-14", behind: [] },
   };
 })();
+
+/** May 2026 through the 14th beside April, of the same User: Groceries for 5.00 where it was 12.00. */
+export const COMPARISON: Schemas["ComparisonResponse"] = {
+  month: { first: "2026-05-01", last: "2026-05-31" },
+  currency: "GBP",
+  compared_to: "previous_month",
+  compared_with: [{ first: "2026-04-01", last: "2026-04-30" }],
+  through: "2026-05-14",
+  full_months: [
+    { first: "2026-03-01", last: "2026-03-31" },
+    { first: "2026-04-01", last: "2026-04-30" },
+  ],
+  left_out: [],
+  spending: { amount: "5.00", usual: "12.00", difference: "-7.00" },
+  changes: [
+    {
+      category_id: "c1",
+      name: "Groceries",
+      kind: "spending",
+      amount: "5.00",
+      usual: "12.00",
+      difference: "-7.00",
+    },
+  ],
+};

@@ -15,6 +15,7 @@ Everything that decides something. Imports `app.schemas`, `app.models` and
 | what is left to file | `filing_service.left_to_file / count_left_to_file` | the one rule, behind the list (`transaction_service.get_transactions(uncategorised=True)`) and the number beside each Account |
 | the figures of the Statistics page | `statistics_service.read_statistics(session, user, query, today)`; the arithmetic in `statistics_calculator.read_period`; the columns of a year, a month and a week in `statistics_periods` (`period_of`), and how far the page goes back and on in its `Reach`, built by `read_reach` | the last two modules are pure. Each source of money is a reader in `_read_money`; what is left out of `Shown` is in no figure, which is how `_read_shown` switches off what the query's `StatisticsSwitches` name; a new endpoint's query extends that schema |
 | what one figure of that page is made of | `statistics_service.read_entries`; the choice in `statistics_calculator.read_entries` | the pieces the figure's own `Line` was added up from, so there is no second rule. A piece of `Money` names its source: a Transaction, a Reimbursed Purchase, the remainder of a Reimbursement (`EntryKind`) |
+| what a month is compared to, and what differs | `statistics_service.read_comparison`; the arithmetic in `statistics_comparison.compare_month`, and how far the data goes in its `read_data_through`, which the figures of a period carry too | pure. Told which Accounts have something to file (`filing_service.fileable_accounts`, by the rows) and the day each is reconciled through (`balance_service.reconciled_days`): the rest hold nobody back |
 | one Account's confirmed Transactions, the newest first | `balance_service.account_history` | the rows its Balance counts, and the reverted ones; no Draft's |
 | a statement file read into Transactions | `statement_reader.read_statement(content, account, accounts)` | pure; decides Internal Transfers by the rule below |
 | whether a transfer is internal | `internal_transfers.other_end_names / transfer_type` | pure; the one rule (ADR-0004), for a file being read and for saved transfers alike |
@@ -63,7 +64,8 @@ exists to prevent.
   everywhere, or two writes deadlock: the User, the Accounts by id, the
   Reimbursement.
 - **Pure modules stay pure.** `balance_calculator`, `settlement`,
-  `statistics_calculator`, `statistics_periods`, `internal_transfers`,
+  `statistics_calculator`, `statistics_periods`, `statistics_comparison`,
+  `internal_transfers`,
   `statement_reader` and `institution_parser` take no session and import no
   web framework (`make architecture`), so their rules are tested without a
   database — keep new arithmetic and statement rules on that side.

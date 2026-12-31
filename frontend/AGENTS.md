@@ -127,11 +127,22 @@ panel `Switches`) too, which a list the page reads elsewhere has to be narrowed 
 `LeftToFile` is. Another period is a link made by `periodPath`, from a day the backend named
 and with the other choices kept, so Back returns from it; a choice about the same period
 replaces the address instead, through `choose`, once per click. A period and its columns are
-named by `periodNames.ts`. All its queries are under
+named by `periodNames.ts`. What a month is compared to (`MonthComparison`) is a query of its own, so
+that its failure leaves the rest of the page. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
 a phone, with the names in place (`stickyName` in `src/pages/tables.ts`).
+
+Its charts (`charts/`, `@mantine/charts` over recharts) draw the figures the table has.
+`charts/index.ts` is the one door to the library, which weighs half as much as the whole app:
+`ChartFrame.tsx` alone imports it, lazily, so that no other screen loads it. A new chart is a
+component in `charts/`, exported from both, and shown inside a `ChartFrame`, which stands in
+for it until it is loaded and when it cannot be. The colours are in `colours.ts`: a group has a
+hue, by its place in the User's order, and its Categories are shades of it. It is given all the
+Categories, not only those shown, so that switching one off recolours nothing. recharts reads a
+dot in a series' name as a path, so a series is named by an id and has its name as the `label`.
+`react-is` is in `package.json` only as recharts' peer: it goes with the version of React.
 
 A figure with something behind it is a `FigureButton` and opens `Entries`, the list of what it is
 made of. That list has a key of its own (`STATISTICS_ENTRIES`) and is read once each time it is

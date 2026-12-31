@@ -52,6 +52,8 @@ from app.schemas.reimbursements import (
     ReimbursementTransferAdd,
 )
 from app.schemas.statistics import (
+    ComparisonQuery,
+    ComparisonResponse,
     StatisticsEntriesQuery,
     StatisticsEntryResponse,
     StatisticsQuery,
@@ -122,6 +124,8 @@ __all__ = [
     "PurchaseUpdate",
     "StatisticsEntriesQuery",
     "StatisticsEntryResponse",
+    "ComparisonQuery",
+    "ComparisonResponse",
     "StatisticsQuery",
     "StatisticsResponse",
     "StatisticsSwitches",
