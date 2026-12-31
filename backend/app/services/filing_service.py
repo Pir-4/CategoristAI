@@ -1,10 +1,12 @@
 """Which money counts, and what of it is left to file.
 
 `money_that_counts` is the one rule of what Statistics are made of, and
-`left_to_file` is the part of it the user is still to give a Category. That one
-stands behind the list of an Account, the number beside it and what Statistics
-call "not filed", so they cannot disagree. A new condition goes into one of the
-two and nowhere else.
+`left_to_file` is the part of it the user is still to give a Category: the list
+of an Account and the number beside it. Statistics build their "not filed" on
+the same `without_category`, so they differ in Reimbursements alone: the list
+has the transfers of one that is not settled, Statistics what these have not
+accounted for yet. A new condition goes into the first of these functions it is
+true of, and nowhere else.
 """
 
 import time
@@ -56,6 +58,13 @@ def money_that_counts(
     )
 
 
+def without_category(user: User) -> Select[tuple[Transaction]]:
+    """A query over this user's Transactions that count and have no Category,
+    unexecuted, for the caller to say what of the transfers of a
+    Reimbursement, which never have one."""
+    return money_that_counts(user).where(Transaction.category_id.is_(None))
+
+
 async def left_to_file(
     session: AsyncSession, user: User
 ) -> Select[tuple[Transaction]]:
@@ -71,7 +80,7 @@ async def left_to_file(
     Transaction from the owner for good, and rows whose Status was once
     written by hand would never come back.
     """
-    query = money_that_counts(user).where(Transaction.category_id.is_(None))
+    query = without_category(user)
     settled = await reimbursement_service.settled_ids(session, user)
     if settled:
         query = query.where(
