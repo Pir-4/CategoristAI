@@ -7,11 +7,11 @@ are worked out by hand from the amounts, never copied from the code.
 Months are written "2026-03", and TODAY is 20 May 2026.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from uuid import uuid4
 
-from app.core import ComparedTo, LeftOutReason
+from app.core import ComparedTo, EntryKind, LeftOutReason
 from app.models import Account, Spread
 from app.services.statistics_calculator import Money
 from tests.test_data.statistics_cases import TODAY, money
@@ -146,15 +146,46 @@ FULL_MONTHS_CASES: list[FullMonthsCase] = [
             ("2026-02", LeftOutReason.FILED_FROM_LATER, ["Later"]),
         ],
     ),
+    # Without one an Account is filed from the beginning, so the month of its
+    # first Transaction is as full as those after it.
     FullMonthsCase(
-        id="without_a_filing_start_the_first_money_is_where_it_begins",
+        id="without_a_filing_start_the_month_of_the_first_payment_is_full",
         accounts=[_NO_START],
         checked={_NO_START: _14},
         money=[
             money("-1.00", day=date(2026, 2, 9), account_id=_NO_START.id),
         ],
+        full=["2026-02", "2026-03", "2026-04"],
+    ),
+    FullMonthsCase(
+        # Bought in January and paid back in March: nothing says that the
+        # Account was in use before.
+        id="a_purchase_paid_back_later_makes_no_month_before_that_full",
+        accounts=[_NO_START],
+        checked={_NO_START: _14},
+        money=[
+            replace(
+                money("-1.00", day=date(2026, 1, 9), account_id=_NO_START.id),
+                kind=EntryKind.PURCHASE,
+                paid_back=date(2026, 3, 9),
+            ),
+            money("-1.00", day=date(2026, 4, 9), account_id=_NO_START.id),
+        ],
         full=["2026-03", "2026-04"],
-        left_out=[("2026-02", LeftOutReason.FILED_FROM_LATER, ["No start"])],
+    ),
+    FullMonthsCase(
+        id="nor_do_the_months_a_later_payment_covers",
+        accounts=[_NO_START],
+        checked={_NO_START: _14},
+        money=[
+            money(
+                "-90.00",
+                day=date(2026, 3, 9),
+                account_id=_NO_START.id,
+                spread=Spread(3, date(2026, 1, 1)),
+            ),
+        ],
+        full=["2026-03", "2026-04"],
     ),
     FullMonthsCase(
         # A Filing Start of its own does not make it one that is filed.

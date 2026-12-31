@@ -137,7 +137,7 @@ def read_data_through(
 
 
 def compare_month(
-    money: Iterable[Money],
+    money: Collection[Money],
     shown: Shown,
     day: date,
     today: date,
@@ -150,14 +150,9 @@ def compare_month(
     counted from its first day, as the previous one must: part of a month
     would look like a cheap one.
     """
-    counted = what_counts(money, shown.accounts, today)
-    come = counted.money
+    come = what_counts(money, shown.accounts, today).money
     filed = [account for account in shown.accounts if account.id in checked]
-    beginnings = {
-        account.id: counted.beginnings[account.id]
-        for account in filed
-        if account.id in counted.beginnings
-    }
+    beginnings = _whole_from(money, filed, today)
     full, left_out = _full_months(come, filed, beginnings, today, checked)
 
     month = month_span(day)
@@ -244,6 +239,32 @@ def _waited_for(
     )[-1:]
 
 
+def _whole_from(
+    money: Iterable[Money], accounts: Iterable[Account], today: date
+) -> dict[UUID, date]:
+    """The day from which the months of each Account can be whole: its Filing
+    Start or, without one, the 1st of the month of its first Transaction. That
+    month has all there is of the Account, whatever day the first one was on.
+
+    Not the day `what_counts` begins at. That may be of a purchase that was
+    paid back later, or of a part of a payment, and says nothing of whether
+    the Account was in use. One that has nothing yet is left out.
+    """
+    first: dict[UUID, date] = {}
+    for piece in money:
+        day = piece.paid_back or piece.day
+        if not piece.is_interest and day <= today:
+            first[piece.account_id] = min(
+                first.get(piece.account_id, day), day.replace(day=1)
+            )
+    beginnings = {}
+    for account in accounts:
+        day = account.filing_start or first.get(account.id)
+        if day is not None:
+            beginnings[account.id] = day
+    return beginnings
+
+
 def _full_months(
     money: Sequence[Money],
     filed: Sequence[Account],
@@ -251,7 +272,7 @@ def _full_months(
     today: date,
     checked: CheckedThrough,
 ) -> tuple[tuple[Span, ...], tuple[LeftOutMonth, ...]]:
-    """The months that are over, from the first anything is filed in: the
+    """The months that are over, from the first an Account is filed in: the
     full ones, and the rest with the reason. The current month is in neither:
     it is not over on its last day, whatever is booked by then."""
     full, left_out = [], []
@@ -304,7 +325,7 @@ def _full_months(
 
 
 def _is_whole(month: Span, beginnings: Mapping[UUID, date]) -> bool:
-    """Whether every Account with something to file counts from its first day
+    """Whether every Account with something to file is filed from its first day
     on."""
     return bool(beginnings) and max(beginnings.values()) <= month.first
 

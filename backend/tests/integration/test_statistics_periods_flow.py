@@ -12,6 +12,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.api.dependencies import get_today
+from app.core import ErrorCode
 from app.main import app
 from tests.helpers import RegisteredUser, auto_test_name
 
@@ -86,3 +87,25 @@ async def test_a_month_is_read_by_weeks_with_the_days_beside_it(
     )
     period = response.json()["period"]
     assert (period["first"], period["next"]) == ("2026-05-18", None)
+
+
+@pytest.mark.parametrize("path", ["/statistics", "/statistics/comparison"])
+@pytest.mark.parametrize("day", ["0001-01-05", "2100-01-01"])
+async def test_a_day_of_a_year_nobody_means_is_refused(
+    client: AsyncClient, register_user, path: str, day: str
+):
+    """Regression: January of the year 1 has no month before it to be compared
+    with, and asking for it was answered with a 500."""
+    # Given a User.
+    user: RegisteredUser = await register_user()
+
+    # When an address with a slip in the year is opened.
+    response = await client.get(path, params={"day": day}, headers=user.headers)
+
+    # Then the day is refused by name.
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == ErrorCode.REQUEST_VALIDATION_FAILED
+    assert [each["loc"] for each in body["details"]["errors"]] == [
+        ["query", "day"]
+    ]

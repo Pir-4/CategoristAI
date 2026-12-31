@@ -415,6 +415,7 @@ async def _reimbursed(
                 transaction_id=earliest.id,
                 kind=EntryKind.PURCHASE,
                 purchase_id=each.id,
+                paid_back=earliest.start_date.date(),
             )
             for each in view.purchases
         ]

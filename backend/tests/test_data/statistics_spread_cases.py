@@ -90,11 +90,11 @@ SPREAD_CASES: list[SpreadCase] = [
         ),
         months=[None, None, "0.00", "0.00", "0.00"],
     ),
-    # Without a Filing Start an Account counts from its first money, and that
-    # is the day it was paid, wherever its parts are.
+    # Without a Filing Start an Account is filed from the beginning: nothing of
+    # a payment is cut off, and all of it is there once its months are over.
     SpreadCase(
-        # 28.00 in February, 1.00 a day, from the 15th.
-        id="parts_before_the_first_payment_do_not_open_the_page_earlier",
+        # 28.00 in each of the two months.
+        id="without_a_filing_start_the_parts_before_the_payment_count_too",
         account=_NO_START,
         payment=money(
             "-56.00",
@@ -102,10 +102,10 @@ SPREAD_CASES: list[SpreadCase] = [
             account_id=_NO_START.id,
             spread=Spread(2, date(2026, 1, 1)),
         ),
-        months=[None, "14.00", "0.00", "0.00", "0.00"],
+        months=["28.00", "28.00", "0.00", "0.00", "0.00"],
     ),
     SpreadCase(
-        id="nor_do_parts_after_it_open_the_page_later",
+        id="parts_after_the_first_payment_do_not_open_the_page_later",
         account=_NO_START,
         payment=money(
             "-60.00",

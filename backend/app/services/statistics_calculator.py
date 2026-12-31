@@ -56,6 +56,10 @@ class Money:
     purchase_id: UUID | None = None
     """The Reimbursed Purchase it is, if it is one."""
 
+    paid_back: date | None = None
+    """Of a Reimbursed Purchase, the day of that transfer: the Account was in
+    use then, which the date of the purchase does not say."""
+
     is_interest: bool = False
     """Income by itself: it has no Category and is never asked for one."""
 
@@ -66,6 +70,14 @@ class Money:
 
     whole: Decimal | None = None
     """Of a part of a Spread Payment: the amount of all of it."""
+
+    @property
+    def first_day(self) -> date:
+        """The first day any of it counts on. That of a payment read by its
+        parts can be before the day it was paid."""
+        if self.spread is None:
+            return self.day
+        return min(self.day, self.spread.first_month)
 
 
 @dataclass(frozen=True, slots=True)
@@ -344,15 +356,19 @@ def read_reach(
     accounts: Iterable[Account], money: Iterable[Money], today: date
 ) -> Reach:
     """How far back the page can be paged: to the earliest Filing Start, or,
-    when no Account has one, to the first money that can be filed. All the
-    Accounts and all the money, whatever is shown, so that a switch does not
-    move the ends.
+    when no Account has one, to the first day of the money that can be filed.
+    All the Accounts and all the money, whatever is shown, so that a switch
+    does not move the ends.
 
     Coarser than the days a column has data from: one Account without a Filing
     Start, such as a vault, must not take the pages back to its first row.
     """
     starts = [each.filing_start for each in accounts if each.filing_start]
-    fileable = [piece.day for piece in money if not piece.is_interest]
+    fileable = [
+        piece.first_day
+        for piece in money
+        if not piece.is_interest and piece.day <= today
+    ]
     first = min(starts or fileable, default=today)
     return Reach(first=first, last=today)
 
@@ -378,8 +394,9 @@ def what_counts(
     """What is there of these Accounts by today. Everything a page shows is
     read from here, so that "as paid" and "spread" are one choice.
 
-    The parts are made after the beginnings are known: these are of the days
-    money was paid on, and where its parts fall must not move them.
+    Of a payment read by its parts, those before the Filing Start of its
+    Account are left out. One without a Filing Start is filed from the
+    beginning, so none of its parts are.
     """
     ids = {account.id for account in accounts}
     # What is dated ahead counts when its day comes.
@@ -423,7 +440,7 @@ def beginnings_of(
     filed_from: date | None = None,
 ) -> dict[UUID, date]:
     """The day each of the Accounts is counted from: its Filing Start, or,
-    without one, the day of its first money that is filed or could be.
+    without one, the first day of its money that is filed or could be.
     Interest is not: an Account with nothing else counts from `filed_from`.
     One that nothing says anything of is left out."""
     first: dict[UUID, date] = {}
@@ -432,8 +449,8 @@ def beginnings_of(
         if piece.is_interest:
             with_interest.add(piece.account_id)
             continue
-        known = first.get(piece.account_id, piece.day)
-        first[piece.account_id] = min(known, piece.day)
+        known = first.get(piece.account_id, piece.first_day)
+        first[piece.account_id] = min(known, piece.first_day)
     beginnings = {}
     for account in accounts:
         day = account.filing_start or first.get(account.id)

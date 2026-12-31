@@ -237,6 +237,12 @@ async def test_a_split_is_in_the_totals_and_the_pages_as_any_other_money(
     assert statistics["period"]["previous"] == "2025-12-30"
     assert statistics["what_is_left"]["provisional"] is True
 
+    # And the months that can be full begin with the transfer's all the same.
+    response = await client.get("/statistics/comparison", headers=user.headers)
+    assert response.status_code == 200, response.text
+    comparison = response.json()
+    assert [each["first"] for each in comparison["left_out"]] == ["2026-04-01"]
+
     # When the rest is put aside too, then it is savings, and nothing is open.
     response = await client.post(
         f"/reimbursements/{split['id']}/purchases",

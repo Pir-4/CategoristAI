@@ -37,6 +37,8 @@ export interface StatisticsView extends Hidden {
  */
 export type Parts = "groups" | "categories" | { group: string | null };
 
+/** In the years the backend takes: it refuses a slip in the year. */
+const DAY = /^20\d{2}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Anything the address has that is no choice is left out, not refused. */
@@ -46,7 +48,7 @@ function read(params: URLSearchParams): StatisticsView {
   const ids = (name: keyof Hidden) => params.getAll(name).filter((each) => ID.test(each));
   return {
     scale: SCALES.find((each) => each === params.get("scale")) ?? "year",
-    ...(day && /^\d{4}-\d{2}-\d{2}$/.test(day) && { day }),
+    ...(day && DAY.test(day) && { day }),
     ...(currency && { currency }),
     ...(params.get("spread") === "true" && { spread: true }),
     hidden_category_id: ids("hidden_category_id"),

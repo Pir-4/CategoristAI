@@ -13,6 +13,7 @@ from app.core import (
     Scale,
     StatisticsRow,
 )
+from app.schemas.dates import SensibleDate
 from app.schemas.reimbursements import PurchaseResponse
 from app.schemas.transactions import TransactionResponse
 
@@ -69,7 +70,7 @@ class StatisticsQuery(StatisticsSwitches):
             "by days."
         ),
     )
-    day: date | None = Field(
+    day: SensibleDate | None = Field(
         default=None,
         description=(
             "Any day of the period. Without one, or with one still to come, "
@@ -121,7 +122,7 @@ class StatisticsEntriesQuery(StatisticsSwitches):
 class ComparisonQuery(StatisticsSwitches):
     """What a comparison is asked for."""
 
-    day: date | None = Field(
+    day: SensibleDate | None = Field(
         default=None,
         description=(
             "Any day of the month. Without one, or with one still to come, "

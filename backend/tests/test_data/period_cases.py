@@ -10,7 +10,7 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from app.core import Scale
-from app.models import Account
+from app.models import Account, Spread
 from app.services.statistics_calculator import Money
 from tests.test_data.statistics_cases import money
 from tests.test_data.statistics_income_cases import interest
@@ -170,6 +170,29 @@ PAGING_CASES: list[PagingCase] = [
         first=date(2026, 4, 1),
         previous=date(2026, 3, 9),
         next=date(2026, 5, 1),
+    ),
+    PagingCase(
+        # One paid in May for the months from April, and one still to be paid
+        # for those from January, which has no parts yet.
+        id="without_any_filing_start_the_first_part_of_a_payment",
+        scale=Scale.WEEK,
+        day=date(2026, 4, 8),
+        starts=(None,),
+        money=(
+            money(
+                "-9.00",
+                day=date(2026, 5, 2),
+                spread=Spread(3, date(2026, 4, 1)),
+            ),
+            money(
+                "-9.00",
+                day=date(2026, 5, 21),
+                spread=Spread(3, date(2026, 1, 1)),
+            ),
+        ),
+        first=date(2026, 4, 6),
+        previous=date(2026, 4, 1),
+        next=date(2026, 4, 13),
     ),
     PagingCase(
         # Interest is never filed: there is nothing to do on its pages.

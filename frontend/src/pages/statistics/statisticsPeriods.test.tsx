@@ -121,6 +121,14 @@ it("turns to the days the backend named, and back to the current period", async 
   await asked({ scale: "month" });
 });
 
+it("shows the current period for a day of a year nobody means", async () => {
+  // Given an address with a slip in the year, which the backend would refuse.
+  const { asked } = await start("/statistics?scale=month&day=0001-01-05");
+
+  await screen.findByRole("heading", { name: "April 2026" });
+  await asked({ scale: "month" });
+});
+
 it("turns no further than the backend says, and offers no way back to where it is", async () => {
   // Given the current year, with nothing before it.
   const { user, backend } = await start("/statistics?scale=year");
