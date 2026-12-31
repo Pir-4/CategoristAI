@@ -134,6 +134,16 @@ which every write reaches through `refreshLeftToFile` except those of Categories
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
 a phone, with the names in place (`stickyName` in `src/pages/tables.ts`).
 
+Its charts (`charts/`, `@mantine/charts` over recharts) draw the figures the table has.
+`charts/index.ts` is the one door to the library, which weighs half as much as the whole app:
+`ChartFrame.tsx` alone imports it, lazily, so that no other screen loads it. A new chart is a
+component in `charts/`, exported from both, and shown inside a `ChartFrame`, which stands in
+for it until it is loaded and when it cannot be. The colours are in `colours.ts`: a group has a
+hue, by its place in the User's order, and its Categories are shades of it. It is given all the
+Categories, not only those shown, so that switching one off recolours nothing. recharts reads a
+dot in a series' name as a path, so a series is named by an id and has its name as the `label`.
+`react-is` is in `package.json` only as recharts' peer: it goes with the version of React.
+
 A form that edits sends only what was changed in it: what it was opened with may be old by
 now, and would take back a change made in another tab.
 

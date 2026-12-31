@@ -16,6 +16,7 @@ import { LeftToFile } from "./LeftToFile";
 import { MonthComparison } from "./MonthComparison";
 import { PeriodBar } from "./PeriodBar";
 import { useStatistics } from "./queries";
+import { SpendingCharts } from "./SpendingCharts";
 import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTable } from "./StatisticsTable";
 import { Switches } from "./Switches";
@@ -85,6 +86,7 @@ export function StatisticsPage() {
           <PeriodBar period={data.period} />
           <DataThrough through={data.data_through} />
           <StatisticsSummary statistics={data} />
+          <SpendingCharts statistics={data} />
           <StatisticsTable statistics={data} />
         </Stack>
       )}

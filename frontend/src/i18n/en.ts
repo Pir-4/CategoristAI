@@ -598,6 +598,23 @@ export const en = {
     behind: (accounts: string) => `No later statement yet: ${accounts}.`,
     dataUnknown: (accounts: string) =>
       `It is not known yet how far the data goes. Nothing booked by the bank: ${accounts}.`,
+    charts: {
+      title: "What spending is made of",
+      /** With the category group that is opened. */
+      titleOf: (group: string) => `What spending is made of: ${group}`,
+      parts: "Show spending by",
+      groups: "Groups",
+      categories: "Categories",
+      legend: "Colours",
+      ring: (period: string) => `Spending in ${period} by its parts`,
+      columns: (period: string) => `How spending changed in ${period}`,
+      /** Before the names and amounts of those that came out below zero. */
+      notInRing: "More was refunded than spent, so not in the ring:",
+      nothing: "Nothing was spent here in this period.",
+      listsFailed: "Could not load the categories for the charts",
+      failed: "Could not show the charts",
+      failedHint: "The table has the same figures. Reload the page to try again.",
+    },
   },
 
   /** A month beside a Typical Month. Its months are written as the language writes them. */
