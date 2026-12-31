@@ -134,10 +134,13 @@ that its failure leaves the rest of the page. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
-a phone, with the names in place (`stickyName` in `src/pages/tables.ts`).
+a phone, with the names in place (`stickyName` in `src/pages/tables.ts`). A period opens on
+its last column with data, on the edge of a column, as a figure half under the names reads
+as a smaller one; the answer to a switch moves nothing.
 
 Its charts (`charts/`, `@mantine/charts` over recharts) draw the figures the table has;
-`PaceLines` alone has days of its own, and what it says at its end is in words above it (`MonthPace`).
+`PaceLines` alone has days of its own, so `MonthPace` has them in a table under it too, and says
+in words what it comes to.
 `charts/index.ts` is the one door to the library, which weighs half as much as the whole app:
 `ChartFrame.tsx` alone imports it, lazily, so that no other screen loads it. A new chart is a
 component in `charts/`, exported from both, and shown inside a `ChartFrame`, which stands in
@@ -160,6 +163,9 @@ now, and would take back a change made in another tab.
 A choice in a row moves the focus to the next row with a picker, and at the end of a page
 to the button of the next one (`usePickers`, `src/pages/accounts/`); `Paged` tells its list when a page was turned by keyboard.
 On a touch screen the field is left instead: the next one would bring up the keyboard.
+Under a figure of the Statistics that is only so where the money is not filed yet: elsewhere
+one row is corrected and the focus stays. A row there says when its Category is no longer in
+the figure (`hasInside`, `src/pages/statistics/cells.ts`).
 A field that closes when its save is answered takes the focus only if the User is still
 there.
 

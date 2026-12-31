@@ -1,5 +1,5 @@
-import { Anchor, Table, Text } from "@mantine/core";
-import type { ReactNode } from "react";
+import { Anchor, Stack, Table, Text, Title } from "@mantine/core";
+import { type ReactNode, type Ref, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 import { useFormat, useMessages } from "../../i18n";
 import { stickyName, whole } from "../tables";
@@ -23,52 +23,100 @@ export function StatisticsTable({
   const { statistics: text } = useMessages();
   const format = useFormat();
   const { period, columns, currency, income, interest, spending, savings, not_filed } = statistics;
+  const scroller = useRef<HTMLDivElement>(null);
+  const latest = useRef<HTMLTableCellElement>(null);
+  const last = columns.filter((column) => column.has_data).at(-1);
+
+  // A period opens on its last column with data: on a phone a year would open
+  // on an empty January. Before it is painted, so that nothing is seen to move.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another period is one opened; the answer to a switch leaves the table where the User scrolled it.
+  useLayoutEffect(() => {
+    if (scroller.current && latest.current) {
+      scrollTo(latest.current, scroller.current);
+    }
+  }, [period.scale, period.first]);
+
   if (currency === null) {
     return null;
   }
   return (
-    <Table.ScrollContainer minWidth={0} type="native">
-      <Table
-        horizontalSpacing="xs"
-        style={{ fontVariantNumeric: "tabular-nums" }}
-        aria-label={text.table(periodName(period, format), currency)}
-      >
-        <Table.Thead style={whole}>
-          <Table.Tr>
-            <Table.Th scope="col" style={stickyName}>
-              {text.category}
-            </Table.Th>
-            {columns.map((column) => (
-              <ColumnHeading key={column.first} scale={period.scale} column={column} />
-            ))}
-            <Table.Th scope="col" ta="right">
-              {text.total}
-            </Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <KindBody
-          kind="income"
-          title={text.earned}
-          lines={income}
-          interest={interest}
-          {...{ currency, onOpen }}
-        />
-        <KindBody kind="spending" title={text.spent} lines={spending} {...{ currency, onOpen }} />
-        <KindBody kind="savings" title={text.saved} lines={savings} {...{ currency, onOpen }} />
-        <NotFiledBody lines={not_filed} {...{ currency, onOpen }} />
-      </Table>
-    </Table.ScrollContainer>
+    <Stack gap="xs">
+      <Title order={4}>{text.byCategory}</Title>
+      <Text size="sm" c="dimmed">
+        {text.openHint}
+      </Text>
+      <Table.ScrollContainer minWidth={0} type="native" ref={scroller}>
+        <Table
+          horizontalSpacing="xs"
+          style={{ fontVariantNumeric: "tabular-nums" }}
+          aria-label={text.table(periodName(period, format), currency)}
+        >
+          <Table.Thead style={whole}>
+            <Table.Tr>
+              <Table.Th scope="col" style={stickyName}>
+                {text.category}
+              </Table.Th>
+              {columns.map((column) => (
+                <ColumnHeading
+                  key={column.first}
+                  scale={period.scale}
+                  column={column}
+                  {...(column === last && { ref: latest })}
+                />
+              ))}
+              <Table.Th scope="col" ta="right">
+                {text.total}
+              </Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <KindBody
+            kind="income"
+            title={text.earned}
+            lines={income}
+            interest={interest}
+            {...{ currency, onOpen }}
+          />
+          <KindBody kind="spending" title={text.spent} lines={spending} {...{ currency, onOpen }} />
+          <KindBody kind="savings" title={text.saved} lines={savings} {...{ currency, onOpen }} />
+          <NotFiledBody lines={not_filed} {...{ currency, onOpen }} />
+        </Table>
+      </Table.ScrollContainer>
+    </Stack>
   );
 }
 
+/**
+ * Brings a column into view with as many before it as fit whole beside the
+ * names: the names would cover the first digits of one more, and what is left
+ * of a figure reads as another figure.
+ */
+function scrollTo(heading: HTMLTableCellElement, scroller: HTMLElement) {
+  const [name, ...headings] = (heading.parentElement as HTMLTableRowElement).cells;
+  const covered = name?.offsetWidth ?? 0;
+  const end = heading.offsetLeft + heading.offsetWidth;
+  const first = headings.find((each) => end - each.offsetLeft <= scroller.clientWidth - covered);
+  scroller.scrollLeft = (first ?? heading).offsetLeft - covered;
+}
+
+/** A line over each Kind: a total and the first group of the next Kind look alike. */
+const apart = { borderTop: "3px solid var(--mantine-color-default-border)" };
+
 /** Leads to a closer look at its days, where there is one and something to see. */
-function ColumnHeading({ scale, column }: { scale: Scale; column: Column }) {
+function ColumnHeading({
+  scale,
+  column,
+  ref,
+}: {
+  scale: Scale;
+  column: Column;
+  ref?: Ref<HTMLTableCellElement>;
+}) {
   const format = useFormat();
   const { periodPath } = useStatisticsView();
   const name = columnName(scale, column, format);
   const closer = COLUMN_SCALE[scale];
   return (
-    <Table.Th scope="col" ta="right">
+    <Table.Th scope="col" ta="right" ref={ref}>
       {closer && column.has_data ? (
         <Anchor component={Link} to={periodPath(closer, column.first)} inherit>
           {name}
@@ -101,7 +149,7 @@ function KindBody({ kind, title, lines, currency, onOpen, interest }: KindBodyPr
   // A User without groups sees a plain list.
   const grouped = lines.groups.some((group) => group.group_id !== null);
   return (
-    <Table.Tbody>
+    <Table.Tbody style={apart}>
       {lines.groups.flatMap((group) => [
         grouped && (
           <Row
@@ -150,7 +198,7 @@ function NotFiledBody({
   const { statistics: text } = useMessages();
   const { money_in, money_out } = lines;
   return (
-    <Table.Tbody>
+    <Table.Tbody style={apart}>
       {!isNothing(money_in.total) && (
         <Row
           id={{ row: "not_filed_in" }}

@@ -451,6 +451,12 @@ class ComparisonResponse(BaseModel):
     compared_with: list[SpanResponse] = Field(
         description="The months that say what is usual."
     )
+    waits_for_data: bool = Field(
+        description=(
+            "With `nothing`: whether that is only because the data does not "
+            "reach this month yet, and there are months to compare it with."
+        )
+    )
     through: date | None = Field(
         description=(
             "The last day compared, here and as many days into the other "
@@ -497,6 +503,7 @@ class ComparisonResponse(BaseModel):
             compared_with=[
                 SpanResponse.of(each) for each in comparison.compared_with
             ],
+            waits_for_data=comparison.waits_for_data,
             through=comparison.through,
             full_months=[
                 SpanResponse.of(each) for each in comparison.full_months

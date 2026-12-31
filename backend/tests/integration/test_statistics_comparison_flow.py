@@ -131,6 +131,7 @@ async def test_a_month_is_compared_with_the_switches_of_the_page(
         "month": {"first": "2026-05-01", "last": "2026-05-31"},
         "currency": "GBP",
         "compared_to": "previous_month",
+        "waits_for_data": False,
         "compared_with": [april],
         "through": "2026-05-10",
         "full_months": [april],

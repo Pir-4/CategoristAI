@@ -14,7 +14,8 @@ export const whole = { whiteSpace: "nowrap" } as const;
 
 /**
  * The first cell of a row in a table that scrolls sideways: the name stays in
- * place while the figures pass under it, so the cell needs a background.
+ * place while the figures pass under it, so the cell needs a background. It is
+ * clipped to the cell, or it would cover the borders the row shares with others.
  */
 export const stickyName = {
   position: "sticky",
@@ -23,5 +24,6 @@ export const stickyName = {
   minWidth: "8.5rem",
   maxWidth: "14rem",
   whiteSpace: "normal",
-  background: "var(--mantine-color-body)",
+  backgroundColor: "var(--mantine-color-body)",
+  backgroundClip: "padding-box",
 } as const;

@@ -98,6 +98,10 @@ class Comparison:
     """The months that say what is usual: the full ones, or the previous one
     alone."""
 
+    waits_for_data: bool
+    """Whether it is compared to nothing only because the data does not reach
+    this month yet: there are months to compare it to."""
+
     through: date | None
     """The last day of the month that is compared, and of as many days of the
     others. Its own last day for a month that is over; None when there is
@@ -160,16 +164,17 @@ def compare_month(
     data_through = read_data_through(filed, checked).day
     through = min(data_through or date.min, month.last, today)
     compared_to, against = ComparedTo.NOTHING, ()
-    if through >= month.first and _is_whole(month, beginnings):
+    if _is_whole(month, beginnings):
         if len(full) >= MONTHS_NEEDED:
             compared_to, against = ComparedTo.TYPICAL_MONTH, full
         elif _is_whole(previous, beginnings):
             compared_to, against = ComparedTo.PREVIOUS_MONTH, (previous,)
-    if not against:
+    if not against or through < month.first:
         return Comparison(
             month=month,
-            compared_to=compared_to,
+            compared_to=ComparedTo.NOTHING,
             compared_with=(),
+            waits_for_data=bool(against),
             through=None,
             full_months=full,
             left_out=left_out,
@@ -209,6 +214,7 @@ def compare_month(
         month=month,
         compared_to=compared_to,
         compared_with=against,
+        waits_for_data=False,
         through=through,
         full_months=full,
         left_out=left_out,

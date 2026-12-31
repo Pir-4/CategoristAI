@@ -1,6 +1,7 @@
 // One figure of the page: which row it is in, as the API names it, and of which days.
 
 import type { Schemas } from "../../api";
+import type { Category } from "../categories/queries";
 import type { Line, Statistics } from "./queries";
 import type { StatisticsView } from "./view";
 
@@ -44,6 +45,31 @@ export interface Cell {
 /** Whether there is nothing to open: no data, or a zero. */
 export function isNothing(figure: string | null): boolean {
   return figure === null || Number(figure) === 0;
+}
+
+/** Whether the figure is of what has no Category: a list to be filed row by row. */
+export function isNotFiled({ row }: RowId): boolean {
+  return row === "not_filed_in" || row === "not_filed_out";
+}
+
+/** Whether money that can be filed is in the figure while it has this Category, or, for null, none. */
+export function hasInside({ row, shown }: Cell, category: Category | null): boolean {
+  if (category === null) {
+    return isNotFiled(row);
+  }
+  if (shown.hidden_category_id.includes(category.id)) {
+    return false;
+  }
+  switch (row.row) {
+    case "category":
+      return category.id === row.category_id;
+    case "group":
+      return category.kind === row.kind && category.group_id === (row.group_id ?? null);
+    case "kind":
+      return category.kind === row.kind;
+    default:
+      return false;
+  }
 }
 
 /** The figure as it now stands; null once the page has no such row or column. */

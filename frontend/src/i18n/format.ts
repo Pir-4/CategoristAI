@@ -56,13 +56,18 @@ export function createFormat(language: Language) {
   const years = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: "UTC" });
 
   const daysOfMonth = new Intl.DateTimeFormat(locale, { day: "numeric", timeZone: "UTC" });
+  const daysAndMonth = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
   const daysOfWeek = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     day: "numeric",
     timeZone: "UTC",
   });
 
-  const lists = new Intl.ListFormat(locale, { type: "unit" });
+  const lists = new Intl.ListFormat(locale, { type: "conjunction", style: "narrow" });
   const counts = new Intl.NumberFormat(locale);
   const shares = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
 
@@ -103,6 +108,9 @@ export function createFormat(language: Language) {
     /** “1–4 Feb 2026”; one day when both are the same. */
     period: (first: string, last: string) =>
       days.formatRange(calendarDay(first), calendarDay(last)),
+    /** “1–26 Dec”, where the year is said beside it. */
+    daysAndMonth: (first: string, last: string) =>
+      daysAndMonth.formatRange(calendarDay(first), calendarDay(last)),
     /** “November 2026”, by any of its days. */
     month: (value: string) => fullMonths.format(calendarDay(value)),
     /** “Nov 2026 – Oct 2027”. */

@@ -105,6 +105,7 @@ export const COMPARISON: Schemas["ComparisonResponse"] = {
   month: { first: "2026-05-01", last: "2026-05-31" },
   currency: "GBP",
   compared_to: "previous_month",
+  waits_for_data: false,
   compared_with: [{ first: "2026-04-01", last: "2026-04-30" }],
   through: "2026-05-14",
   full_months: [

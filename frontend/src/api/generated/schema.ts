@@ -1496,6 +1496,11 @@ export interface components {
              * @description The last day compared, here and as many days into the other months. The month's own last day when it is over; null when compared to nothing.
              */
             through: string | null;
+            /**
+             * Waits For Data
+             * @description With `nothing`: whether that is only because the data does not reach this month yet, and there are months to compare it with.
+             */
+            waits_for_data: boolean;
         };
         /**
          * ConfirmBatchRequest

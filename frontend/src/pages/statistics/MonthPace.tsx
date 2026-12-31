@@ -1,5 +1,6 @@
-import { Box, ColorSwatch, Group, Text } from "@mantine/core";
+import { Accordion, Box, ColorSwatch, Group, Table, Text } from "@mantine/core";
 import { useFormat, useMessages } from "../../i18n";
+import { whole } from "../tables";
 import { ChartFrame, PaceLines } from "./ChartFrame";
 import type { Comparison } from "./queries";
 
@@ -50,6 +51,40 @@ export function MonthPace({ comparison }: { comparison: Comparison }) {
           <PaceLines pace={pace} names={names} colours={COLOURS} currency={currency} />
         </Box>
       </ChartFrame>
+      <Accordion variant="contained">
+        <Accordion.Item value="days">
+          <Accordion.Control>{text.pace.inFigures}</Accordion.Control>
+          <Accordion.Panel>
+            <Table
+              style={{ fontVariantNumeric: "tabular-nums" }}
+              aria-label={text.pace.chart(names.spent)}
+            >
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th scope="col">{text.pace.day}</Table.Th>
+                  <Table.Th scope="col" ta="right">
+                    {names.spent}
+                  </Table.Th>
+                  <Table.Th scope="col" ta="right">
+                    {names.usual}
+                  </Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody style={whole}>
+                {pace.map(({ day, spent, usual }) => (
+                  <Table.Tr key={day}>
+                    <Table.Th scope="row" fw={400}>
+                      {format.day(day)}
+                    </Table.Th>
+                    <Table.Td ta="right">{format.money(spent, currency)}</Table.Td>
+                    <Table.Td ta="right">{format.money(usual, currency)}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Accordion.Panel>
+        </Accordion.Item>
+      </Accordion>
     </>
   );
 }

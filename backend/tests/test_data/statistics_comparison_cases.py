@@ -251,6 +251,8 @@ class ComparisonCase:
     id: str
     money: list[Money]
     compared_to: ComparedTo
+    waits_for_data: bool = False
+    """Whether it is compared to nothing for want of statements alone."""
     months: list[str] = field(default_factory=list)
     """Those it is compared to."""
     through: date | None = None
@@ -424,9 +426,19 @@ COMPARISON_CASES: list[ComparisonCase] = [
         compared_to=ComparedTo.NOTHING,
     ),
     ComparisonCase(
-        id="nor_has_a_month_the_data_does_not_reach",
+        # Four full months are behind it.
+        id="a_month_the_data_does_not_reach_waits_for_it",
         checked=date(2026, 4, 30),
         money=[on("05-02", "-10.00")],
+        compared_to=ComparedTo.NOTHING,
+        waits_for_data=True,
+    ),
+    ComparisonCase(
+        id="the_first_month_would_have_nothing_with_the_data_either",
+        month=date(2026, 1, 1),
+        checked=date(2025, 12, 31),
+        today=date(2026, 1, 2),
+        money=[on("01-02", "-10.00")],
         compared_to=ComparedTo.NOTHING,
     ),
     ComparisonCase(

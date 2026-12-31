@@ -112,6 +112,66 @@ it.each([
   expect(Array.from(lines.children, (line) => line.textContent)).toEqual(["May 2026", beside]);
 });
 
+it("has the days of the chart in a table, folded until it is asked for", async () => {
+  // Given a month in progress beside the previous one.
+  const { user } = await start("/statistics?scale=month", {
+    "GET /statistics/comparison": () => ({
+      ...COMPARISON,
+      pace: [
+        { day: "2026-05-01", spent: "0.00", usual: "3.00" },
+        { day: "2026-05-02", spent: "5.00", usual: "12.00" },
+      ],
+    }),
+  });
+  const inside = within(await section());
+  const fold = await inside.findByRole("button", { name: /day by day, in figures$/ });
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+
+  // When it is opened, then each day has both figures.
+  await user.click(fold);
+  const table = await inside.findByRole("table", { name: /^Spending from the start/ });
+  expect(
+    within(table)
+      .getAllByRole("row")
+      .map((row) => Array.from(row.children, (cell) => cell.textContent)),
+  ).toEqual([
+    ["Day", "May 2026", "April 2026"],
+    ["1 May 2026", "£0.00", "£3.00"],
+    ["2 May 2026", "£5.00", "£12.00"],
+  ]);
+});
+
+it.each([
+  { how: "the days it covers so far", through: "2026-05-14", name: /^1\s?–\s?14 May$/ },
+  { how: "the month once it is whole", through: "2026-05-31", name: "May 2026" },
+])("names the figures of the month by $how", async ({ through, name }) => {
+  await start("/statistics?scale=month", {
+    "GET /statistics/comparison": () => ({ ...COMPARISON, through }),
+  });
+
+  await within(await section()).findByRole("columnheader", { name });
+});
+
+it.each([
+  { waits: true, words: /^The statements do not reach/ },
+  { waits: false, words: /It takes a whole month before it/ },
+])("says why there is nothing to compare with", async ({ waits, words }) => {
+  await start("/statistics?scale=month", {
+    "GET /statistics/comparison": () => ({
+      ...COMPARISON,
+      compared_to: "nothing",
+      waits_for_data: waits,
+      compared_with: [],
+      through: null,
+      spending: null,
+      pace: [],
+      changes: [],
+    }),
+  });
+
+  await within(await section()).findByText(words);
+});
+
 it("keeps the rest of the page when the comparison cannot be read", async () => {
   let isDown = true;
   const { user } = await start("/statistics?scale=month", {

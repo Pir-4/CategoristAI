@@ -90,6 +90,7 @@ def test_what_differs(case: ComparisonCase):
     )
 
     assert comparison.compared_to is case.compared_to
+    assert comparison.waits_for_data is case.waits_for_data
     assert _names(comparison.compared_with) == case.months
     assert comparison.through == case.through
     assert [
