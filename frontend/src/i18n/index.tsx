@@ -8,6 +8,8 @@ import { errorText, issueText } from "./errorText";
 import { createFormat } from "./format";
 import { detectLanguage, isLanguage, LANGUAGES, type Language } from "./language";
 
+export type { Format } from "./format";
+
 const LanguageContext = createContext<{
   language: Language;
   setLanguage: (language: Language) => void;

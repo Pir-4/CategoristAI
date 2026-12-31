@@ -231,6 +231,15 @@ class CategoryKind(StrEnum):
     taken back from there: one Category, both directions."""
 
 
+class Scale(StrEnum):
+    """What one page of Statistics covers. A year is shown by months, a month
+    by weeks and a week by days."""
+
+    YEAR = auto()
+    MONTH = auto()
+    WEEK = auto()
+
+
 class BatchStatus(StrEnum):
     """An Upload Batch is a Draft until it is confirmed."""
 

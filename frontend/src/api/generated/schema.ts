@@ -596,8 +596,8 @@ export interface paths {
         };
         /**
          * Get Statistics
-         * @description What was spent, by Category and month of the current year, in one
-         *     currency.
+         * @description What was spent in a year, a month or a week, by Category and by the
+         *     months, weeks or days in it, in one currency.
          */
         get: operations["get_statistics_api_v1_statistics_get"];
         put?: never;
@@ -1365,7 +1365,11 @@ export interface components {
             /** Name */
             name?: string | null;
         };
-        /** ColumnResponse */
+        /**
+         * ColumnResponse
+         * @description A month of the year, a week of the month or a day of the week. Its
+         *     first day as `day` opens it at the next scale.
+         */
         ColumnResponse: {
             /**
              * First
@@ -1664,6 +1668,30 @@ export interface components {
              */
             name: string;
         };
+        /** PeriodResponse */
+        PeriodResponse: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /**
+             * Next
+             * @description The `day` to ask for to see the period after; null in the current one.
+             */
+            next: string | null;
+            /**
+             * Previous
+             * @description The `day` to ask for to see the period before; null in the one the User files from.
+             */
+            previous: string | null;
+            scale: components["schemas"]["Scale"];
+        };
         /**
          * Place
          * @description Where to put a row of a list. Named by its neighbour and not by a
@@ -1863,6 +1891,13 @@ export interface components {
             transaction_id: string;
         };
         /**
+         * Scale
+         * @description What one page of Statistics covers. A year is shown by months, a month
+         *     by weeks and a week by days.
+         * @enum {string}
+         */
+        Scale: "year" | "month" | "week";
+        /**
          * SkipReason
          * @description Deliberate, expected reasons to leave a row out of the import.
          *
@@ -1872,22 +1907,6 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "pending_refund" | "foreign_product";
-        /**
-         * SpanResponse
-         * @description Whole days, both ends included.
-         */
-        SpanResponse: {
-            /**
-             * First
-             * Format: date
-             */
-            first: string;
-            /**
-             * Last
-             * Format: date
-             */
-            last: string;
-        };
         /** SpreadResponse */
         SpreadResponse: {
             /**
@@ -1930,7 +1949,7 @@ export interface components {
             /** @description What every figure is in; null for a User with no Account. */
             currency: components["schemas"]["Currency"] | null;
             not_filed: components["schemas"]["NotFiledResponse"];
-            period: components["schemas"]["SpanResponse"];
+            period: components["schemas"]["PeriodResponse"];
             /** @description Money out is positive; refunds larger than the purchases make a negative figure. */
             spending: components["schemas"]["KindLinesResponse"];
         };
@@ -3499,6 +3518,10 @@ export interface operations {
     get_statistics_api_v1_statistics_get: {
         parameters: {
             query?: {
+                /** @description How long a period: a year by months, a month by weeks or a week by days. */
+                scale?: components["schemas"]["Scale"];
+                /** @description Any day of the period. Without one, or with one still to come, the current period. */
+                day?: string | null;
                 /** @description The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account. */
                 currency?: components["schemas"]["Currency"] | null;
             };

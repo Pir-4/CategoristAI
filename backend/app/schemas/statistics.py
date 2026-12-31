@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core import Currency
+from app.core import Currency, Scale
 
 
 class StatisticsQuery(BaseModel):
@@ -13,6 +13,20 @@ class StatisticsQuery(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    scale: Scale = Field(
+        default=Scale.YEAR,
+        description=(
+            "How long a period: a year by months, a month by weeks or a week "
+            "by days."
+        ),
+    )
+    day: date | None = Field(
+        default=None,
+        description=(
+            "Any day of the period. Without one, or with one still to come, "
+            "the current period."
+        ),
+    )
     currency: Currency | None = Field(
         default=None,
         description=(
@@ -29,7 +43,26 @@ class SpanResponse(BaseModel):
     last: date
 
 
+class PeriodResponse(SpanResponse):
+    scale: Scale
+    previous: date | None = Field(
+        description=(
+            "The `day` to ask for to see the period before; null in the one "
+            "the User files from."
+        ),
+    )
+    next: date | None = Field(
+        description=(
+            "The `day` to ask for to see the period after; null in the "
+            "current one."
+        ),
+    )
+
+
 class ColumnResponse(SpanResponse):
+    """A month of the year, a week of the month or a day of the week. Its
+    first day as `day` opens it at the next scale."""
+
     has_data: bool = Field(
         description=(
             "Whether there is anything to say about these days. False before "
@@ -110,7 +143,7 @@ class NotFiledResponse(BaseModel):
 
 
 class StatisticsResponse(BaseModel):
-    period: SpanResponse
+    period: PeriodResponse
     columns: list[ColumnResponse]
     currency: Currency | None = Field(
         description="What every figure is in; null for a User with no Account."
@@ -137,8 +170,12 @@ class StatisticsResponse(BaseModel):
         """Build from the service's `Statistics`."""
         figures = statistics.figures
         return cls(
-            period=SpanResponse(
-                first=figures.period.first, last=figures.period.last
+            period=PeriodResponse(
+                first=figures.period.first,
+                last=figures.period.last,
+                scale=figures.period.scale,
+                previous=statistics.previous,
+                next=statistics.next,
             ),
             columns=[
                 ColumnResponse(

@@ -122,7 +122,10 @@ bank, keeps its picker, which then shows a dash instead of asking to choose.
 
 The Statistics page (`src/pages/statistics/`) shows what the backend computed, dates and
 totals included, and adds nothing up. What the User chose to see is in its address
-(`view.ts`) and is sent with every request of the page. All its queries are under
+(`view.ts`) and is sent with every request of the page. Another period is a link made by
+`periodPath`, from a day the backend named, so Back returns from it; a choice about the same
+period replaces the address instead, in one write. A period and its columns are named by
+`periodNames.ts`. All its queries are under
 `STATISTICS` (`refresh.ts`): a write that can change a figure calls `refreshStatistics`,
 which every write reaches through `refreshLeftToFile` except those of Categories and of the
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
