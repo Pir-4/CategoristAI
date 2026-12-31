@@ -605,6 +605,21 @@ export const ru: Messages = {
     nothing: (month) =>
       `Пока ${month} сравнить не с чем. Нужен целый месяц до него и выписки, которые до него доходят.`,
     sameDays: (days) => `Учтены только ${days} и столько же дней любого другого месяца.`,
+    pace: {
+      lines: "Линии",
+      chart: (month) => `Траты с начала месяца по дням: ${month}`,
+      soFar: {
+        typical_month: (day, how) => `К ${day} потрачено ${how} к тому же дню обычного месяца.`,
+        previous_month: (day, how) => `К ${day} потрачено ${how} к тому же дню предыдущего месяца.`,
+      },
+      whole: {
+        typical_month: (how) => `За весь месяц потрачено ${how} за обычный.`,
+        previous_month: (how) => `За весь месяц потрачено ${how} за предыдущий.`,
+      },
+      more: (amount) => `на ${amount} больше, чем`,
+      less: (amount) => `на ${amount} меньше, чем`,
+      same: "столько же, сколько",
+    },
     asUsual: "Ни одна категория не отличается.",
     thisMonth: "Этот месяц",
     against: { typical_month: "Обычно", previous_month: "Предыдущий месяц" },

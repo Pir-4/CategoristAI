@@ -3,7 +3,7 @@ session, no queries, no clock.
 
 `compare_month` is the interface: the money that counts, what is shown of it,
 a month and today in; what the month is compared to, which months are full and
-why the others are not, and the differences out.
+why the others are not, the differences and the pace out.
 
 Both functions are told the Accounts that have something to file, with the day
 each is reconciled through (None: nothing booked yet). An Account that is not
@@ -80,6 +80,17 @@ class CategoryChange:
 
 
 @dataclass(frozen=True, slots=True)
+class PaceDay:
+    """Spending from the 1st of the month through this day."""
+
+    day: date
+    spent: Decimal
+    usual: Decimal
+    """The median of what the other months had spent by the same day: of the
+    sums so far, not the sum of a median for each day."""
+
+
+@dataclass(frozen=True, slots=True)
 class Comparison:
     month: Span
     compared_to: ComparedTo
@@ -97,6 +108,10 @@ class Comparison:
     spending: Difference | None
     """All of it. What is usual is the median of the totals, which is not the
     sum of the medians of the Categories."""
+
+    pace: tuple[PaceDay, ...]
+    """How spending got there, a day at a time: from the 1st to `through`,
+    where it is the two figures of `spending`."""
 
     changes: tuple[CategoryChange, ...]
     """The Categories that differ, the largest difference first."""
@@ -164,17 +179,36 @@ def compare_month(
             full_months=full,
             left_out=left_out,
             spending=None,
+            pace=(),
             changes=(),
         )
 
-    now = Span(first=month.first, last=through)
-    usual = [_same_days(each, month, through) for each in against]
+    def compared(by_day: Mapping[date, Decimal], last: date) -> Difference:
+        """The month through this day, beside as many days of the others."""
+        return _difference(
+            by_day,
+            Span(first=month.first, last=last),
+            [_same_days(each, month, last) for each in against],
+        )
+
     changes = [
         CategoryChange(
             category=category,
-            difference=_difference(come, [category], now, usual),
+            difference=compared(_by_day(come, [category]), through),
         )
         for category in shown.categories
+    ]
+    spent = _by_day(
+        come,
+        [
+            category
+            for category in shown.categories
+            if category.kind is CategoryKind.SPENDING
+        ],
+    )
+    days = [
+        (day, compared(spent, day))
+        for day in _days(Span(first=month.first, last=through))
     ]
     return Comparison(
         month=month,
@@ -183,15 +217,10 @@ def compare_month(
         through=through,
         full_months=full,
         left_out=left_out,
-        spending=_difference(
-            come,
-            [
-                category
-                for category in shown.categories
-                if category.kind is CategoryKind.SPENDING
-            ],
-            now,
-            usual,
+        spending=days[-1][1],
+        pace=tuple(
+            PaceDay(day=day, spent=each.amount, usual=each.usual)
+            for day, each in days
         ),
         changes=tuple(
             sorted(
@@ -291,32 +320,36 @@ def _same_days(other: Span, month: Span, through: date) -> Span:
     )
 
 
-def _difference(
-    money: Sequence[Money],
-    categories: Collection[Category],
-    now: Span,
-    usual: Sequence[Span],
-) -> Difference:
-    """These Categories, all of one Kind, taken together."""
+def _days(span: Span) -> Iterable[date]:
+    count = (span.last - span.first).days + 1
+    return (span.first + index * _DAY for index in range(count))
+
+
+def _by_day(
+    money: Iterable[Money], categories: Collection[Category]
+) -> dict[date, Decimal]:
+    """What these Categories, all of one Kind, come to on each day that has
+    any."""
     ids = {category.id for category in categories}
     is_income = any(
         category.kind is CategoryKind.INCOME for category in categories
     )
-    filed = [piece for piece in money if piece.category_id in ids]
+    by_day: dict[date, Decimal] = {}
+    for piece in money:
+        if piece.category_id in ids:
+            # Subtracted, not negated: "-0.00" is no amount.
+            signed = piece.amount if is_income else ZERO - piece.amount
+            by_day[piece.day] = by_day.get(piece.day, ZERO) + signed
+    return by_day
 
-    def amount(days: Span) -> Decimal:
-        total = sum(
-            (
-                piece.amount
-                for piece in filed
-                if days.first <= piece.day <= days.last
-            ),
-            ZERO,
-        )
-        # Subtracted, not negated: "-0.00" is no amount.
-        return total if is_income else ZERO - total
 
-    middle = median(amount(days) for days in usual)
+def _difference(
+    by_day: Mapping[date, Decimal], now: Span, usual: Sequence[Span]
+) -> Difference:
+    def amount(span: Span) -> Decimal:
+        return sum((by_day.get(day, ZERO) for day in _days(span)), ZERO)
+
+    middle = median(amount(span) for span in usual)
     return Difference(
         amount=amount(now),
         # An even number of months can put it between two pennies; zero is

@@ -113,6 +113,11 @@ export const COMPARISON: Schemas["ComparisonResponse"] = {
   ],
   left_out: [],
   spending: { amount: "5.00", usual: "12.00", difference: "-7.00" },
+  pace: Array.from({ length: 14 }, (_, index) => ({
+    day: `2026-05-${String(index + 1).padStart(2, "0")}`,
+    spent: "5.00",
+    usual: "12.00",
+  })),
   changes: [
     {
       category_id: "c1",

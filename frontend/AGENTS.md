@@ -134,7 +134,8 @@ which every write reaches through `refreshLeftToFile` except those of Categories
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
 a phone, with the names in place (`stickyName` in `src/pages/tables.ts`).
 
-Its charts (`charts/`, `@mantine/charts` over recharts) draw the figures the table has.
+Its charts (`charts/`, `@mantine/charts` over recharts) draw the figures the table has;
+`PaceLines` alone has days of its own, and what it says at its end is in words above it (`MonthPace`).
 `charts/index.ts` is the one door to the library, which weighs half as much as the whole app:
 `ChartFrame.tsx` alone imports it, lazily, so that no other screen loads it. A new chart is a
 component in `charts/`, exported from both, and shown inside a `ChartFrame`, which stands in

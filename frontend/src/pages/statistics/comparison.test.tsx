@@ -76,6 +76,42 @@ it("says how far the data goes, what the month is compared to and which months a
   ]);
 });
 
+it.each([
+  {
+    how: "less, by the day the data goes through",
+    comparison: COMPARISON,
+    words: "By 14 May 2026 you had spent £7.00 less than by the same day of the previous month.",
+    beside: "April 2026",
+  },
+  {
+    how: "more, over a whole month",
+    comparison: {
+      ...COMPARISON,
+      compared_to: "typical_month",
+      through: "2026-05-31",
+      spending: { amount: "12.50", usual: "12.00", difference: "0.50" },
+    } satisfies typeof COMPARISON,
+    words: "Over the whole month you spent £0.50 more than in a typical month.",
+    beside: "Usual",
+  },
+  {
+    how: "as much",
+    comparison: {
+      ...COMPARISON,
+      spending: { amount: "12.00", usual: "12.00", difference: "0.00" },
+    },
+    words: "By 14 May 2026 you had spent as much as by the same day of the previous month.",
+    beside: "April 2026",
+  },
+])("says whether the month goes faster than usual: $how", async ({ comparison, words, beside }) => {
+  await start("/statistics?scale=month", { "GET /statistics/comparison": () => comparison });
+
+  const inside = within(await section());
+  await inside.findByText(words);
+  const lines = inside.getByRole("group", { name: "Lines" });
+  expect(Array.from(lines.children, (line) => line.textContent)).toEqual(["May 2026", beside]);
+});
+
 it("keeps the rest of the page when the comparison cannot be read", async () => {
   let isDown = true;
   const { user } = await start("/statistics?scale=month", {

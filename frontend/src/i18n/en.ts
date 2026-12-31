@@ -639,6 +639,26 @@ export const en = {
       `There is nothing to compare ${month} with yet. It takes a whole month before it, and statements that reach it.`,
     /** For a month the data does not cover to its end. */
     sameDays: (days: string) => `Only ${days} is counted, and as many days of any other month.`,
+    /** Spending from the 1st of the month on, beside what the month is compared to. */
+    pace: {
+      lines: "Lines",
+      chart: (month: string) => `Spending from the start of the month, day by day: ${month}`,
+      /** Of a month the data does not cover to its end; `how` is one of the three below. */
+      soFar: {
+        typical_month: (day: string, how: string) =>
+          `By ${day} you had spent ${how} by the same day of a typical month.`,
+        previous_month: (day: string, how: string) =>
+          `By ${day} you had spent ${how} by the same day of the previous month.`,
+      },
+      whole: {
+        typical_month: (how: string) => `Over the whole month you spent ${how} in a typical month.`,
+        previous_month: (how: string) =>
+          `Over the whole month you spent ${how} in the previous month.`,
+      },
+      more: (amount: string) => `${amount} more than`,
+      less: (amount: string) => `${amount} less than`,
+      same: "as much as",
+    },
     asUsual: "No category differs.",
     thisMonth: "This month",
     /** The column of what the month is compared to. */

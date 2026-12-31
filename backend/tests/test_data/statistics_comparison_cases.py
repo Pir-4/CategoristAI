@@ -430,3 +430,90 @@ COMPARISON_CASES: list[ComparisonCase] = [
         spending=("55.00", "150.00", "-95.00"),
     ),
 ]
+
+
+@dataclass(frozen=True)
+class PaceCase:
+    id: str
+    month: date
+    checked: date
+    today: date
+    money: list[Money]
+    days: int
+    ends: list[tuple[str, str, str]]
+    """The last of the days: the day, spent since the 1st, and usual."""
+
+
+# How spending ran from the 1st on: every day is what was spent up to it.
+PACE_CASES: list[PaceCase] = [
+    PaceCase(
+        # Up to the 2nd, two months of three had spent 30. Of each day alone
+        # the median is nothing. A refund takes the line back down, and what
+        # is past the day the data goes through is not there yet.
+        id="it_ends_where_the_data_goes_beside_the_median_up_to_each_day",
+        month=date(2026, 4, 1),
+        checked=date(2026, 4, 3),
+        today=date(2026, 4, 9),
+        money=[
+            on("01-01", "-30.00"),
+            on("02-02", "-30.00"),
+            on("03-03", "-30.00"),
+            on("04-01", "-5.00"),
+            on("04-01", "2000.00", "Salary"),
+            on("04-01", "-70.00", "Broker"),
+            on("04-02", "2.00"),
+            on("04-02", "-9.00", None),
+            on("04-03", "-7.00", "Cinema"),
+            on("04-04", "-40.00"),
+        ],
+        days=3,
+        ends=[
+            ("04-01", "5.00", "0.00"),
+            ("04-02", "3.00", "30.00"),
+            ("04-03", "10.00", "30.00"),
+        ],
+    ),
+    PaceCase(
+        id="a_shorter_month_stays_at_its_end",
+        month=_MARCH,
+        checked=date(2026, 3, 30),
+        today=_WHOLE_MARCH,
+        money=[
+            on("02-27", "-1.00"),
+            on("02-28", "-20.00"),
+            on("03-01", "-5.00"),
+            on("03-30", "-50.00"),
+        ],
+        days=30,
+        ends=[
+            ("03-27", "5.00", "1.00"),
+            ("03-28", "5.00", "21.00"),
+            ("03-29", "5.00", "21.00"),
+            ("03-30", "55.00", "21.00"),
+        ],
+    ),
+    PaceCase(
+        # The last of its days has the rest of a longer month, as the
+        # comparison of the two has.
+        id="a_month_that_is_over_ends_on_the_whole_of_the_others",
+        month=date(2026, 2, 9),
+        checked=date(2026, 3, 3),
+        today=date(2026, 3, 5),
+        money=[
+            on("01-28", "-3.00"),
+            on("01-31", "-20.00"),
+            on("02-28", "-50.00"),
+        ],
+        days=28,
+        ends=[("02-27", "0.00", "0.00"), ("02-28", "50.00", "23.00")],
+    ),
+    PaceCase(
+        id="with_nothing_to_compare_to_there_is_none",
+        month=date(2026, 1, 1),
+        checked=date(2026, 1, 20),
+        today=date(2026, 1, 20),
+        money=[on("01-02", "-10.00")],
+        days=0,
+        ends=[],
+    ),
+]
