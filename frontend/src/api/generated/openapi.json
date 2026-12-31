@@ -2474,15 +2474,30 @@
             ],
             "description": "What every figure is in; null for a User with no Account."
           },
+          "income": {
+            "$ref": "#/components/schemas/KindLinesResponse",
+            "description": "Money in is positive. The total has the interest too, which is in none of the groups."
+          },
+          "interest": {
+            "$ref": "#/components/schemas/LineResponse",
+            "description": "Income without a Category: it is never filed."
+          },
           "not_filed": {
             "$ref": "#/components/schemas/NotFiledResponse"
           },
           "period": {
             "$ref": "#/components/schemas/SpanResponse"
           },
+          "savings": {
+            "$ref": "#/components/schemas/KindLinesResponse",
+            "description": "What was put aside; below zero when more was taken back. Neither spending nor income."
+          },
           "spending": {
             "$ref": "#/components/schemas/KindLinesResponse",
             "description": "Money out is positive; refunds larger than the purchases make a negative figure."
+          },
+          "what_is_left": {
+            "$ref": "#/components/schemas/WhatIsLeftResponse"
           }
         },
         "required": [
@@ -2492,7 +2507,11 @@
           "currencies",
           "anything_filed",
           "spending",
-          "not_filed"
+          "income",
+          "interest",
+          "savings",
+          "not_filed",
+          "what_is_left"
         ],
         "title": "StatisticsResponse",
         "type": "object"
@@ -3230,6 +3249,63 @@
           }
         },
         "title": "UserUpdate",
+        "type": "object"
+      },
+      "WhatIsLeftResponse": {
+        "description": "What the whole period comes to. The figures are null in a period\nwithout data.",
+        "properties": {
+          "from_earlier_money": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of the savings that was more than Net Income, so came from money the User already had. Null when there is none.",
+            "title": "From Earlier Money"
+          },
+          "net_income": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Income less spending. What was put aside is part of it.",
+            "title": "Net Income"
+          },
+          "provisional": {
+            "description": "Whether money of this period has no Category yet, so is in no total.",
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "savings_rate": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Net Income as a share of income: 0.25 is a quarter, and below zero spending was above income. Null without income, and for a week.",
+            "title": "Savings Rate"
+          }
+        },
+        "required": [
+          "net_income",
+          "savings_rate",
+          "from_earlier_money",
+          "provisional"
+        ],
+        "title": "WhatIsLeftResponse",
         "type": "object"
       }
     },
@@ -5118,7 +5194,7 @@
     },
     "/api/v1/statistics": {
       "get": {
-        "description": "What was spent, by Category and month of the current year, in one\ncurrency.",
+        "description": "What was earned, spent and put aside, by Category and month of the\ncurrent year, and what is left of it, in one currency.",
         "operationId": "get_statistics_api_v1_statistics_get",
         "parameters": [
           {

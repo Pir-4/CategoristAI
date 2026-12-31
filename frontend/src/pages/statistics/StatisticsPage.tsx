@@ -14,10 +14,11 @@ import { LoadFailed } from "../LoadFailed";
 import { LeftToFile } from "./LeftToFile";
 import { PeriodBar } from "./PeriodBar";
 import { useStatistics } from "./queries";
+import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTable } from "./StatisticsTable";
 import { useStatisticsView } from "./view";
 
-/** What the User's money went on, by Category and month. */
+/** What the User earned, spent and put aside, by Category and month. */
 export function StatisticsPage() {
   const { statistics: text, shell } = useMessages();
   const { view, chooseCurrency } = useStatisticsView();
@@ -71,6 +72,7 @@ export function StatisticsPage() {
       {data?.anything_filed && (
         <Stack aria-busy={statistics.isPlaceholderData}>
           <PeriodBar period={data.period} />
+          <StatisticsSummary statistics={data} />
           <StatisticsTable statistics={data} />
         </Stack>
       )}

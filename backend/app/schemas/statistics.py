@@ -109,6 +109,43 @@ class NotFiledResponse(BaseModel):
     money_out: LineResponse
 
 
+class WhatIsLeftResponse(BaseModel):
+    """What the whole period comes to. The figures are null in a period
+    without data."""
+
+    net_income: Decimal | None = Field(
+        description="Income less spending. What was put aside is part of it."
+    )
+    savings_rate: Decimal | None = Field(
+        description=(
+            "Net Income as a share of income: 0.25 is a quarter, and below "
+            "zero spending was above income. Null without income, and for a "
+            "week."
+        )
+    )
+    from_earlier_money: Decimal | None = Field(
+        description=(
+            "The part of the savings that was more than Net Income, so came "
+            "from money the User already had. Null when there is none."
+        )
+    )
+    provisional: bool = Field(
+        description=(
+            "Whether money of this period has no Category yet, so is in no "
+            "total."
+        )
+    )
+
+    @classmethod
+    def of(cls, left, /) -> WhatIsLeftResponse:
+        return cls(
+            net_income=left.net_income,
+            savings_rate=left.savings_rate,
+            from_earlier_money=left.from_earlier_money,
+            provisional=left.provisional,
+        )
+
+
 class StatisticsResponse(BaseModel):
     period: SpanResponse
     columns: list[ColumnResponse]
@@ -130,7 +167,23 @@ class StatisticsResponse(BaseModel):
             "negative figure."
         ),
     )
+    income: KindLinesResponse = Field(
+        description=(
+            "Money in is positive. The total has the interest too, which is "
+            "in none of the groups."
+        ),
+    )
+    interest: LineResponse = Field(
+        description="Income without a Category: it is never filed."
+    )
+    savings: KindLinesResponse = Field(
+        description=(
+            "What was put aside; below zero when more was taken back. Neither "
+            "spending nor income."
+        ),
+    )
     not_filed: NotFiledResponse
+    what_is_left: WhatIsLeftResponse
 
     @classmethod
     def of(cls, statistics) -> StatisticsResponse:
@@ -152,8 +205,12 @@ class StatisticsResponse(BaseModel):
             currencies=statistics.currencies,
             anything_filed=statistics.anything_filed,
             spending=KindLinesResponse.of(figures.spending),
+            income=KindLinesResponse.of(figures.income),
+            interest=LineResponse.of(figures.interest),
+            savings=KindLinesResponse.of(figures.savings),
             not_filed=NotFiledResponse(
                 money_in=LineResponse.of(figures.not_filed.money_in),
                 money_out=LineResponse.of(figures.not_filed.money_out),
             ),
+            what_is_left=WhatIsLeftResponse.of(figures.what_is_left),
         )

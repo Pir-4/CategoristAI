@@ -49,7 +49,7 @@ export const GROCERIES: Schemas["CategoryResponse"] = {
 
 /**
  * 2026 in pounds on 20 May, filed from 1 March: Groceries, in no group, bought
- * for 12.00 in April, and nothing left to file.
+ * for 12.00 in April, nothing earned or put aside, and nothing left to file.
  */
 export const STATISTICS: Schemas["StatisticsResponse"] = (() => {
   const line = (april: string) => ({
@@ -80,6 +80,15 @@ export const STATISTICS: Schemas["StatisticsResponse"] = (() => {
         },
       ],
     },
+    income: { ...line("0.00"), groups: [] },
+    interest: line("0.00"),
+    savings: { ...line("0.00"), groups: [] },
     not_filed: { money_in: line("0.00"), money_out: line("0.00") },
+    what_is_left: {
+      net_income: "-12.00",
+      savings_rate: null,
+      from_earlier_money: null,
+      provisional: false,
+    },
   };
 })();

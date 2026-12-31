@@ -14,7 +14,7 @@ nothing was asked about that time yet, or it has not come.
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum, auto
 from uuid import UUID
@@ -24,6 +24,11 @@ from app.models import Account, Category, CategoryGroup
 from app.services.statistics_periods import Period, Span
 
 ZERO = Decimal("0.00")
+
+_RATE = Decimal("0.001")
+"""A Savings Rate is given to a tenth of a per cent."""
+
+_WEEK = timedelta(days=7)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +44,10 @@ class Money:
     account_id: UUID
 
     category_id: UUID | None
-    """None: not filed yet."""
+    """None: not filed yet, or interest."""
+
+    is_interest: bool = False
+    """Income by itself: it has no Category and is never asked for one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,53 +112,120 @@ class NotFiled:
 
 
 @dataclass(frozen=True, slots=True)
+class WhatIsLeft:
+    """What the whole period comes to. Every figure is None in one without
+    data."""
+
+    net_income: Decimal | None
+    """Income less spending. What was put aside comes out of it and does not
+    reduce it (GLOSSARY: Net Income)."""
+
+    savings_rate: Decimal | None
+    """Net Income as a share of income: 0.25 is a quarter. None without
+    income, and for a week, where the salary either is or is not."""
+
+    from_earlier_money: Decimal | None
+    """The part of the savings that was more than Net Income, so came from
+    money the owner already had. None when there is no such part."""
+
+    provisional: bool
+    """Whether the period has money that is not filed, so is in no total."""
+
+
+@dataclass(frozen=True, slots=True)
 class PeriodFigures:
     period: Period
     columns: tuple[Column, ...]
     spending: KindRows
+    income: KindRows
+    """Its line has the interest too, which is in none of the groups."""
+
+    interest: Line
+    savings: KindRows
+    """What was put aside. Below zero when more was taken back."""
+
     not_filed: NotFiled
+    what_is_left: WhatIsLeft
 
 
 def read_period(
-    money: Iterable[Money], shown: Shown, period: Period, today: date
+    money: Iterable[Money],
+    shown: Shown,
+    period: Period,
+    today: date,
+    *,
+    filed_from: date | None = None,
 ) -> PeriodFigures:
     """The figures of one period.
 
     `money` may be all there is, not only the period's: without a Filing
     Start it is the first of an Account's money that opens its columns.
+    `filed_from` is the day an Account with interest and nothing to file, such
+    as a vault, counts from, as nothing about it says; without it, it does not
+    count at all.
     """
     accounts = {account.id for account in shown.accounts}
     # What is dated ahead counts when its day comes.
-    counted = [
+    come = [
         piece
         for piece in money
         if piece.account_id in accounts and piece.day <= today
     ]
-    columns = _columns(period, _beginning(counted, shown.accounts), today)
+    beginnings = _beginnings(come, shown.accounts, filed_from)
+    counted = [
+        piece
+        for piece in come
+        if not piece.is_interest
+        or piece.day >= beginnings.get(piece.account_id, date.max)
+    ]
+    columns = _columns(period, min(beginnings.values(), default=None), today)
     inside = [
         piece for piece in counted if period.first <= piece.day <= period.last
     ]
+    interest = [piece for piece in inside if piece.is_interest]
+    income = _of_kind(CategoryKind.INCOME, inside, shown, columns, interest)
+    spending = _of_kind(CategoryKind.SPENDING, inside, shown, columns)
+    savings = _of_kind(CategoryKind.SAVINGS, inside, shown, columns)
+    not_filed = _not_filed(inside, columns)
     return PeriodFigures(
         period=period,
         columns=columns,
-        spending=_of_kind(CategoryKind.SPENDING, inside, shown, columns),
-        not_filed=_not_filed(inside, columns),
+        spending=spending,
+        income=income,
+        interest=_line(interest, columns, _Way.IN),
+        savings=savings,
+        not_filed=not_filed,
+        what_is_left=_what_is_left(
+            period, income.line, spending.line, savings.line, not_filed
+        ),
     )
 
 
-def _beginning(
-    money: Iterable[Money], accounts: Iterable[Account]
-) -> date | None:
-    """The first day any of the Accounts is counted from: its Filing Start,
-    or, without one, the day of its first money. None when nothing says."""
+def _beginnings(
+    money: Iterable[Money],
+    accounts: Iterable[Account],
+    filed_from: date | None,
+) -> dict[UUID, date]:
+    """The day each of the Accounts is counted from: its Filing Start, or,
+    without one, the day of its first money that is filed or could be.
+    Interest is not: an Account with nothing else counts from `filed_from`.
+    One that nothing says anything of is left out."""
     first: dict[UUID, date] = {}
+    with_interest: set[UUID] = set()
     for piece in money:
+        if piece.is_interest:
+            with_interest.add(piece.account_id)
+            continue
         known = first.get(piece.account_id, piece.day)
         first[piece.account_id] = min(known, piece.day)
-    days = [
-        account.filing_start or first.get(account.id) for account in accounts
-    ]
-    return min((day for day in days if day is not None), default=None)
+    beginnings = {}
+    for account in accounts:
+        day = account.filing_start or first.get(account.id)
+        if day is None and account.id in with_interest:
+            day = filed_from
+        if day is not None:
+            beginnings[account.id] = day
+    return beginnings
 
 
 def _columns(
@@ -197,9 +272,12 @@ def _of_kind(
     money: Sequence[Money],
     shown: Shown,
     columns: Sequence[Column],
+    without_category: Sequence[Money] = (),
 ) -> KindRows:
     """The rows of one Kind. An archived Category is there only where it has
-    money; an active one always is, so that the owner finds it in its place."""
+    money; an active one always is, so that the owner finds it in its place.
+    `without_category` is money of this Kind that is in its line alone."""
+    way = _Way.IN if kind is CategoryKind.INCOME else _Way.OUT
     by_category: dict[UUID, list[Money]] = {}
     for piece in money:
         if piece.category_id is not None:
@@ -211,16 +289,15 @@ def _of_kind(
         and (category.is_active or category.id in by_category)
     ]
 
-    def total(categories: Iterable[Category]) -> Line:
-        return _line(
-            [
-                piece
-                for category in categories
-                for piece in by_category.get(category.id, ())
-            ],
-            columns,
-            _Way.OUT,
-        )
+    def total(
+        categories: Iterable[Category], besides: Iterable[Money] = ()
+    ) -> Line:
+        filed = [
+            piece
+            for category in categories
+            for piece in by_category.get(category.id, ())
+        ]
+        return _line([*filed, *besides], columns, way)
 
     groups = []
     for group in (*shown.groups, None):
@@ -240,11 +317,15 @@ def _of_kind(
                     line=total(inside),
                 )
             )
-    return KindRows(groups=tuple(groups), line=total(listed))
+    return KindRows(groups=tuple(groups), line=total(listed, without_category))
 
 
 def _not_filed(money: Sequence[Money], columns: Sequence[Column]) -> NotFiled:
-    unfiled = [piece for piece in money if piece.category_id is None]
+    unfiled = [
+        piece
+        for piece in money
+        if piece.category_id is None and not piece.is_interest
+    ]
     return NotFiled(
         money_in=_line(
             [piece for piece in unfiled if piece.amount > ZERO],
@@ -257,3 +338,40 @@ def _not_filed(money: Sequence[Money], columns: Sequence[Column]) -> NotFiled:
             _Way.OUT,
         ),
     )
+
+
+def _what_is_left(
+    period: Period,
+    income: Line,
+    spending: Line,
+    savings: Line,
+    not_filed: NotFiled,
+) -> WhatIsLeft:
+    provisional = bool(not_filed.money_in.total or not_filed.money_out.total)
+    if income.total is None or spending.total is None or savings.total is None:
+        return WhatIsLeft(
+            net_income=None,
+            savings_rate=None,
+            from_earlier_money=None,
+            provisional=provisional,
+        )
+    net_income = income.total - spending.total
+    # Spending above income is no savings: it adds nothing to what was put
+    # aside out of earlier money.
+    from_earlier = savings.total - max(net_income, ZERO)
+    is_a_week = period.last - period.first < _WEEK
+    return WhatIsLeft(
+        net_income=net_income,
+        savings_rate=(
+            _share(net_income, income.total)
+            if income.total > ZERO and not is_a_week
+            else None
+        ),
+        from_earlier_money=from_earlier if from_earlier > ZERO else None,
+        provisional=provisional,
+    )
+
+
+def _share(part: Decimal, whole: Decimal) -> Decimal:
+    # Zero is added, as rounding a small negative makes "-0.000".
+    return (part / whole).quantize(_RATE) + ZERO
