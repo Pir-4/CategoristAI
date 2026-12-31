@@ -133,11 +133,17 @@ which every write reaches through `refreshLeftToFile` except those of Categories
 order of Accounts, which call it themselves. Its table is the one that scrolls sideways on
 a phone, with the names in place (`stickyName` in `src/pages/tables.ts`).
 
+A figure with something behind it is a `FigureButton` and opens `Entries`, the list of what it is
+made of. That list has a key of its own (`STATISTICS_ENTRIES`) and is read once each time it is
+opened, so a row filed there keeps its place while the figures are read again. `changeRows`
+changes its rows where they stand, and `changeEntries` does it for a write to a split, whose
+purchases no other list has.
+
 A form that edits sends only what was changed in it: what it was opened with may be old by
 now, and would take back a change made in another tab.
 
 A choice in a row moves the focus to the next row with a picker, and at the end of a page
-to the button of the next one; `Paged` tells its list when a page was turned by keyboard.
+to the button of the next one (`usePickers`, `src/pages/accounts/`); `Paged` tells its list when a page was turned by keyboard.
 On a touch screen the field is left instead: the next one would bring up the keyboard.
 A field that closes when its save is answered takes the focus only if the User is still
 there.
@@ -156,10 +162,11 @@ menu. Whatever dragging does, a menu does too (`MoveItems`, `MoveCategory`), for
 and a phone. Tests drag with `pickUp` (`src/testing/dragging.ts`).
 
 A Drawer or a Modal about one row of a list is kept by `usePanel`; `ConfirmAction` is the
-body of one that asks before it does something.
+body of one that asks before it does something. One that opens over another shares a
+`Drawer.Stack` with it, and both return the focus by hand (`Entries`, `SplitDrawer`).
 
 A transfer sent to someone is split into purchases from its row (`TransactionSplit`, the
-`SplitPanel` it opens; `src/pages/reimbursements/`). On the screen it is a "split", in code a
+`SplitPanel` it opens in a `SplitDrawer`; `src/pages/reimbursements/`). On the screen it is a "split", in code a
 Reimbursement. It is created by its first purchase and goes with its last one, which the
 answer to deleting it tells and not the page: an empty one would keep the transfer from being
 filed. Other transfers join it from any Account

@@ -240,6 +240,33 @@ class Scale(StrEnum):
     WEEK = auto()
 
 
+class StatisticsRow(StrEnum):
+    """The rows of the Statistics page that have figures. The first three take
+    more to name: which Category, which group of which Kind, which Kind."""
+
+    CATEGORY = auto()
+    GROUP = auto()
+    """The Categories of one Kind in a group, or in none."""
+
+    KIND = auto()
+    INTEREST = auto()
+    NOT_FILED_IN = auto()
+    NOT_FILED_OUT = auto()
+
+
+class EntryKind(StrEnum):
+    """What one piece of the money behind a figure is."""
+
+    TRANSACTION = auto()
+    """A Transaction, whole."""
+
+    PURCHASE = auto()
+    """A Reimbursed Purchase (GLOSSARY)."""
+
+    REMAINDER = auto()
+    """What the transfers of a Reimbursement have not accounted for yet."""
+
+
 class BatchStatus(StrEnum):
     """An Upload Batch is a Draft until it is confirmed."""
 

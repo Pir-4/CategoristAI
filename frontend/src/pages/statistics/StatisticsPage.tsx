@@ -6,13 +6,18 @@ import {
   Loader,
   SegmentedControl,
   Stack,
+  Text,
   Title,
 } from "@mantine/core";
 import { Link } from "react-router";
-import { useMessages } from "../../i18n";
+import { useFormat, useMessages } from "../../i18n";
 import { LoadFailed } from "../LoadFailed";
+import { usePanel } from "../usePanel";
+import type { Cell, OpenFigure } from "./cells";
+import { Entries } from "./Entries";
 import { LeftToFile } from "./LeftToFile";
 import { PeriodBar } from "./PeriodBar";
+import { columnFullName, periodName } from "./periodNames";
 import { useStatistics } from "./queries";
 import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTable } from "./StatisticsTable";
@@ -25,6 +30,28 @@ export function StatisticsPage() {
   const { view, chooseCurrency, show, showEverything } = useStatisticsView();
   const statistics = useStatistics(view);
   const { data } = statistics;
+  const format = useFormat();
+  const opened = usePanel<Cell | null>(null);
+
+  const openFigure: OpenFigure = (row, name, index, openedWith) => {
+    const column = index === null ? undefined : data?.columns[index];
+    if (!data?.currency) {
+      return;
+    }
+    const { first, last } = column ?? data.period;
+    const { hidden_category_id, hidden_account_id } = view;
+    opened.open({
+      row,
+      openedWith,
+      first,
+      last,
+      shown: { currency: data.currency, hidden_category_id, hidden_account_id },
+      name,
+      period: column
+        ? columnFullName(data.period.scale, column, format)
+        : periodName(data.period, format),
+    });
+  };
 
   return (
     // A Category's name can be one long word: it breaks rather than widen the page.
@@ -81,8 +108,12 @@ export function StatisticsPage() {
       {data?.anything_filed && (
         <Stack aria-busy={statistics.isPlaceholderData}>
           <PeriodBar period={data.period} />
-          <StatisticsSummary statistics={data} />
-          <StatisticsTable statistics={data} />
+          <StatisticsSummary statistics={data} onOpen={openFigure} />
+          <Text size="xs" c="dimmed">
+            {text.openHint}
+          </Text>
+          <StatisticsTable statistics={data} onOpen={openFigure} />
+          <Entries panel={opened} statistics={data} />
         </Stack>
       )}
       {data?.currency && (

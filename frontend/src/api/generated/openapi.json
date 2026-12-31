@@ -1421,6 +1421,16 @@
         "title": "DraftBalance",
         "type": "object"
       },
+      "EntryKind": {
+        "description": "What one piece of the money behind a figure is.",
+        "enum": [
+          "transaction",
+          "purchase",
+          "remainder"
+        ],
+        "title": "EntryKind",
+        "type": "string"
+      },
       "ErrorCode": {
         "description": "Stable machine-readable ids returned to the client and logged.",
         "enum": [
@@ -2483,6 +2493,51 @@
         "title": "SpreadUpdate",
         "type": "object"
       },
+      "StatisticsEntryResponse": {
+        "description": "One piece of the money behind a figure.",
+        "properties": {
+          "amount": {
+            "description": "What it adds to the figure, the fee included, with the sign the figure has: the entries add up to it.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "day": {
+            "description": "The day it counts on.",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind",
+            "description": "A `transaction`, whole; a `purchase` its transfers were split into; or the `remainder`, what these have not accounted for yet."
+          },
+          "purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a `purchase` alone."
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionResponse",
+            "description": "The Transaction it is in: for a `purchase` and a `remainder` the earliest transfer of their Reimbursement."
+          }
+        },
+        "required": [
+          "kind",
+          "day",
+          "amount",
+          "transaction",
+          "purchase"
+        ],
+        "title": "StatisticsEntryResponse",
+        "type": "object"
+      },
       "StatisticsResponse": {
         "properties": {
           "anything_filed": {
@@ -2557,6 +2612,19 @@
         ],
         "title": "StatisticsResponse",
         "type": "object"
+      },
+      "StatisticsRow": {
+        "description": "The rows of the Statistics page that have figures. The first three take\nmore to name: which Category, which group of which Kind, which Kind.",
+        "enum": [
+          "category",
+          "group",
+          "kind",
+          "interest",
+          "not_filed_in",
+          "not_filed_out"
+        ],
+        "title": "StatisticsRow",
+        "type": "string"
       },
       "TokenResponse": {
         "description": "What a page may hold: the short-lived access token, nothing more.\n\nThe refresh token is never part of a body: it travels only as an httpOnly\ncookie the page's scripts cannot read (ADR-0007).",
@@ -5240,6 +5308,24 @@
         "operationId": "get_statistics_api_v1_statistics_get",
         "parameters": [
           {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          },
+          {
             "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
             "in": "query",
             "name": "hidden_category_id",
@@ -5300,24 +5386,6 @@
               "description": "Any day of the period. Without one, or with one still to come, the current period.",
               "title": "Day"
             }
-          },
-          {
-            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
-            "in": "query",
-            "name": "currency",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Currency"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
-              "title": "Currency"
-            }
           }
         ],
         "responses": {
@@ -5348,6 +5416,189 @@
           }
         ],
         "summary": "Get Statistics",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/statistics/entries": {
+      "get": {
+        "description": "What one figure of the page is made of, the newest first. It adds up to\nthe figure, asked for with the same currency and the same things hidden.\nNothing for a row that is not on the page.",
+        "operationId": "get_statistics_entries_api_v1_statistics_entries_get",
+        "parameters": [
+          {
+            "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The currency to show; they are never added up. Without one, or with one no Account is in, that of the first Account.",
+              "title": "Currency"
+            }
+          },
+          {
+            "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+            "in": "query",
+            "name": "hidden_category_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Categories to leave out of every figure. One that is not the User's is ignored: a bookmark outlives what it names.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Category Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+            "in": "query",
+            "name": "hidden_account_id",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "Accounts to leave out, with all their money, filed or not. One that is not the User's is ignored.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "title": "Hidden Account Id",
+              "type": "array"
+            }
+          },
+          {
+            "description": "The first day of the figure's column or, for a total, of the period.",
+            "in": "query",
+            "name": "first",
+            "required": true,
+            "schema": {
+              "description": "The first day of the figure's column or, for a total, of the period.",
+              "format": "date",
+              "title": "First",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last one.",
+            "in": "query",
+            "name": "last",
+            "required": true,
+            "schema": {
+              "description": "The last one.",
+              "format": "date",
+              "title": "Last",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The row the figure is in: a Category by its `category_id`, a group by its `kind` and `group_id`, the total of a `kind`; the others need no more.",
+            "in": "query",
+            "name": "row",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatisticsRow",
+              "description": "The row the figure is in: a Category by its `category_id`, a group by its `kind` and `group_id`, the total of a `kind`; the others need no more."
+            }
+          },
+          {
+            "description": "For a `group` and a `kind`.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CategoryKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a `group` and a `kind`.",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "For a `group`. Without one, the Categories in no group.",
+            "in": "query",
+            "name": "group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a `group`. Without one, the Categories in no group.",
+              "title": "Group Id"
+            }
+          },
+          {
+            "description": "For a `category`.",
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a `category`.",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StatisticsEntryResponse"
+                  },
+                  "title": "Response Get Statistics Entries Api V1 Statistics Entries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Any error: the envelope with a stable `code`."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Statistics Entries",
         "tags": [
           "statistics"
         ]

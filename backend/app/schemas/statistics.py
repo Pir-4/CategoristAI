@@ -2,20 +2,30 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core import Currency, Scale
+from app.core import CategoryKind, Currency, EntryKind, Scale, StatisticsRow
+from app.schemas.reimbursements import PurchaseResponse
+from app.schemas.transactions import TransactionResponse
 
 
 class StatisticsSwitches(BaseModel):
-    """What the User switched off. The query of every part of the page extends
-    this one, so that no two of them disagree.
+    """What the whole page is narrowed to: a currency, and what the User
+    switched off. The query of every part of it extends this one, so that no
+    two of them disagree.
 
     The hidden ones are named and not the shown, so that a Category created
     tomorrow is shown."""
 
     model_config = ConfigDict(extra="forbid")
 
+    currency: Currency | None = Field(
+        default=None,
+        description=(
+            "The currency to show; they are never added up. Without one, or "
+            "with one no Account is in, that of the first Account."
+        ),
+    )
     hidden_category_id: list[UUID] = Field(
         default=[],
         description=(
@@ -49,13 +59,46 @@ class StatisticsQuery(StatisticsSwitches):
             "the current period."
         ),
     )
-    currency: Currency | None = Field(
-        default=None,
+
+
+class StatisticsEntriesQuery(StatisticsSwitches):
+    """Which figure to look behind."""
+
+    first: date = Field(
         description=(
-            "The currency to show; they are never added up. Without one, or "
-            "with one no Account is in, that of the first Account."
-        ),
+            "The first day of the figure's column or, for a total, of the "
+            "period."
+        )
     )
+    last: date = Field(description="The last one.")
+    row: StatisticsRow = Field(
+        description=(
+            "The row the figure is in: a Category by its `category_id`, a "
+            "group by its `kind` and `group_id`, the total of a `kind`; the "
+            "others need no more."
+        )
+    )
+    kind: CategoryKind | None = Field(
+        default=None, description="For a `group` and a `kind`."
+    )
+    group_id: UUID | None = Field(
+        default=None,
+        description=("For a `group`. Without one, the Categories in no group."),
+    )
+    category_id: UUID | None = Field(
+        default=None, description="For a `category`."
+    )
+
+    @model_validator(mode="after")
+    def _names_its_row(self) -> StatisticsEntriesQuery:
+        needed = {
+            StatisticsRow.CATEGORY: "category_id",
+            StatisticsRow.GROUP: "kind",
+            StatisticsRow.KIND: "kind",
+        }.get(self.row)
+        if needed is not None and getattr(self, needed) is None:
+            raise ValueError(f"{self.row} needs {needed}")
+        return self
 
 
 class SpanResponse(BaseModel):
@@ -272,4 +315,46 @@ class StatisticsResponse(BaseModel):
                 money_out=LineResponse.of(figures.not_filed.money_out),
             ),
             what_is_left=WhatIsLeftResponse.of(figures.what_is_left),
+        )
+
+
+class StatisticsEntryResponse(BaseModel):
+    """One piece of the money behind a figure."""
+
+    kind: EntryKind = Field(
+        description=(
+            "A `transaction`, whole; a `purchase` its transfers were split "
+            "into; or the `remainder`, what these have not accounted for yet."
+        )
+    )
+    day: date = Field(description="The day it counts on.")
+    amount: Decimal = Field(
+        description=(
+            "What it adds to the figure, the fee included, with the sign the "
+            "figure has: the entries add up to it."
+        )
+    )
+    transaction: TransactionResponse = Field(
+        description=(
+            "The Transaction it is in: for a `purchase` and a `remainder` the "
+            "earliest transfer of their Reimbursement."
+        )
+    )
+    purchase: PurchaseResponse | None = Field(
+        description="Of a `purchase` alone."
+    )
+
+    @classmethod
+    def of(cls, entry, /) -> StatisticsEntryResponse:
+        """Build from the service's `EntryView`."""
+        return cls(
+            kind=entry.money.kind,
+            day=entry.money.day,
+            amount=entry.amount,
+            transaction=TransactionResponse.model_validate(entry.transaction),
+            purchase=(
+                PurchaseResponse.model_validate(entry.purchase)
+                if entry.purchase
+                else None
+            ),
         )
