@@ -28,6 +28,17 @@ export function createFormat(language: Language) {
     minute: "2-digit",
   });
 
+  const months = new Intl.DateTimeFormat(locale, {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const fullMonths = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
   /** The backend sends money as text; two decimals fit a number exactly enough to show. */
   function money(amount: string, currency: string, options?: Intl.NumberFormatOptions): string {
     return new Intl.NumberFormat(locale, { style: "currency", currency, ...options }).format(
@@ -60,5 +71,10 @@ export function createFormat(language: Language) {
     /** “1–4 Feb 2026”; one day when both are the same. */
     period: (first: string, last: string) =>
       days.formatRange(calendarDay(first), calendarDay(last)),
+    /** “November 2026”, by any of its days. */
+    month: (value: string) => fullMonths.format(calendarDay(value)),
+    /** “Nov 2026 – Oct 2027”. */
+    months: (first: string, last: string) =>
+      months.formatRange(calendarDay(first), calendarDay(last)),
   };
 }

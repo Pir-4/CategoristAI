@@ -103,8 +103,8 @@ internal. One that changes the confirmed history calls `forgetConfirmed`, so no
 page shows an old Balance or list. `LoadFailed` stands in for data a page could not load, and
 `Paged` shows a long list a page at a time. Transactions have two tables, over shared cells
 (`transactionCells.tsx`): `HistoryTable`, an Account's by Purchase Day with its time
-(`format.moment`), with the User's Category (`TransactionCategory`) and Note
-(`TransactionNote`), and `StatementTable`, the rows of one file by the day the bank booked
+(`format.moment`), with the User's Category (`TransactionCategory`), Note
+(`TransactionNote`) and the months it covers (`TransactionSpread`), and `StatementTable`, the rows of one file by the day the bank booked
 them. What a row of the history offers is in `accounts/filing.ts`. Every change of a saved Transaction
 goes through `useUpdateTransaction`: the history is long, so what was sent is taken from
 the answer into the row instead of all of it being read again.

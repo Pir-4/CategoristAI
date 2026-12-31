@@ -330,6 +330,8 @@ async def apply_aliases(
             .values(
                 transaction_type=TransactionType.INTERNAL_TRANSFER,
                 category_id=None,
+                spread_months=None,
+                spread_first_month=None,
                 status=unfiled,
             )
         )

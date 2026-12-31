@@ -1193,6 +1193,8 @@ export interface components {
              * @description Position in the batch's file, counting data rows from 1. Absent for a row imported before positions were kept.
              */
             row_number: number | null;
+            /** @description The months this payment covers, if you said it covers several. Only one with a Category does. */
+            spread: components["schemas"]["SpreadResponse"] | null;
             /**
              * Start Date
              * Format: date-time
@@ -1431,7 +1433,7 @@ export interface components {
          * @description Stable machine-readable ids returned to the client and logged.
          * @enum {string}
          */
-        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "missing_payment_not_found" | "same_payment_not_found" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "place_not_found" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
+        ErrorCode: "unsupported_institution" | "empty_csv_file" | "csv_decode_failed" | "csv_format_unknown" | "csv_duplicate_headers" | "file_too_large" | "statement_currency_mismatch" | "statement_product_mismatch" | "row_validation_failed" | "row_missing_column" | "row_unknown_state" | "row_unknown_transaction_type" | "row_unknown_saving_operation" | "row_saving_amount_missing" | "row_description_rule_missing" | "row_internal_error" | "duplicate_transaction" | "transaction_persist_failed" | "duplicate_identity_in_batch" | "account_not_found" | "account_product_unknown" | "account_closed" | "account_has_open_draft" | "account_has_uploads" | "opening_balance_incomplete" | "alias_transfer_categorised" | "alias_transfer_in_reimbursement" | "balance_currency_mismatch" | "batch_not_found" | "draft_already_open" | "batch_already_confirmed" | "missing_payment_not_found" | "same_payment_not_found" | "transaction_not_found" | "transaction_category_not_found" | "transaction_type_not_categorisable" | "transaction_in_reimbursement" | "spread_without_category" | "category_not_found" | "category_name_already_taken" | "category_name_taken_by_archived" | "category_archived" | "place_not_found" | "category_group_not_found" | "category_group_name_already_taken" | "category_group_reference_not_found" | "reimbursement_not_found" | "reimbursed_purchase_not_found" | "reimbursement_transfer_not_found" | "reimbursement_transfer_wrong_kind" | "reimbursement_transfer_not_confirmed" | "reimbursement_transfer_reverted" | "reimbursement_transfer_already_grouped" | "reimbursement_transfer_already_filed" | "reimbursement_currency_mismatch" | "reimbursement_purchases_exceed_transfers" | "reimbursement_last_transfer" | "invalid_credentials" | "invalid_token" | "token_expired" | "refresh_token_invalid" | "permission_denied" | "user_not_found" | "login_already_taken" | "http_error" | "request_validation_failed" | "internal_error";
         /**
          * ErrorResponse
          * @description One envelope for every error response the API returns.
@@ -1743,6 +1745,31 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "pending_refund" | "foreign_product";
+        /** SpreadResponse */
+        SpreadResponse: {
+            /**
+             * First Month
+             * Format: date
+             * @description The first day of that month.
+             */
+            first_month: string;
+            /** Months */
+            months: number;
+        };
+        /**
+         * SpreadUpdate
+         * @description The months a payment covers, sent whole: it replaces what was said
+         *     before, the first month included.
+         */
+        SpreadUpdate: {
+            /**
+             * First Month
+             * @description The first of them, by any of its days. Left out or null, the month the payment was made in.
+             */
+            first_month?: string | null;
+            /** Months */
+            months: number;
+        };
         /**
          * TokenResponse
          * @description What a page may hold: the short-lived access token, nothing more.
@@ -1813,6 +1840,8 @@ export interface components {
             reimbursement_id: string | null;
             /** Reported Balance */
             reported_balance: string | null;
+            /** @description The months this payment covers, if you said it covers several. Only one with a Category does. */
+            spread: components["schemas"]["SpreadResponse"] | null;
             /**
              * Start Date
              * Format: date-time
@@ -1840,10 +1869,10 @@ export interface components {
          * @description What the owner may correct on a transaction, draft or confirmed.
          *
          *     A partial update: a field left out stays as it is. `null` means
-         *     different things per field, by what the column can hold: `category_id`
-         *     and `note` are optional, so an explicit `null` clears them; `merchant`,
-         *     `amount` and `fee` always hold a value, so `null` there changes nothing,
-         *     as on the other update endpoints.
+         *     different things per field, by what the column can hold: `category_id`,
+         *     `note` and `spread` are optional, so an explicit `null` clears them;
+         *     `merchant`, `amount` and `fee` always hold a value, so `null` there
+         *     changes nothing, as on the other update endpoints.
          *
          *     `amount` and `fee` are editable because correcting them is the entire
          *     point of a draft: the owner compares the figure the import produced
@@ -1878,6 +1907,8 @@ export interface components {
              * @description Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.
              */
             note?: string | null;
+            /** @description The months this payment covers. Refused without a Category; clearing the Category clears it. null takes it back. Left out, it stays as it is. */
+            spread?: components["schemas"]["SpreadUpdate"] | null;
         };
         /**
          * TransferNameResponse

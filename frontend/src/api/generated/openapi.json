@@ -792,6 +792,17 @@
             "description": "Position in the batch's file, counting data rows from 1. Absent for a row imported before positions were kept.",
             "title": "Row Number"
           },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The months this payment covers, if you said it covers several. Only one with a Category does."
+          },
           "start_date": {
             "format": "date-time",
             "title": "Start Date",
@@ -826,6 +837,7 @@
           "reported_balance",
           "transaction_type",
           "note",
+          "spread",
           "created_at",
           "row_number"
         ],
@@ -1372,6 +1384,7 @@
           "transaction_category_not_found",
           "transaction_type_not_categorisable",
           "transaction_in_reimbursement",
+          "spread_without_category",
           "category_not_found",
           "category_name_already_taken",
           "category_name_taken_by_archived",
@@ -2102,6 +2115,56 @@
         "title": "SkipReason",
         "type": "string"
       },
+      "SpreadResponse": {
+        "properties": {
+          "first_month": {
+            "description": "The first day of that month.",
+            "format": "date",
+            "title": "First Month",
+            "type": "string"
+          },
+          "months": {
+            "title": "Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "months",
+          "first_month"
+        ],
+        "title": "SpreadResponse",
+        "type": "object"
+      },
+      "SpreadUpdate": {
+        "additionalProperties": false,
+        "description": "The months a payment covers, sent whole: it replaces what was said\nbefore, the first month included.",
+        "properties": {
+          "first_month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first of them, by any of its days. Left out or null, the month the payment was made in.",
+            "title": "First Month"
+          },
+          "months": {
+            "maximum": 60.0,
+            "minimum": 2.0,
+            "title": "Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "SpreadUpdate",
+        "type": "object"
+      },
       "TokenResponse": {
         "description": "What a page may hold: the short-lived access token, nothing more.\n\nThe refresh token is never part of a body: it travels only as an httpOnly\ncookie the page's scripts cannot read (ADR-0007).",
         "properties": {
@@ -2270,6 +2333,17 @@
             ],
             "title": "Reported Balance"
           },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The months this payment covers, if you said it covers several. Only one with a Category does."
+          },
           "start_date": {
             "format": "date-time",
             "title": "Start Date",
@@ -2298,6 +2372,7 @@
           "reported_balance",
           "transaction_type",
           "note",
+          "spread",
           "created_at"
         ],
         "title": "TransactionResponse",
@@ -2328,7 +2403,7 @@
       },
       "TransactionUpdate": {
         "additionalProperties": false,
-        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`\nand `note` are optional, so an explicit `null` clears them; `merchant`,\n`amount` and `fee` always hold a value, so `null` there changes nothing,\nas on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
+        "description": "What the owner may correct on a transaction, draft or confirmed.\n\nA partial update: a field left out stays as it is. `null` means\ndifferent things per field, by what the column can hold: `category_id`,\n`note` and `spread` are optional, so an explicit `null` clears them;\n`merchant`, `amount` and `fee` always hold a value, so `null` there\nchanges nothing, as on the other update endpoints.\n\n`amount` and `fee` are editable because correcting them is the entire\npoint of a draft: the owner compares the figure the import produced\nagainst their banking app, fixes the rows the parser got wrong, and\nrepeats until the two agree. Without them the compare-and-fix loop\ncannot converge.\n\nThe dates and the Bank State are deliberately not editable. Both come\nfrom the bank rather than from a parsing decision, and both change the\norder of the balance chain the Reported Balance is checked against -\nan import bug is not fixed by moving a row to a different day.\n\n`status` is not here at all: it follows from the Category, set by the\nservice, so it can never say \"categorised\" over an empty Category.\nUnknown fields are refused rather than ignored, so a client still\nsending `status` is told instead of believing it was written.",
         "properties": {
           "amount": {
             "anyOf": [
@@ -2396,6 +2471,17 @@
             ],
             "description": "Your own words on the Transaction, whatever its type. null or blank text clears it. Left out, it stays as it is.",
             "title": "Note"
+          },
+          "spread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The months this payment covers. Refused without a Category; clearing the Category clears it. null takes it back. Left out, it stays as it is."
           }
         },
         "title": "TransactionUpdate",

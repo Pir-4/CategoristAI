@@ -1,4 +1,4 @@
-import { Box, Drawer, Table, useMantineTheme } from "@mantine/core";
+import { Box, Drawer, Group, Table, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { type ReactNode, useRef } from "react";
 import type { Schemas } from "../../api";
@@ -9,9 +9,10 @@ import { TransactionSplit } from "../reimbursements/TransactionSplit";
 import { PAGE_SIZE, WIDE, whole } from "../tables";
 import { AmountCell, Description } from "../transactionCells";
 import { usePanel } from "../usePanel";
-import { canBeFiled, canBeSplit } from "./filing";
+import { canBeFiled, canBeSplit, canBeSpread } from "./filing";
 import { TransactionCategory } from "./TransactionCategory";
 import { TransactionNote } from "./TransactionNote";
+import { TransactionSpread } from "./TransactionSpread";
 
 type Transaction = Schemas["TransactionResponse"];
 
@@ -24,7 +25,8 @@ interface HistoryTableProps {
 
 /**
  * Transactions of one Account in the order given, each with its Purchase Day
- * and what the User says of it: its Category or its split, and its Note.
+ * and what the User says of it: its Category or its split, its Note and the
+ * months it covers.
  */
 export function HistoryTable({ rows, currency, filingStart }: HistoryTableProps) {
   const { transactionTable: text, split: splitText } = useMessages();
@@ -170,7 +172,10 @@ function HistoryRow({ row, currency, category, wide }: HistoryRowProps) {
       </Table.Td>
       <Table.Td>
         <Description row={row} folded={[date, type]} />
-        <TransactionNote transaction={row} />
+        <Group gap={0} style={{ columnGap: "var(--mantine-spacing-sm)" }}>
+          <TransactionNote transaction={row} />
+          {canBeSpread(row) && <TransactionSpread transaction={row} />}
+        </Group>
         {!wide && category && <Box mt={4}>{category}</Box>}
       </Table.Td>
       <Table.Td visibleFrom={WIDE} style={whole}>

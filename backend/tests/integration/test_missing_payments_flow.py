@@ -137,7 +137,11 @@ async def test_a_payment_booked_at_another_amount_becomes_one_transaction(
     category = created.json()
     filed = await auth_client.patch(
         f"/transactions/{payment['id']}",
-        json={"category_id": category["id"], "note": NOTE},
+        json={
+            "category_id": category["id"],
+            "note": NOTE,
+            "spread": {"months": 12},
+        },
     )
     assert filed.status_code == 200, filed.text
 
@@ -179,6 +183,7 @@ async def test_a_payment_booked_at_another_amount_becomes_one_transaction(
         NOTE,
         "categorized",
     )
+    assert booked["spread"] == filed.json()["spread"] is not None
     assert await _asked(auth_client, draft["batch_id"]) == []
 
 
