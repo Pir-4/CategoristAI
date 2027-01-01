@@ -42,6 +42,24 @@ The SQLAlchemy models in `backend/app/models/` are the source of truth for the s
 *   **Storage:** External HDD for PostgreSQL and Qdrant data volumes.
 *   **Security:** Tailscale VPN (no open ports), SSH keys only, `Fail2Ban`, `Unattended-Upgrades`.
 
+### Running it with real data
+The app with real data is a second copy of the stack (`deploy/docker-compose.yml`), apart
+from development: its own containers, database and secrets, built from `main` and never
+from the working tree. For now it runs on the Mac; the same files are meant for the Pi.
+
+| Command | What it does |
+|---|---|
+| `make prod-deploy` | Builds `main`, backs up, migrates, starts. The first run generates the secrets. |
+| `make prod-up` | Starts it at <http://categorist.localhost:8090> (Chrome or Firefox). |
+| `make prod-down` | Backs up, then stops it. |
+| `make prod-backup` | Backs up now. |
+| `make prod-restore FILE=…` | Replaces the data with a backup, after backing up what is there. |
+
+A backup is a `pg_dump` file that has been restored into a throwaway database and compared.
+It is kept locally and copied to a cloud folder; the script does not encrypt it. Never sync
+the database's own files instead: a copy taken while they change may not open, and they do
+not move between 64-bit and 32-bit machines. Settings: `deploy/.env.example`.
+
 ---
 
 ## 6. Implementation Roadmap
