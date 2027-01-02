@@ -1,0 +1,10 @@
+# Only what the image needs. An allow-list, so the owner's private statements
+# and any .env can never reach an image by being forgotten here.
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!app
+!migrations
+**/__pycache__
+**/.env*

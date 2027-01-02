@@ -1,0 +1,37 @@
+{
+	admin off
+	auto_https off
+}
+
+# Only this host name is answered. A page elsewhere that points its own domain
+# at 127.0.0.1 gets nothing (DNS rebinding).
+http://{$SITE_HOST}:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Vite puts a content hash in these names, so they never change.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else is a page of the SPA. Never cached without asking, so a
+	# new version shows up on the next visit.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		header Cache-Control no-cache
+		file_server
+	}
+}

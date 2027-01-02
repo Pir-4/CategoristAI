@@ -54,7 +54,8 @@ The repository holds self-contained projects and what is shared between them:
   `.env` and `.env.example` (one file, shared by compose and the backend), CI,
   pre-commit and gitlint config, `.mcp.json` (Playwright and Chrome DevTools
   MCP, pinned), `GLOSSARY.md`, `docs/` (the ADRs and the standards documents),
-  `.scratch/`, `.claude/` and `scripts/tickets.sh`.
+  `.scratch/`, `.claude/`, `deploy/` (the stack that holds real data) and
+  `scripts/` (`tickets.sh`, and `prod.sh` behind `make prod-*`).
 
 Principles that hold across the project:
 1. **Separation of Concerns:** each project is split into layers with imports
@@ -87,7 +88,8 @@ both and names the package rules beside them.
 2. **Secrets:** NEVER read `.env` files. Refer to `.env.example` for variable names.
 3. **Git:** Suggest commit messages, but do not run `git commit` or `git push` autonomously. Never add AI attribution (`Co-Authored-By`, "Generated with") to commits or PRs.
 4. **Raspberry Pi Context:** Remember that data must be stored on external HDD volumes (mapped via Docker).
-5. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, and PR merges. The owner's real statements (`backend/tests/test_data/private/`) are gitignored at any depth, and `make privacy-check` fails if they ever stop being ignored. A hook denial is policy — do not work around it.
+5. **Real data:** the `categoristai-prod-*` containers, the `categoristai-prod-data` volume and the backups hold the owner's finances. `make prod-*` is the owner's to run; an agent tests on throwaway containers and never touches these.
+6. **Enforced, not just written:** `.claude/settings.json` (permissions) and `.claude/hooks/bash_guard.sh` hard-block force-push, push to `main`, `--no-verify`, shell reads of `.env`, and PR merges. The owner's real statements (`backend/tests/test_data/private/`) are gitignored at any depth, and `make privacy-check` fails if they ever stop being ignored. A hook denial is policy — do not work around it.
 
 ---
 

@@ -1,5 +1,6 @@
 .PHONY: help setup install-hooks db-up db-down migrate run test coverage lint format fix typecheck architecture lock-check privacy-check check golden tickets \
-	web-install web-dev web-build web-typecheck web-lint web-fix web-test client client-check
+	web-install web-dev web-build web-typecheck web-lint web-fix web-test client client-check \
+	prod-deploy prod-up prod-down prod-backup prod-restore prod-status
 
 # The backend is a standalone uv project in backend/: every Python tool runs
 # from there, where its pyproject.toml, uv.lock and imports resolve. Targets
@@ -40,6 +41,27 @@ migrate: ## Apply all migrations to the database from .env
 
 run: ## Dev server with reload; Swagger UI at http://127.0.0.1:8000/api/v1/docs
 	@$(BACKEND) uv run fastapi dev app/main.py
+
+# --- The app with real data (scripts/prod.sh) --------------------------------
+# Its own containers, database and secrets, apart from everything above.
+
+prod-deploy: ## Real data: build main, back up, migrate, start
+	@scripts/prod.sh deploy
+
+prod-up: ## Real data: start the deployed version
+	@scripts/prod.sh up
+
+prod-down: ## Real data: back up and stop
+	@scripts/prod.sh down
+
+prod-backup: ## Real data: back up now, checked by restoring it
+	@scripts/prod.sh backup
+
+prod-restore: ## Real data: replace everything with a backup; FILE=path/to.dump
+	@scripts/prod.sh restore "$(FILE)"
+
+prod-status: ## Real data: what runs, and the last backup
+	@scripts/prod.sh status
 
 # --- Quality gates (the same commands CI runs) -------------------------------
 

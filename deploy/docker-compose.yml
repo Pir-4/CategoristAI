@@ -1,0 +1,72 @@
+# The app with the owner's real data, apart from development: its own
+# containers, network, database and secrets. Run it through scripts/prod.sh
+# (`make prod-*`), which names the project and passes deploy/.env.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+
+  db:
+    image: postgres:17
+    container_name: categoristai-prod-db
+    restart: unless-stopped
+    shm_size: 128mb
+    logging: *logging
+    # No `ports`: nothing outside this compose network reaches the database.
+    volumes:
+      - data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: categorist
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in deploy/.env}
+      POSTGRES_DB: categorist
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "categorist", "-d", "categorist"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: categoristai-api:${IMAGE_TAG:?run make prod-deploy first}
+    container_name: categoristai-prod-api
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_MODE: production
+      POSTGRES_HOST: db
+      POSTGRES_USER: categorist
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing in deploy/.env}
+      POSTGRES_DB: categorist
+      SECRET_KEY: ${SECRET_KEY:?missing in deploy/.env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    image: categoristai-web:${IMAGE_TAG:?run make prod-deploy first}
+    container_name: categoristai-prod-web
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SITE_HOST: ${SITE_HOST:-categorist.localhost}
+    # Loopback only: the app is not offered to the home network.
+    ports:
+      - "127.0.0.1:${SITE_PORT:-8090}:80"
+
+volumes:
+  # External: compose never creates or deletes it, so no `down -v` can take
+  # the real data with it. scripts/prod.sh creates it.
+  data:
+    name: categoristai-prod-data
+    external: true

@@ -245,3 +245,6 @@ docs/adr/
 # Playwright MCP (.mcp.json) writes snapshots, console logs and screenshots
 # here, in the project it was started from.
 .playwright-mcp/
+
+# The commit scripts/prod.sh deployed last on this machine
+deploy/.release
